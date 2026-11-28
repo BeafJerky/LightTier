@@ -37,6 +37,7 @@
       @stop-service="handleStopService"
       @uninstall-service="handleUninstallService"
       @recheck-service="handleRecheckService"
+      @diagnostics="openServiceDiagnostics"
     />
 
     <div class="nwc-right" v-else>
@@ -137,6 +138,12 @@
       </div>
     </template>
   </CreamDialog>
+
+  <ServiceDiagnosticsDialog
+    v-model="serviceDiagnosticsVisible"
+    :service-name="serviceDiagnosticsName"
+    :config-name="selectedConfig?.configFileName || ''"
+  />
 </template>
 
 <script setup lang="ts">
@@ -161,7 +168,9 @@ import { openPath } from '@/shared/platform/fileUtil'
 import { isAndroid } from '@/shared/platform/platformUtil'
 import { useWideLandscape } from '@/shared/composables/useWideLandscape'
 import CreamDialog from '@/shared/ui/CreamDialog.vue'
+import ServiceDiagnosticsDialog from '@/shared/ui/ServiceDiagnosticsDialog.vue'
 import { LtButton, LtInput } from '@/shared/ui'
+import { PREFIX_SVC_WEB } from '@/shared/constants/easytier'
 import WebConfigForm from './WebConfigForm.vue'
 import WebConfigList from './WebConfigList.vue'
 import WebConfigDetail from './WebConfigDetail.vue'
@@ -238,6 +247,8 @@ const configNameList = computed(() => webConfigList.value.map((c) => c.configFil
 // 服务
 const svcDialogVisible = ref(false)
 const svcInstalling = ref(false)
+const serviceDiagnosticsVisible = ref(false)
+const serviceDiagnosticsName = ref('')
 const serviceStatusMap = ref<Map<string, string>>(new Map())
 const svcForm = ref({
   username: '',
@@ -746,6 +757,13 @@ const openServiceDialog = () => {
     description: t('newWebConfig.svcDefaultWebDesc', { name: selectedConfig.value.configFileName })
   }
   svcDialogVisible.value = true
+}
+
+// 打开 Web 服务诊断：只读 NSSM 事件日志与启动器日志
+const openServiceDiagnostics = () => {
+  if (!selectedConfig.value) return
+  serviceDiagnosticsName.value = PREFIX_SVC_WEB + selectedConfig.value.configFileName
+  serviceDiagnosticsVisible.value = true
 }
 
 // 安装服务：拼装 `--config-server` 启动参数（含自定义显示名/描述与可选运行账户），安装后刷新状态

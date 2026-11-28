@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.17.0 (2026-11-28)
+
+> Windows 服务可观测性：接入 NSSM CLI 错误码、事件日志、启动器日志与服务 stdio；实例与 Web 配置服务新增诊断弹窗；修复官方 CLI 安装后未改写 LightTier 启动器。
+
+### 新增
+
+- 服务诊断弹窗（实例/Web）：结构化状态、最近退出码与含义、10 分钟退出次数、NSSM 节流延迟、事件时间线、bootstrap/stdio 日志路径
+- NSSM 事件读取：1008/1013/1014/1023/1027/1034/1040/1077 与 SCM 7000/7045 等，按服务名过滤
+- 业务判定：崩溃循环、NSSM 节流、启动失败、异常退出、强制结束，以及“宿主运行但应用已退出”（`app-exited`）
+- 处理动作：`nssm continue` 立即继续；`app-exited` 提供“停止并重启”；应用诊断设置、修复配置、导出诊断、复制诊断、打开日志目录
+- 启动器稳定退出码 10~14，按 `--file-log-dir` 写 `logs/service/<scope>/bootstrap.log`（2MB × 3）
+- 服务 stdio 捕获：`AppStdout`/`AppStderr` 同路径、在线轮转 1MB；日志清理覆盖服务诊断日志
+- 服务配置一致性检查与修复；异常诊断写入 `incidents.log`（去重）
+- Rust 侧 NSSM 调用日志、退出码分类与密码脱敏；状态查询改用 `status` + `statuscode`
+
+### 修复
+
+- 官方 CLI 安装 `service -n <name> install` 后未执行启动器重配置（误用 `args[2]` 判断 install），服务仍直接运行内核；改为按安装参数解析并补回归测试
+- 服务状态不再依赖本地化文本；`statuscode` 的 1~7 状态码不再被误记为失败
+
+### 验证
+
+- Rust：`cargo test -p lighttier-desktop` 124 通过；`cargo check -p lighttier --lib` 通过
+- 前端：`pnpm ts:check`、`pnpm test`（83 文件 / 831 例）、`pnpm build`（release bundle clean）通过
+- 实机：临时服务完成安装/配置/启停/删除；正常 `no_tun` 配置内核持续运行；异常阶段复现 NSSM 宿主 RUNNING 但应用退出且无重启事件，已由 `app-exited` 识别与处理
+- 未实机验证：真实 Tauri 窗口内的诊断面板截图；NSSM 不重启原因不追上游
+
 ## 2.16.2 (2026-11-28)
 
 > Windows 服务管理可靠性收口：区分启动/停止/暂停中间态，延长启停等待，未知状态提供重新检测与显式清理，卸载前先停止服务；实例与 Web 配置服务同步。

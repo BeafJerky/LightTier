@@ -161,7 +161,13 @@ const maskSecretArgs = (program: string, args: string[]): string[] => {
   for (let i = 1; i < masked.length; i++) {
     if (/^--?(password|passwd|pwd)$/i.test(masked[i - 1])) masked[i] = '***'
   }
-  return masked
+  // 单参数内嵌的 --password value / --password=value 也要遮蔽
+  return masked.map((value) =>
+    value.replace(
+      /(--?(?:password|passwd|pwd)(?:=|\s+))([^\s"']+)/gi,
+      (_match, prefix: string) => `${prefix}***`
+    )
+  )
 }
 
 /**
@@ -495,47 +501,50 @@ export const fetchRunningList = async (configNames: string[]): Promise<RunningIt
   return newList
 }
 
+/** 结构化服务状态映射回现有调用方使用的 SCM 状态文本。 */
+const SERVICE_STATE_TO_SCM_TEXT: Record<systemOps.ServiceState, string | false | null> = {
+  stopped: 'SERVICE_STOPPED',
+  starting: 'SERVICE_START_PENDING',
+  stopping: 'SERVICE_STOP_PENDING',
+  running: 'SERVICE_RUNNING',
+  paused: 'SERVICE_PAUSED',
+  missing: false,
+  unknown: null
+}
+
 /**
  * 查询 NSSM 服务状态。
  *
  * 正常状态返回原始状态文本；仅明确的“服务不存在”返回 false；
- * 命令异常、空输出、非状态文本等无法确认状态的情况返回 null。
+ * 命令异常、SCM 不可用、空输出等无法确认状态的情况返回 null。
+ * 状态判定由 Rust 侧 status + statuscode 完成，不再依赖本地化文本。
  */
 export const checkServiceOnWindows = async (
   serviceName: string
 ): Promise<string | false | null> => {
   try {
-    const output = await systemOps.runNssmCommand(['status', serviceName])
-    const result = typeof output === 'string' ? null : (output as any)
-    const status =
-      typeof output === 'string'
-        ? output.trim()
-        : typeof result?.stdout === 'string'
-          ? result.stdout.trim()
-          : ''
-    const diagnostic = [status, result?.stderr, result?.msg]
-      .filter((value): value is string => typeof value === 'string')
-      .join(' ')
-    if (result?.code === 3 || /does not exist|not installed|未安装|不存在/i.test(diagnostic)) {
-      return false
+    const result = await systemOps.queryService(serviceName)
+    if (result.state === 'unknown' || result.state === 'missing') {
+      if (result.state === 'unknown') {
+        warn(
+          `服务状态未知:${serviceName} reason:${result.reason} code:${result.raw?.code ?? 'null'}`
+        )
+      }
     }
-    if (result && result.code !== undefined && result.code !== 0) return null
-    if (
-      ![
-        'SERVICE_STOPPED',
-        'SERVICE_START_PENDING',
-        'SERVICE_STOP_PENDING',
-        'SERVICE_RUNNING',
-        'SERVICE_CONTINUE_PENDING',
-        'SERVICE_PAUSE_PENDING',
-        'SERVICE_PAUSED'
-      ].includes(status.toUpperCase())
-    ) {
-      return null
-    }
-    return status
-  } catch {
+    return SERVICE_STATE_TO_SCM_TEXT[result.state] ?? null
+  } catch (e) {
+    error(`查询服务状态失败:${serviceName}:${JSON.stringify(e)}`)
     return null
+  }
+}
+
+/** 应用服务诊断设置（stdio 捕获/轮转）；best-effort，不改变服务主流程结果 */
+const applyServiceDiagnosticsBestEffort = async (serviceName: string): Promise<void> => {
+  try {
+    const paths = await systemOps.applyServiceDiagnostics(serviceName)
+    info(`服务诊断设置已应用:${serviceName} stdio:${paths.stdio}`)
+  } catch (e) {
+    warn(`应用服务诊断设置失败:${serviceName}:${JSON.stringify(e)}`)
   }
 }
 /*
@@ -734,6 +743,7 @@ export const installServiceOnWindows = async (
         await restoreSnapshot(snapshot, configured.attempted)
         return false
       }
+      await applyServiceDiagnosticsBestEffort(serviceName)
       return true
     }
 
@@ -756,6 +766,7 @@ export const installServiceOnWindows = async (
       await removePartialInstall()
       return false
     }
+    await applyServiceDiagnosticsBestEffort(serviceName)
     return true
   } catch (e: any) {
     error(`安装服务失败:${e}`)
@@ -863,6 +874,27 @@ export const stopServiceOnWindows = (serviceName: string): Promise<boolean> => {
       resolve(stopped)
     } catch (e: any) {
       error('停止服务出错:', e)
+      resolve(false)
+    }
+  })
+}
+
+/**
+ * Windows 继续（恢复）服务：用于 NSSM 因反复崩溃进入节流暂停，或用户主动暂停后恢复。
+ * @returns Promise<boolean> 是否在等待窗口内恢复到 SERVICE_RUNNING
+ */
+export const continueServiceOnWindows = (serviceName: string): Promise<boolean> => {
+  return new Promise(async (resolve) => {
+    try {
+      const res = await systemOps.runNssmCommand(['continue', serviceName])
+      const running = await waitServiceStatus(
+        () => checkServiceOnWindows(serviceName),
+        'SERVICE_RUNNING'
+      )
+      info(`继续服务:${JSON.stringify(res)} 状态:${running ? 'SERVICE_RUNNING' : '未就绪'}`)
+      resolve(running)
+    } catch (e: any) {
+      error('继续服务出错:', e)
       resolve(false)
     }
   })
@@ -1040,6 +1072,7 @@ export const installServiceWithOfficialCli = async (
             return
           }
         }
+        await applyServiceDiagnosticsBestEffort(serviceName)
         resolve(true)
         return
       }

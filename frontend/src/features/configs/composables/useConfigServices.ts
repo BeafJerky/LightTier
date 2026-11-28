@@ -5,6 +5,7 @@
 import { computed, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ServiceInstallConfig } from '@/entities/config/formTypes'
+import { PREFIX_SVC } from '@/shared/constants/easytier'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { useCreamToast } from '@/shared/ui/useCreamToast'
 import { useMockData } from '@/shared/platform/mockData'
@@ -33,6 +34,8 @@ export function useConfigServices(options: UseConfigServicesOptions) {
 
   const svcDialogVisible = ref(false)
   const svcConfigName = ref('')
+  const diagnosticsVisible = ref(false)
+  const diagnosticsServiceName = ref('')
   const serviceStatusMap = ref<Map<string, string>>(new Map())
 
   const currentServiceStatus = computed(() => {
@@ -109,6 +112,13 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     if (!selectedConfig.value) return
     svcConfigName.value = selectedConfig.value.configFileName
     svcDialogVisible.value = true
+  }
+
+  // 打开服务诊断：只读 NSSM 事件日志与启动器日志，不修改 SCM 配置
+  const openServiceDiagnostics = () => {
+    if (!selectedConfig.value) return
+    diagnosticsServiceName.value = PREFIX_SVC + selectedConfig.value.configFileName
+    diagnosticsVisible.value = true
   }
 
   // 服务安装完成回调：安装后刷新该配置的服务状态
@@ -230,6 +240,8 @@ export function useConfigServices(options: UseConfigServicesOptions) {
   return {
     svcDialogVisible,
     svcConfigName,
+    diagnosticsVisible,
+    diagnosticsServiceName,
     serviceStatusMap,
     currentServiceStatus,
     mapServiceStatus,
@@ -237,6 +249,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     refreshServiceStatus,
     refreshServiceStatuses,
     openServiceDialog,
+    openServiceDiagnostics,
     handleServiceInstalled,
     handleStartService,
     handleStopService,

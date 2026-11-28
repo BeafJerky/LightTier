@@ -463,6 +463,33 @@ mod tests {
     }
 
     #[test]
+    fn detects_named_service_install_for_post_install_reconfiguration() {
+        let install = args([
+            "service",
+            "-n",
+            "easytier-a",
+            "install",
+            "--disable-autostart",
+            "true",
+            "--core-path",
+            "C:/res/resource/core/easytier-core.exe",
+            "--service-work-dir",
+            "C:/res/resource",
+            "--core-args",
+            "--config-file",
+            "a.toml",
+        ]);
+        assert!(is_service_install(&install));
+        assert!(!is_service_install(&args([
+            "service",
+            "-n",
+            "easytier-a",
+            "status"
+        ])));
+        assert!(!is_service_install(&args(["service", "install"])));
+    }
+
+    #[test]
     fn install_requires_a_name_core_path_and_workdir_before_cli_execution() {
         let (core, root) = dirs();
         let complete = args([
@@ -613,10 +640,7 @@ pub fn run(app: &tauri::AppHandle, args: Vec<String>) -> Result<CommandResult, S
     drop(verified_cli);
 
     // 官方 CLI 仅在 SCM 全部转换为安全启动器后返回成功；任一步失败都向调用方报错。
-    if args.first().map(String::as_str) == Some("service")
-        && result.as_ref().is_ok_and(|result| result.code == Some(0))
-        && args.get(2).map(String::as_str) == Some("install")
-    {
+    if result.as_ref().is_ok_and(|result| result.code == Some(0)) && is_service_install(&args) {
         let launcher = std::env::current_exe()
             .map_err(|error| format!("无法解析 LightTier 服务启动器: {error}"))?;
         let steps = reconfigure_steps(&args, &launcher)?;
@@ -795,6 +819,11 @@ struct ServiceInstall<'a> {
     core_path: &'a str,
     work_dir: &'a str,
     core_args: &'a [String],
+}
+
+/// `service [-n <name>] install ...` 的安装后重配置必须覆盖具名形式。
+fn is_service_install(args: &[String]) -> bool {
+    args.first().map(String::as_str) == Some("service") && parse_service_install(args).is_ok()
 }
 
 fn parse_service_install(args: &[String]) -> Result<ServiceInstall<'_>, String> {

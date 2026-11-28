@@ -73,11 +73,55 @@ vi.mock('@/shared/platform/systemOps', () => {
     }
     return stdout.trim() || { code: 0, stdout: '', stderr: stderr.trim() }
   }
+  const stateFromText = (text: string) => {
+    switch (text.trim().toUpperCase()) {
+      case 'SERVICE_STOPPED':
+        return 'stopped'
+      case 'SERVICE_START_PENDING':
+        return 'starting'
+      case 'SERVICE_STOP_PENDING':
+        return 'stopping'
+      case 'SERVICE_RUNNING':
+        return 'running'
+      case 'SERVICE_PAUSED':
+        return 'paused'
+      default:
+        return 'unknown'
+    }
+  }
+  const queryService = async (serviceName: string) => {
+    const output = await mocks.create('nssm', ['status', serviceName]).execute()
+    const code = output?.code ?? 0
+    const stdout = output?.stdout || ''
+    const stderr = output?.stderr || ''
+    const raw = { code, stdout, stderr }
+    if (code === 3) {
+      return { state: 'missing', stateCode: null, reason: 'service-missing', raw }
+    }
+    if (code === 2) {
+      return { state: 'unknown', stateCode: null, reason: 'scm-unavailable', raw }
+    }
+    if (code !== 0) {
+      return { state: 'unknown', stateCode: null, reason: 'unknown', raw }
+    }
+    const state = stateFromText(stdout)
+    return {
+      state,
+      stateCode: null,
+      reason: state === 'unknown' ? 'unknown' : 'ok',
+      raw
+    }
+  }
   return {
     listProcesses: sysopsMocks.listProcesses,
     killProcess: sysopsMocks.killProcess,
     runNssmCommand: (args: string[]) => toResult('nssm', args),
-    runCliCommand: (args: string[]) => toResult('easytier-cli', args)
+    runCliCommand: (args: string[]) => toResult('easytier-cli', args),
+    queryService,
+    applyServiceDiagnostics: vi.fn(async () => ({
+      stdio: 'C:/res/logs/service/test/stdio.log',
+      bootstrap: null
+    }))
   }
 })
 

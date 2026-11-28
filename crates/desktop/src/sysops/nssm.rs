@@ -12,9 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::service_launcher::SERVICE_CORE_ARG;
 
-use super::exec::{
-    is_core_path, is_under, normalize_path, resource_root, run_program, CommandResult,
-};
+use super::exec::{is_core_path, is_under, normalize_path, resource_root, CommandResult};
 
 const ALLOWED_SET_KEYS: &[&str] = &[
     "Application",
@@ -990,6 +988,264 @@ mod tests {
     fn args<'a>(items: impl IntoIterator<Item = &'a str>) -> Vec<String> {
         items.into_iter().map(|item| item.to_string()).collect()
     }
+
+    #[test]
+    fn classifies_cli_exit_codes_by_action() {
+        assert_eq!(classify_failure("status", Some(0)), "ok");
+        assert_eq!(classify_failure("statuscode", Some(4)), "ok");
+        assert_eq!(
+            classify_failure("statuscode", Some(0)),
+            "status-query-failed"
+        );
+        assert_eq!(classify_failure("status", Some(3)), "service-missing");
+        assert_eq!(classify_failure("status", Some(2)), "scm-unavailable");
+        assert_eq!(classify_failure("get", Some(3)), "service-missing");
+        assert_eq!(classify_failure("set", Some(5)), "username-failed");
+        assert_eq!(
+            classify_failure("install", Some(5)),
+            "create-service-failed"
+        );
+        assert_eq!(classify_failure("install", Some(6)), "install-edit-failed");
+        assert_eq!(classify_failure("remove", Some(4)), "remove-failed");
+        assert_eq!(classify_failure("start", Some(1)), "start-failed");
+        assert_eq!(classify_failure("stop", Some(1)), "stop-failed");
+        assert_eq!(classify_failure("continue", Some(3)), "service-missing");
+        assert_eq!(classify_failure("status", None), "spawn-failed");
+    }
+
+    #[test]
+    fn masks_object_name_password_and_password_flags_in_logs() {
+        assert_eq!(
+            mask_nssm_args(&args([
+                "set",
+                "svc",
+                "ObjectName",
+                ".\\user",
+                "secret",
+                "extra",
+            ])),
+            args(["set", "svc", "ObjectName", ".\\user", "***", "***"])
+        );
+        assert_eq!(
+            mask_nssm_args(&args([
+                "set",
+                "svc",
+                "AppParameters",
+                "--password",
+                "secret",
+                "--x",
+            ])),
+            args(["set", "svc", "AppParameters", "--password", "***", "--x"])
+        );
+        assert_eq!(
+            mask_nssm_args(&args(["set", "svc", "ObjectName", "LocalSystem"])),
+            args(["set", "svc", "ObjectName", "LocalSystem"])
+        );
+    }
+
+    #[test]
+    fn maps_statuscode_and_status_text_to_states() {
+        assert_eq!(state_from_status_code(1), Some("stopped"));
+        assert_eq!(state_from_status_code(2), Some("starting"));
+        assert_eq!(state_from_status_code(3), Some("stopping"));
+        assert_eq!(state_from_status_code(4), Some("running"));
+        assert_eq!(state_from_status_code(5), Some("starting"));
+        assert_eq!(state_from_status_code(6), Some("stopping"));
+        assert_eq!(state_from_status_code(7), Some("paused"));
+        assert_eq!(state_from_status_code(0), None);
+        assert_eq!(state_from_status_code(8), None);
+
+        assert_eq!(state_from_status_text("SERVICE_RUNNING"), Some("running"));
+        assert_eq!(state_from_status_text(" service_paused "), Some("paused"));
+        assert_eq!(
+            state_from_status_text("SERVICE_START_PENDING"),
+            Some("starting")
+        );
+        assert_eq!(
+            state_from_status_text("SERVICE_STOP_PENDING"),
+            Some("stopping")
+        );
+        assert_eq!(state_from_status_text("SERVICE_STOPPED"), Some("stopped"));
+        assert_eq!(state_from_status_text("SERVICE_BOGUS"), None);
+    }
+
+    #[test]
+    fn validates_log_scope_strictly() {
+        assert!(validate_log_scope("BeafJerkyHomeNet").is_ok());
+        assert!(validate_log_scope("web-家庭网络").is_ok());
+        assert!(validate_log_scope("__web__").is_ok());
+        for bad in [
+            "", ".", "..", "../evil", "a/b", "a\\b", "a:b", "a*b", "a?b", "a\"b",
+        ] {
+            assert!(
+                validate_log_scope(bad).is_err(),
+                "unexpectedly accepted {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn computes_service_and_bootstrap_log_paths() {
+        let root = Path::new("C:/res");
+        let paths = service_log_paths(
+            root,
+            "easytier-家庭",
+            "--lighttier-service-core --file-log-dir \"C:/res/logs/kernel/家庭\"",
+        );
+        assert_eq!(
+            paths.stdio,
+            root.join("logs/service/easytier-家庭/stdio.log")
+                .to_string_lossy()
+                .replace('\\', "/")
+        );
+        assert_eq!(
+            paths.bootstrap.as_deref(),
+            Some(
+                root.join("logs/service/家庭/bootstrap.log")
+                    .to_string_lossy()
+                    .replace('\\', "/")
+                    .as_ref()
+            )
+        );
+
+        let spaced = service_log_paths(
+            root,
+            "easytier-a",
+            "--lighttier-service-core --file-log-dir \"C:/Program Files/LightTier/logs/kernel/家庭\"",
+        );
+        assert_eq!(
+            spaced.bootstrap.as_deref(),
+            Some("C:/Program Files/LightTier/logs/service/家庭/bootstrap.log")
+        );
+
+        let web = service_log_paths(
+            root,
+            "easytier-web-家庭",
+            "--lighttier-service-core --file-log-dir C:/res/logs/kernel/__web__",
+        );
+        assert_eq!(
+            web.bootstrap.as_deref(),
+            Some(
+                root.join("logs/service/__web__/bootstrap.log")
+                    .to_string_lossy()
+                    .replace('\\', "/")
+                    .as_ref()
+            )
+        );
+
+        let missing = service_log_paths(root, "easytier-a", "--config-file a.toml");
+        assert_eq!(missing.bootstrap, None);
+    }
+
+    #[test]
+    fn builds_diagnostic_set_steps_without_touching_application() {
+        let stdio = Path::new("C:/res/logs/service/easytier-a/stdio.log");
+        let expected = stdio.to_string_lossy().to_string();
+        let steps = diagnostic_set_steps("easytier-a", stdio);
+        assert_eq!(
+            steps,
+            vec![
+                args(["set", "easytier-a", "AppStdout", &expected]),
+                args(["set", "easytier-a", "AppStderr", &expected]),
+                args(["set", "easytier-a", "AppRotateFiles", "1"]),
+                args(["set", "easytier-a", "AppRotateOnline", "1"]),
+                args(["set", "easytier-a", "AppRotateBytes", "1048576"]),
+            ]
+        );
+    }
+
+    #[test]
+    fn diagnostic_steps_fail_closed_and_report_step() {
+        let steps = diagnostic_set_steps(
+            "easytier-a",
+            Path::new("C:/res/logs/service/easytier-a/stdio.log"),
+        );
+        let error = run_diagnostic_steps(&steps, |step| {
+            Ok(CommandResult {
+                code: if step[2] == "AppRotateOnline" {
+                    Some(5)
+                } else {
+                    Some(0)
+                },
+                stdout: String::new(),
+                stderr: "denied".into(),
+            })
+        })
+        .unwrap_err();
+        assert!(error.contains("AppRotateOnline"), "{error}");
+        assert!(error.contains("denied"), "{error}");
+    }
+
+    #[test]
+    fn sets_console_level_only_when_environment_is_empty() {
+        assert!(should_set_console_level(""));
+        assert!(should_set_console_level("  \r\n"));
+        assert!(!should_set_console_level("FOO=bar"));
+        assert!(!should_set_console_level("FOO=bar\r\nBAZ=qux"));
+    }
+
+    #[test]
+    fn config_issues_detects_each_mismatch_once() {
+        let expected_app = Path::new("C:/LightTier/lighttier.exe");
+        let expected_dir = Path::new("C:/res");
+        let expected_stdio = Path::new("C:/res/logs/service/svc/stdio.log");
+        let actual = ServiceConfigSnapshot {
+            application: "C:/LightTier/lighttier.exe".into(),
+            parameters: "--lighttier-service-core --config-file a.toml".into(),
+            directory: "C:/res".into(),
+            stdout: "C:/res/logs/service/svc/stdio.log".into(),
+            rotate_files: "1".into(),
+            rotate_online: "1".into(),
+            rotate_bytes: "1048576".into(),
+        };
+        assert!(config_issues(expected_app, expected_dir, expected_stdio, &actual).is_empty());
+
+        let mut mismatched = actual.clone();
+        mismatched.application = "C:/evil.exe".into();
+        mismatched.parameters = "--config-file a.toml".into();
+        mismatched.directory = "C:/Windows".into();
+        mismatched.stdout = "C:/other/stdio.log".into();
+        mismatched.rotate_files = "0".into();
+        let issues = config_issues(expected_app, expected_dir, expected_stdio, &mismatched);
+        assert_eq!(
+            issues,
+            vec!["application", "parameters", "directory", "stdio", "rotate"]
+        );
+    }
+
+    #[test]
+    fn incident_keys_are_stable_and_deduplicated() {
+        let summary = crate::sysops::service_diag::DiagnosisSummary {
+            kind: "crash-loop".into(),
+            last_exit_code: Some(12),
+            last_exit_at: Some("2026-11-28T08:00:00Z".into()),
+            last_exit_kind: Some("launcher-verify-core".into()),
+            recent_exit_count: 3,
+            last_throttle_delay_ms: Some(8000),
+        };
+        assert_eq!(
+            crate::sysops::service_diag::incident_key("easytier-a", &summary),
+            "easytier-a|crash-loop|2026-11-28T08:00:00Z|3|8000"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn query_service_at_reports_missing_service_as_missing() {
+        let source =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resource/nssm.exe");
+        let root =
+            std::env::temp_dir().join(format!("lighttier-service-query-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("resource")).unwrap();
+        std::fs::copy(source, root.join("resource/nssm.exe")).unwrap();
+        let service = format!("easytier-lt-missing-{}", std::process::id());
+        let result = query_service_at(&root, &service).unwrap();
+        assert_eq!(result.state, "missing");
+        assert_eq!(result.reason, "service-missing");
+        assert_eq!(result.raw.code, Some(3));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
 
 pub fn run(app: &tauri::AppHandle, args: Vec<String>) -> Result<CommandResult, String> {
@@ -1226,17 +1482,613 @@ fn validate_raw_service_value(key: &str, value: &str) -> Result<(), String> {
 }
 
 fn run_verified_nssm_raw(program: &Path, args: &[String]) -> Result<CommandResult, String> {
+    let started = std::time::Instant::now();
     let mut command = Command::new(program);
     command.args(args);
     super::exec::hide_console(&mut command);
-    let output = command
-        .output()
-        .map_err(|error| format!("执行 NSSM 失败: {error}"))?;
-    Ok(CommandResult {
+    let output = command.output().map_err(|error| {
+        log_nssm_spawn_failure(args, &error);
+        format!("执行 NSSM 失败: {error}")
+    })?;
+    let result = CommandResult {
         code: output.status.code(),
         stdout: decode_nssm_stdout(&output.stdout),
         stderr: super::decode_native(&output.stderr).trim_end().to_string(),
+    };
+    log_nssm_result(args, &result, started.elapsed());
+    Ok(result)
+}
+
+fn log_nssm_spawn_failure(args: &[String], error: &std::io::Error) {
+    let action = args.first().map(String::as_str).unwrap_or("?");
+    let service = args.get(1).map(String::as_str).unwrap_or("?");
+    log::warn!(
+        target: "lighttier::service",
+        "nssm spawn failed action={action} service={service} kind=spawn-failed error={error}"
+    );
+}
+
+fn log_nssm_result(args: &[String], result: &CommandResult, elapsed: std::time::Duration) {
+    let action = args.first().map(String::as_str).unwrap_or("?");
+    let service = args.get(1).map(String::as_str).unwrap_or("?");
+    let key = args.get(2).map(String::as_str).unwrap_or_default();
+    let kind = classify_failure(action, result.code);
+    let duration_ms = elapsed.as_millis();
+    let detail = nssm_log_detail(action, result);
+    let success = if action == "statuscode" {
+        matches!(result.code, Some(1..=7))
+    } else {
+        result.code == Some(0)
+    };
+    if success {
+        if action == "get" {
+            log::debug!(
+                target: "lighttier::service",
+                "nssm action={action} service={service} key={key} code=0 kind={kind} duration_ms={duration_ms}"
+            );
+        } else {
+            log::info!(
+                target: "lighttier::service",
+                "nssm action={action} service={service} key={key} code={:?} kind={kind} duration_ms={duration_ms}{detail}",
+                result.code
+            );
+        }
+    } else {
+        // AppParameters 可能内嵌配置或凭据类参数；失败日志只保留动作与键名。
+        let masked = if action == "set" && key == "AppParameters" {
+            "<redacted>".to_string()
+        } else {
+            mask_nssm_args(args).join(" ")
+        };
+        log::warn!(
+            target: "lighttier::service",
+            "nssm action={action} service={service} key={key} code={:?} kind={kind} duration_ms={duration_ms}{detail} args=\"{masked}\"",
+            result.code
+        );
+    }
+}
+
+fn nssm_log_detail(action: &str, result: &CommandResult) -> String {
+    // get 的输出可能包含 ObjectName 密码；永远不写 stdout。
+    let output = if action == "get" {
+        result.stderr.trim().to_string()
+    } else {
+        [result.stderr.trim(), result.stdout.trim()]
+            .into_iter()
+            .filter(|value| !value.is_empty())
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    if output.is_empty() {
+        String::new()
+    } else {
+        let truncated: String = output.chars().take(512).collect();
+        format!(" detail=\"{}\"", truncated.replace('\n', " "))
+    }
+}
+
+fn mask_nssm_args(args: &[String]) -> Vec<String> {
+    let mut masked = args.to_vec();
+    if let Some(index) = masked
+        .iter()
+        .position(|value| value.eq_ignore_ascii_case("ObjectName"))
+    {
+        // ObjectName 后依次是用户名与密码：保留用户名，密码及其后参数全部遮蔽。
+        for value in masked.iter_mut().skip(index + 2) {
+            *value = "***".into();
+        }
+    }
+    for index in 1..masked.len() {
+        if matches!(
+            masked[index - 1].to_ascii_lowercase().as_str(),
+            "--password" | "--passwd" | "--pwd"
+        ) {
+            masked[index] = "***".into();
+        }
+    }
+    masked
+}
+
+fn classify_failure(action: &str, code: Option<i32>) -> &'static str {
+    let Some(code) = code else {
+        return "spawn-failed";
+    };
+    if action == "statuscode" {
+        return match code {
+            1..=7 => "ok",
+            0 => "status-query-failed",
+            _ => "unknown",
+        };
+    }
+    if code == 0 {
+        return "ok";
+    }
+    match action {
+        "status" | "start" | "stop" | "continue" => match code {
+            2 => "scm-unavailable",
+            3 => "service-missing",
+            1 => match action {
+                "start" => "start-failed",
+                "stop" => "stop-failed",
+                "continue" => "continue-failed",
+                _ => "query-failed",
+            },
+            _ => "unknown",
+        },
+        "install" => match code {
+            2 => "scm-unavailable",
+            5 => "create-service-failed",
+            6 => "install-edit-failed",
+            1 => "invalid-parameter",
+            100 => "confirm-required",
+            111 => "spawn-failed",
+            _ => "unknown",
+        },
+        "remove" => match code {
+            2 => "scm-unavailable",
+            3 => "service-missing",
+            4 => "remove-failed",
+            1 => "invalid-parameter",
+            100 => "confirm-required",
+            _ => "unknown",
+        },
+        "get" | "set" | "edit" => match code {
+            2 => "scm-unavailable",
+            3 => "service-missing",
+            4 => "query-config-failed",
+            5 if action == "set" => "username-failed",
+            5 => "value-failed",
+            6 => "description-failed",
+            7 => "dependencies-failed",
+            1 => "invalid-parameter",
+            _ => "unknown",
+        },
+        _ => "unknown",
+    }
+}
+
+fn state_from_status_code(code: i32) -> Option<&'static str> {
+    Some(match code {
+        1 => "stopped",
+        2 => "starting",
+        3 => "stopping",
+        4 => "running",
+        5 => "starting",
+        6 => "stopping",
+        7 => "paused",
+        _ => return None,
     })
+}
+
+fn state_from_status_text(text: &str) -> Option<&'static str> {
+    match text.trim().to_ascii_uppercase().as_str() {
+        "SERVICE_STOPPED" => Some("stopped"),
+        "SERVICE_START_PENDING" => Some("starting"),
+        "SERVICE_STOP_PENDING" => Some("stopping"),
+        "SERVICE_RUNNING" => Some("running"),
+        "SERVICE_CONTINUE_PENDING" => Some("starting"),
+        "SERVICE_PAUSE_PENDING" => Some("stopping"),
+        "SERVICE_PAUSED" => Some("paused"),
+        _ => None,
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceQueryResult {
+    pub state: String,
+    pub state_code: Option<u32>,
+    pub reason: String,
+    pub raw: CommandResult,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceLogPaths {
+    pub stdio: String,
+    pub bootstrap: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceConfigStatus {
+    pub consistent: bool,
+    pub issues: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ServiceConfigSnapshot {
+    application: String,
+    parameters: String,
+    directory: String,
+    stdout: String,
+    rotate_files: String,
+    rotate_online: String,
+    rotate_bytes: String,
+}
+
+fn config_issues(
+    expected_application: &Path,
+    expected_directory: &Path,
+    expected_stdio: &Path,
+    actual: &ServiceConfigSnapshot,
+) -> Vec<&'static str> {
+    let mut issues = Vec::new();
+    if normalize_path(Path::new(&actual.application)) != normalize_path(expected_application) {
+        issues.push("application");
+    }
+    if strip_service_prefix(&actual.parameters).is_none() {
+        issues.push("parameters");
+    }
+    if normalize_path(Path::new(&actual.directory)) != normalize_path(expected_directory) {
+        issues.push("directory");
+    }
+    if normalize_path(Path::new(&actual.stdout)) != normalize_path(expected_stdio) {
+        issues.push("stdio");
+    }
+    if actual.rotate_files != "1" || actual.rotate_online != "1" || actual.rotate_bytes != "1048576"
+    {
+        issues.push("rotate");
+    }
+    issues
+}
+
+const DIAGNOSTIC_READ_KEYS: &[&str] = &[
+    "Application",
+    "AppParameters",
+    "AppDirectory",
+    "AppStdout",
+    "AppRotateFiles",
+    "AppRotateOnline",
+    "AppRotateBytes",
+    "AppEnvironmentExtra",
+];
+
+fn should_set_console_level(current_environment: &str) -> bool {
+    current_environment.trim().is_empty()
+}
+
+fn read_config_value_at(root: &Path, service: &str, key: &str) -> Result<CommandResult, String> {
+    if !DIAGNOSTIC_READ_KEYS.contains(&key) {
+        return Err(format!("服务配置诊断不允许读取 {key}"));
+    }
+    validate_service_name(service)?;
+    let verified = open_verified_nssm(root)?;
+    run_verified_nssm_raw(
+        &verified.path,
+        &["get".into(), service.to_string(), key.to_string()],
+    )
+}
+
+pub fn check_config(app: &tauri::AppHandle, service: &str) -> Result<ServiceConfigStatus, String> {
+    let root = resource_root(app)?;
+    let launcher = std::env::current_exe()
+        .map_err(|error| format!("无法解析 LightTier 服务启动器: {error}"))?;
+    check_config_at(&root, service, &launcher)
+}
+
+pub(crate) fn check_config_at(
+    root: &Path,
+    service: &str,
+    launcher: &Path,
+) -> Result<ServiceConfigStatus, String> {
+    validate_service_name(service)?;
+    let read = |key: &str| {
+        read_config_value_at(root, service, key)
+            .ok()
+            .filter(|result| result.code == Some(0))
+            .map(|result| result.stdout)
+            .unwrap_or_default()
+    };
+    let application = read("Application");
+    let parameters = read("AppParameters");
+    let directory = read("AppDirectory");
+    let stdout = read("AppStdout");
+    let rotate_files = read("AppRotateFiles");
+    let rotate_online = read("AppRotateOnline");
+    let rotate_bytes = read("AppRotateBytes");
+    let expected_stdio = PathBuf::from(service_log_paths(root, service, &parameters).stdio);
+    let actual = ServiceConfigSnapshot {
+        application,
+        parameters,
+        directory,
+        stdout,
+        rotate_files,
+        rotate_online,
+        rotate_bytes,
+    };
+    let issues = config_issues(launcher, &root.join("resource"), &expected_stdio, &actual);
+    Ok(ServiceConfigStatus {
+        consistent: issues.is_empty(),
+        issues: issues.into_iter().map(str::to_string).collect(),
+    })
+}
+
+pub fn repair_service(
+    app: &tauri::AppHandle,
+    service: &str,
+) -> Result<ServiceConfigStatus, String> {
+    let root = resource_root(app)?;
+    let launcher = std::env::current_exe()
+        .map_err(|error| format!("无法解析 LightTier 服务启动器: {error}"))?;
+    repair_service_at(&root, service, &launcher)
+}
+
+pub(crate) fn repair_service_at(
+    root: &Path,
+    service: &str,
+    launcher: &Path,
+) -> Result<ServiceConfigStatus, String> {
+    validate_service_name(service)?;
+    let application = read_config_value_at(root, service, "Application")?;
+    let parameters = read_config_value_at(root, service, "AppParameters")?;
+    if application.code != Some(0) || parameters.code != Some(0) {
+        return Err("读取服务配置失败，无法修复".into());
+    }
+    let core = root.join("resource").join("core");
+    if let Some(steps) = build_launcher_migration(
+        service,
+        &application.stdout,
+        &parameters.stdout,
+        &core,
+        launcher,
+    )? {
+        let verified = open_verified_nssm(root)?;
+        run_diagnostic_steps(&steps, |step| run_verified_nssm_raw(&verified.path, step))?;
+    }
+    let expected_directory = root.join("resource");
+    if let Ok(directory) = read_config_value_at(root, service, "AppDirectory") {
+        if directory.code == Some(0)
+            && normalize_path(Path::new(&directory.stdout)) != normalize_path(&expected_directory)
+        {
+            let verified = open_verified_nssm(root)?;
+            let result = run_verified_nssm_raw(
+                &verified.path,
+                &[
+                    "set".into(),
+                    service.to_string(),
+                    "AppDirectory".into(),
+                    expected_directory.to_string_lossy().to_string(),
+                ],
+            )?;
+            if result.code != Some(0) {
+                return Err(format!(
+                    "修复服务工作目录失败（退出码 {:?}）: {}",
+                    result.code,
+                    result.stderr.trim()
+                ));
+            }
+        }
+    }
+    apply_diagnostics_at(root, service)?;
+    check_config_at(root, service, launcher)
+}
+
+pub fn query_service(app: &tauri::AppHandle, service: &str) -> Result<ServiceQueryResult, String> {
+    query_service_at(&resource_root(app)?, service)
+}
+
+pub(crate) fn query_service_at(root: &Path, service: &str) -> Result<ServiceQueryResult, String> {
+    validate_service_name(service)?;
+    let verified = open_verified_nssm(root)?;
+    let status = run_verified_nssm_raw(&verified.path, &["status".into(), service.to_string()])?;
+    let mut state_code = None;
+    let (state, reason) = match status.code {
+        Some(3) => ("missing".to_string(), "service-missing".to_string()),
+        Some(2) => ("unknown".to_string(), "scm-unavailable".to_string()),
+        Some(0) => {
+            let statuscode =
+                run_verified_nssm_raw(&verified.path, &["statuscode".into(), service.to_string()])?;
+            let code = statuscode.code.unwrap_or_default();
+            state_code = (1..=7).contains(&code).then_some(code as u32);
+            let state = state_from_status_code(code)
+                .or_else(|| state_from_status_text(&statuscode.stdout))
+                .or_else(|| state_from_status_text(&status.stdout))
+                .unwrap_or("unknown");
+            let reason = if state == "unknown" { "unknown" } else { "ok" };
+            (state.to_string(), reason.to_string())
+        }
+        _ => (
+            state_from_status_text(&status.stdout)
+                .unwrap_or("unknown")
+                .to_string(),
+            "unknown".to_string(),
+        ),
+    };
+    Ok(ServiceQueryResult {
+        state,
+        state_code,
+        reason,
+        raw: status,
+    })
+}
+
+pub fn apply_diagnostics(app: &tauri::AppHandle, service: &str) -> Result<ServiceLogPaths, String> {
+    apply_diagnostics_at(&resource_root(app)?, service)
+}
+
+pub(crate) fn apply_diagnostics_at(root: &Path, service: &str) -> Result<ServiceLogPaths, String> {
+    validate_service_name(service)?;
+    let paths = service_log_paths(root, service, "");
+    let stdio = root
+        .join("logs")
+        .join("service")
+        .join(sanitize_service_scope(service))
+        .join("stdio.log");
+    if let Some(parent) = stdio.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("创建服务日志目录失败: {error}"))?;
+    }
+    let steps = diagnostic_set_steps(service, &stdio);
+    let verified = open_verified_nssm(root)?;
+    run_diagnostic_steps(&steps, |step| run_verified_nssm_raw(&verified.path, step))?;
+    // 只在该服务尚未配置任何额外环境变量时追加控制台级别；
+    // 不覆盖用户已有的 AppEnvironmentExtra。
+    if let Ok(current) = read_config_value_at(root, service, "AppEnvironmentExtra") {
+        if current.code == Some(0) && should_set_console_level(&current.stdout) {
+            let result = run_verified_nssm_raw(
+                &verified.path,
+                &[
+                    "set".into(),
+                    service.to_string(),
+                    "AppEnvironmentExtra".into(),
+                    "ET_CONSOLE_LOG_LEVEL=warn".into(),
+                ],
+            )?;
+            if result.code != Some(0) {
+                log::warn!(
+                    target: "lighttier::service",
+                    "设置服务控制台日志级别失败 service={service} code={:?} detail={}",
+                    result.code,
+                    result.stderr.trim()
+                );
+            }
+        }
+    }
+    Ok(paths)
+}
+
+pub(crate) fn service_log_paths(
+    root: &Path,
+    service: &str,
+    app_parameters: &str,
+) -> ServiceLogPaths {
+    let scope = sanitize_service_scope(service);
+    let stdio = root
+        .join("logs")
+        .join("service")
+        .join(scope)
+        .join("stdio.log");
+    let bootstrap = file_log_dir_from_parameters(app_parameters).and_then(|dir| {
+        let scope = dir.file_name()?.to_str()?.to_string();
+        validate_log_scope(&scope).ok()?;
+        let logs_root = dir.parent()?.parent()?;
+        Some(logs_root.join("service").join(scope).join("bootstrap.log"))
+    });
+    ServiceLogPaths {
+        stdio: normalize_log_path(&stdio),
+        bootstrap: bootstrap.map(|path| normalize_log_path(&path)),
+    }
+}
+
+fn normalize_log_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+fn file_log_dir_from_parameters(parameters: &str) -> Option<PathBuf> {
+    let tokens = split_windows_args(parameters);
+    let index = tokens.iter().position(|token| token == "--file-log-dir")?;
+    tokens.get(index + 1).map(PathBuf::from)
+}
+
+/// 服务参数是 Windows 命令行字符串，路径可能带空格并用双引号包裹。
+fn split_windows_args(value: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    for ch in value.chars() {
+        match ch {
+            '"' => quoted = !quoted,
+            ch if ch.is_whitespace() && !quoted => {
+                if !current.is_empty() {
+                    args.push(std::mem::take(&mut current));
+                }
+            }
+            ch => current.push(ch),
+        }
+    }
+    if !current.is_empty() {
+        args.push(current);
+    }
+    args
+}
+
+fn sanitize_service_scope(service: &str) -> String {
+    let mut scope: String = service
+        .chars()
+        .map(|ch| {
+            if ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+            {
+                '_'
+            } else {
+                ch
+            }
+        })
+        .collect();
+    scope = scope.trim_matches([' ', '.']).to_string();
+    if scope.is_empty() {
+        scope = "_service".into();
+    }
+    scope.chars().take(100).collect()
+}
+
+fn validate_log_scope(scope: &str) -> Result<(), String> {
+    if scope.is_empty()
+        || scope.len() > 100
+        || scope == "."
+        || scope == ".."
+        || scope.contains("..")
+        || scope.chars().any(|ch| {
+            ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+    {
+        return Err("非法的服务日志 scope".into());
+    }
+    Ok(())
+}
+
+fn diagnostic_set_steps(service: &str, stdio_path: &Path) -> Vec<Vec<String>> {
+    // NSSM 最终把该字符串交给 CreateFile；使用原生分隔符，显示层再统一成 /。
+    let path = stdio_path.to_string_lossy().to_string();
+    vec![
+        vec![
+            "set".into(),
+            service.into(),
+            "AppStdout".into(),
+            path.clone(),
+        ],
+        vec!["set".into(), service.into(), "AppStderr".into(), path],
+        vec![
+            "set".into(),
+            service.into(),
+            "AppRotateFiles".into(),
+            "1".into(),
+        ],
+        vec![
+            "set".into(),
+            service.into(),
+            "AppRotateOnline".into(),
+            "1".into(),
+        ],
+        vec![
+            "set".into(),
+            service.into(),
+            "AppRotateBytes".into(),
+            "1048576".into(),
+        ],
+    ]
+}
+
+fn run_diagnostic_steps(
+    steps: &[Vec<String>],
+    mut run: impl FnMut(&[String]) -> Result<CommandResult, String>,
+) -> Result<(), String> {
+    for step in steps {
+        let key = step.get(2).cloned().unwrap_or_default();
+        let result = run(step).map_err(|error| format!("应用服务诊断设置 {key} 失败: {error}"))?;
+        if result.code != Some(0) {
+            let diagnostic = [result.stderr.trim(), result.stdout.trim()]
+                .into_iter()
+                .filter(|value| !value.is_empty())
+                .collect::<Vec<_>>()
+                .join("; ");
+            return Err(format!(
+                "应用服务诊断设置 {key} 失败（退出码 {:?}）: {diagnostic}",
+                result.code
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn decode_nssm_stdout(bytes: &[u8]) -> String {
@@ -1419,7 +2271,7 @@ fn run_nssm_at(
                     run_verified_nssm_raw(&verified_nssm.path, step)
                 })
             } else {
-                run_program(&verified_nssm.path, &rewritten)
+                run_verified_nssm_raw(&verified_nssm.path, &rewritten)
             };
             // NSSM 与 core 的校验句柄均保留到 get/set/start 等外部进程全部结束。
             drop(verified_core);
@@ -1678,7 +2530,7 @@ fn strip_service_prefix(value: &str) -> Option<&str> {
 fn validate_args(args: &[String], core: &Path, root: &Path) -> Result<(), String> {
     let action = args.first().map(String::as_str).unwrap_or_default();
     match action {
-        "status" | "start" | "stop" => {
+        "status" | "start" | "stop" | "continue" => {
             if args.len() != 2 {
                 return Err(format!("nssm {action} 参数数量不正确"));
             }
@@ -1782,7 +2634,7 @@ fn single_value<'a>(values: &'a [String], key: &str) -> Result<&'a str, String> 
     Ok(&values[0])
 }
 
-fn validate_service_name(name: &str) -> Result<(), String> {
+pub(crate) fn validate_service_name(name: &str) -> Result<(), String> {
     if name.is_empty()
         || name.len() > 200
         || name.chars().any(|ch| {

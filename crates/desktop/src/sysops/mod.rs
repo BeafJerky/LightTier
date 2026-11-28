@@ -9,6 +9,7 @@ pub mod exec;
 pub mod nssm;
 pub mod process;
 pub mod route;
+pub mod service_diag;
 
 /// Windows 命令与 PowerShell 输出为系统 OEM 代码页（中文系统为 GBK），
 /// 直接按 UTF-8 解码会把中文网卡名/错误信息变成乱码。

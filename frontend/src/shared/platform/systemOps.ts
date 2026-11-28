@@ -34,6 +34,70 @@ export interface CommandFailure {
   stderr: string
 }
 
+export type ServiceState =
+  | 'stopped'
+  | 'starting'
+  | 'stopping'
+  | 'running'
+  | 'paused'
+  | 'missing'
+  | 'unknown'
+
+export type ServiceQueryReason = 'ok' | 'service-missing' | 'scm-unavailable' | 'unknown'
+
+export interface ServiceQueryResult {
+  state: ServiceState
+  stateCode: number | null
+  reason: ServiceQueryReason
+  raw: CommandResult
+}
+
+export interface ServiceLogPaths {
+  stdio: string
+  bootstrap: string | null
+}
+
+export type ServiceDiagnosisKind =
+  | 'normal'
+  | 'stopped'
+  | 'missing'
+  | 'crash-loop'
+  | 'throttled'
+  | 'start-failed'
+  | 'launch-failed'
+  | 'exit-unexpected'
+  | 'forced-stop'
+  | 'app-exited'
+  | 'scm-unavailable'
+  | 'unknown'
+
+export interface ServiceEvent {
+  time: string
+  id: number
+  level: number
+  data: string[]
+}
+
+export interface ServiceConfigStatus {
+  consistent: boolean
+  issues: string[]
+}
+
+export interface ServiceDiagnosis {
+  service: string
+  query: ServiceQueryResult
+  kind: ServiceDiagnosisKind
+  lastExitCode: number | null
+  lastExitAt: string | null
+  lastExitKind: string | null
+  recentExitCount: number
+  lastThrottleDelayMs: number | null
+  events: ServiceEvent[]
+  eventError: string | null
+  logPaths: ServiceLogPaths
+  config: ServiceConfigStatus
+}
+
 const toExecuteResult = (result: CommandResult): string | CommandFailure => {
   const code = result.code ?? 0
   const stdout = result.stdout || ''
@@ -88,6 +152,29 @@ export const killProcess = (pid: number): Promise<boolean> => call('sysops_kill_
 /** 受控执行 nssm：Rust 侧校验动词与 set 键白名单 */
 export const runNssmCommand = async (args: string[]): Promise<string | CommandFailure> =>
   toExecuteResult(await call<CommandResult>('sysops_nssm_run', { args }))
+
+/** 查询服务结构化状态（status + statuscode），区分未安装/SCM 不可用/未知 */
+export const queryService = (serviceName: string): Promise<ServiceQueryResult> =>
+  call<ServiceQueryResult>('sysops_service_query', { serviceName })
+
+/** 为服务应用诊断设置（AppStdout/AppStderr/轮转）；路径由 Rust 侧计算 */
+export const applyServiceDiagnostics = (serviceName: string): Promise<ServiceLogPaths> =>
+  call<ServiceLogPaths>('sysops_service_apply_diagnostics', { serviceName })
+
+/** 读取 NSSM 事件日志并做业务判定（崩溃循环/节流/异常退出等） */
+export const diagnoseService = (
+  serviceName: string,
+  maxEvents?: number
+): Promise<ServiceDiagnosis> =>
+  call<ServiceDiagnosis>('sysops_service_diagnose', { serviceName, maxEvents })
+
+/** 修复服务 Application/AppParameters 与诊断设置，返回修复后一致性 */
+export const repairService = (serviceName: string): Promise<ServiceConfigStatus> =>
+  call<ServiceConfigStatus>('sysops_service_repair', { serviceName })
+
+/** 导出服务诊断 JSON 到服务日志目录，返回文件路径 */
+export const exportServiceDiagnosis = (serviceName: string): Promise<string> =>
+  call<string>('sysops_service_export_diagnosis', { serviceName })
 
 /** 受控执行 easytier-cli：仅版本、node/peer 查询与 service 子命令 */
 export const runCliCommand = async (args: string[]): Promise<string | CommandFailure> =>

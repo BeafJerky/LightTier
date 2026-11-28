@@ -167,6 +167,13 @@
               t('newConfig.uninstall')
             }}</LtButton>
           </template>
+          <LtButton
+            v-if="serviceStatus && serviceStatus !== 'notInstalled'"
+            variant="ghost"
+            size="sm"
+            @click="emit('diagnostics')"
+            >{{ t('newConfig.serviceDiagnostics.open') }}</LtButton
+          >
         </div>
       </div>
     </div>
@@ -222,6 +229,7 @@ const emit = defineEmits<{
   stopService: []
   uninstallService: []
   recheckService: []
+  diagnostics: []
 }>()
 
 const { t } = useI18n()

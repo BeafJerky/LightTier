@@ -64,6 +64,7 @@ import {
   checkDir,
   cleanCoreDirExceptPackages,
   clearAllLogs,
+  isServiceLogHistoryFile,
   discardCoreBackup,
   downloadFile,
   extractFile,
@@ -532,12 +533,23 @@ describe('clearAllLogs（只清理历史分段，保留活跃日志）', () => {
           'server.log',
           'server.log.1',
           'server.2026-10-20.log',
-          'kernel'
+          'kernel',
+          'service'
         ])
       }
       if (dir === 'logs/kernel') return entries(['server'])
       if (dir === 'logs/kernel/server') {
         return entries(['easytier.log', 'easytier.log.1', 'easytier.log.2'])
+      }
+      if (dir === 'logs/service') return entries(['easytier-a'])
+      if (dir === 'logs/service/easytier-a') {
+        return entries([
+          'bootstrap.log',
+          'bootstrap.log.1',
+          'stdio.log',
+          'stdio-20261128T080000.000.log',
+          'incidents.log'
+        ])
       }
       return []
     })
@@ -545,10 +557,10 @@ describe('clearAllLogs（只清理历史分段，保留活跃日志）', () => {
 
     const result = await clearAllLogs()
 
-    expect(result.removed).toBe(7)
-    expect(result.kept).toBe(4)
+    expect(result.removed).toBe(9)
+    expect(result.kept).toBe(7)
     expect(result.failed).toBe(0)
-    expect(vi.mocked(remove)).toHaveBeenCalledTimes(7)
+    expect(vi.mocked(remove)).toHaveBeenCalledTimes(9)
     const removed = vi.mocked(remove).mock.calls.map(([path]) => path)
     expect(removed).not.toContain('logs/lighttier.log')
     expect(removed).not.toContain('logs/easytier.log')
@@ -556,6 +568,16 @@ describe('clearAllLogs（只清理历史分段，保留活跃日志）', () => {
     expect(removed).toContain('logs/lighttier_2026-10-21_10-00-00.log')
     expect(removed).toContain('logs/monitor_server_20261021.log')
     expect(removed).toContain('logs/kernel/server/easytier.log.2')
+    expect(removed).toContain('logs/service/easytier-a/bootstrap.log.1')
+    expect(removed).toContain('logs/service/easytier-a/stdio-20261128T080000.000.log')
+  })
+
+  it('识别服务诊断日志的历史分段，当前文件与事件日志保留', () => {
+    expect(isServiceLogHistoryFile('bootstrap.log.1')).toBe(true)
+    expect(isServiceLogHistoryFile('stdio-20261128T080000.000.log')).toBe(true)
+    expect(isServiceLogHistoryFile('bootstrap.log')).toBe(false)
+    expect(isServiceLogHistoryFile('stdio.log')).toBe(false)
+    expect(isServiceLogHistoryFile('incidents.log')).toBe(false)
   })
 
   it('单个文件删除失败时继续清理并记录失败', async () => {

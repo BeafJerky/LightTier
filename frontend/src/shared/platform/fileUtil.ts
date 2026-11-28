@@ -149,6 +149,8 @@ export const getLogsDir = async () => {
 
 // 内核按配置隔离的日志子目录根（相对 logs）
 const KERNEL_LOG_ROOT = `${LOG_PATH}/kernel`
+// 服务诊断日志根（启动器 bootstrap、NSSM stdio、incident 记录）
+const SERVICE_LOG_ROOT = `${LOG_PATH}/service`
 // Web 配置没有本地配置名，使用保留作用域，避免与用户配置目录冲突
 const WEB_KERNEL_LOG_SCOPE = '__web__'
 
@@ -1172,6 +1174,10 @@ const isRootKernelHistory = (fileName: string): boolean =>
   /\.log\.\d+$/.test(fileName) ||
   /^.+\.\d{4}-\d{2}-\d{2}/.test(fileName)
 
+/** 服务诊断日志的历史分段：bootstrap.log.N / stdio-<timestamp>.log */
+export const isServiceLogHistoryFile = (fileName: string): boolean =>
+  /^bootstrap\.log\.\d+$/.test(fileName) || /^stdio-.+\.log$/.test(fileName)
+
 /**
  * 清理日志：删除应用日志与内核日志的**历史分段**，保留正在写入的当前文件。
  *
@@ -1217,6 +1223,20 @@ export const clearAllLogs = async (): Promise<LogClearResult> => {
         continue
       }
       await removeLogFile(dir, fileName, result)
+    }
+  }
+
+  // 4. 服务诊断日志：保留当前 bootstrap/stdio/incidents，删除轮转历史
+  const serviceScopes = await listFiles(SERVICE_LOG_ROOT, true)
+  for (const scope of serviceScopes) {
+    const dir = `${SERVICE_LOG_ROOT}/${scope}`
+    const files = await listFiles(dir, true)
+    for (const fileName of files) {
+      if (isServiceLogHistoryFile(fileName)) {
+        await removeLogFile(dir, fileName, result)
+      } else if (/^(bootstrap|stdio|incidents)\.log$/.test(fileName)) {
+        result.kept++
+      }
     }
   }
 

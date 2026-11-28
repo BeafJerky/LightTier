@@ -319,6 +319,13 @@
                 t('newConfig.uninstall')
               }}</LtButton>
             </template>
+            <LtButton
+              v-if="currentServiceStatus && currentServiceStatus !== 'notInstalled'"
+              variant="ghost"
+              size="sm"
+              @click="openServiceDiagnostics"
+              >{{ t('newConfig.serviceDiagnostics.open') }}</LtButton
+            >
           </div>
         </div>
       </div>
@@ -377,11 +384,18 @@
       >
     </template>
   </div>
+
+  <ServiceDiagnosticsDialog
+    v-model="diagnosticsVisible"
+    :service-name="diagnosticsServiceName"
+    :config-name="selectedConfig?.configFileName || ''"
+  />
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { LtButton, LtInput } from '@/shared/ui'
+import ServiceDiagnosticsDialog from '@/shared/ui/ServiceDiagnosticsDialog.vue'
 import { backendCapabilities, backendMode } from '@/shared/platform/backend'
 import { injectRequired } from '@/shared/lib/inject'
 import LogViewer from '@/features/configs/components/LogViewer.vue'
@@ -424,6 +438,9 @@ const {
   mapServiceStatus,
   refreshServiceStatus,
   openServiceDialog,
+  diagnosticsVisible,
+  diagnosticsServiceName,
+  openServiceDiagnostics,
   handleStartService,
   handleStopService,
   handleUninstallService

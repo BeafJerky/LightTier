@@ -4,6 +4,8 @@
 //! 所有参数在 `lighttier-desktop::sysops` 内校验后按固定模板执行。
 
 use lighttier_desktop::sysops::exec::CommandResult;
+use lighttier_desktop::sysops::nssm::{ServiceConfigStatus, ServiceLogPaths, ServiceQueryResult};
+use lighttier_desktop::sysops::service_diag::ServiceDiagnosis;
 use lighttier_desktop::sysops::{adapter, process::ProcessInfo, route::RouteRow};
 
 #[tauri::command]
@@ -64,6 +66,47 @@ pub fn sysops_kill_process(pid: u32) -> Result<bool, String> {
 #[tauri::command]
 pub fn sysops_nssm_run(app: tauri::AppHandle, args: Vec<String>) -> Result<CommandResult, String> {
     lighttier_desktop::sysops::nssm::run(&app, args)
+}
+
+#[tauri::command]
+pub fn sysops_service_query(
+    app: tauri::AppHandle,
+    service_name: String,
+) -> Result<ServiceQueryResult, String> {
+    lighttier_desktop::sysops::nssm::query_service(&app, &service_name)
+}
+
+#[tauri::command]
+pub fn sysops_service_apply_diagnostics(
+    app: tauri::AppHandle,
+    service_name: String,
+) -> Result<ServiceLogPaths, String> {
+    lighttier_desktop::sysops::nssm::apply_diagnostics(&app, &service_name)
+}
+
+#[tauri::command]
+pub fn sysops_service_diagnose(
+    app: tauri::AppHandle,
+    service_name: String,
+    max_events: Option<u32>,
+) -> Result<ServiceDiagnosis, String> {
+    lighttier_desktop::sysops::service_diag::diagnose(&app, &service_name, max_events)
+}
+
+#[tauri::command]
+pub fn sysops_service_repair(
+    app: tauri::AppHandle,
+    service_name: String,
+) -> Result<ServiceConfigStatus, String> {
+    lighttier_desktop::sysops::nssm::repair_service(&app, &service_name)
+}
+
+#[tauri::command]
+pub fn sysops_service_export_diagnosis(
+    app: tauri::AppHandle,
+    service_name: String,
+) -> Result<String, String> {
+    lighttier_desktop::sysops::service_diag::export_diagnosis(&app, &service_name)
 }
 
 #[tauri::command]
