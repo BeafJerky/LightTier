@@ -20,6 +20,7 @@ import { emit } from '@tauri-apps/api/event'
 import { isTauri as isTauriRuntime } from '@tauri-apps/api/core'
 import { isAndroid } from '@/shared/platform/platformUtil'
 import { migrateLockPassword, verifyLockPassword } from '@/shared/platform/lockUtil'
+import { installContextMenuGuard } from '@/shared/lib/contextMenuGuard'
 import { registerMobileVpnListeners, syncMobileVpnStatus } from '@/shared/platform/mobileVpn'
 import { backendMode } from '@/shared/platform/backend'
 import { useAgentSessionStore } from '@/shared/store/agentSession'
@@ -38,6 +39,7 @@ const isFirstLoad = ref(true)
 // 首次引导屏：未勾选“下次不再显示”时每次打开都显示
 const showOnboarding = ref(localStorage.getItem('settings.onboardingDone') !== 'true')
 let unlistenFocus: (() => void) | null = null
+let uninstallContextMenuGuard: (() => void) | null = null
 // Android：托盘/窗口状态插件仅桌面注册；VPN 事件监听需在此注册
 const isAndroidPlatform = isAndroid()
 // 浏览器 Mock 无 Tauri API：托盘/窗口/资源目录初始化全部跳过
@@ -85,6 +87,7 @@ onBeforeMount(async () => {
   // 桌面 Tauri：托盘与窗口状态恢复（对应插件仅在桌面注册）
   if (!isAndroidPlatform && isTauriPlatform) {
     initTray()
+    uninstallContextMenuGuard = installContextMenuGuard()
     restoreStateCurrent(StateFlags.ALL).catch(() => {
       /* 窗口状态恢复失败不阻断启动 */
     })
@@ -194,6 +197,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   unlistenFocus?.()
+  uninstallContextMenuGuard?.()
   if (onVisibilityChange) {
     document.removeEventListener('visibilitychange', onVisibilityChange)
     onVisibilityChange = null

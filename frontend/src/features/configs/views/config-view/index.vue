@@ -122,6 +122,11 @@ onMounted(() => {
   font-family: var(--theme-font-body);
 }
 
+/* 桌面端滚动收口到右栏：避免弹窗聚焦把整页滚走，导致左侧配置列表移出视口 */
+.nw-root:not(.nw-android) {
+  overflow: hidden;
+}
+
 .nw-left {
   display: flex;
   width: 240px;
@@ -131,7 +136,8 @@ onMounted(() => {
   gap: var(--theme-space-2);
 }
 
-.nw-right {
+/* ConfigDetail 为多根组件，父级 scoped id 不会落到其根元素上，需 :deep 才能命中 */
+.nw-root :deep(.nw-right) {
   min-height: 0;
   padding: var(--theme-space-5) var(--theme-space-6);
   overflow-y: auto;
@@ -167,7 +173,7 @@ onMounted(() => {
     display: inline-flex;
   }
 
-  .nw-right {
+  .nw-root :deep(.nw-right) {
     flex: 1;
     padding: var(--theme-space-4);
   }

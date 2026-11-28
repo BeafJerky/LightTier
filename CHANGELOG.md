@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.17.2 (2026-11-28)
+
+> 修复配置页整页滚动与中文服务名诊断误报；桌面端屏蔽 WebView2 默认右键菜单。
+
+### 修复
+
+- 配置页右栏滚动失效：`ConfigDetail` 为多根组件，父级 scoped id 不落到根元素，`.nw-right` 的 `overflow-y:auto` 从未生效；改用 `.nw-root :deep(.nw-right)` 命中，打开诊断弹窗不再把整页滚走、左侧配置列表不再移出视口
+- 中文服务名读值乱码：`nssm get AppStdout/AppParameters/...` 对含中文的值输出 `??`，导致诊断误报“服务输出日志未启用”；改为 PowerShell 读取注册表参数与 `Win32_Service` 描述字段，按 GBK 输出解码
+
+### 新增
+
+- 桌面端右键菜单守卫：非编辑区域屏蔽 WebView2 默认上下文菜单（重新加载/另存为/检查等）；输入框、文本域与 Monaco 编辑器保留系统菜单，右键粘贴与编辑器菜单不受影响
+
+### 验证
+
+- 真实 Tauri 窗口逐页核对：总览、运行监控、配置、Web 配置、设置、编辑/新建配置、主题弹窗均正常；配置页右栏独立滚动、列表固定
+- Rust：`cargo test -p lighttier-desktop` 127 通过；前端：`pnpm test` 83 文件 / 829 例、`pnpm ts:check`、`pnpm build` 通过
+
 ## 2.17.1 (2026-11-28)
 
 > 官方 CLI 服务改为原生 SCM 支持，取代 2.17.0 中无效的 NSSM 重配置尝试。

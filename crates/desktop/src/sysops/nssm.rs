@@ -1481,8 +1481,63 @@ fn validate_raw_service_value(key: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
+const UNICODE_READ_KEYS: &[&str] = &[
+    "Application",
+    "AppParameters",
+    "AppDirectory",
+    "AppStdout",
+    "AppStderr",
+    "Description",
+    "DisplayName",
+];
+
+const UNICODE_READ_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::GetEncoding(936)
+$name = $env:LT_SERVICE_NAME
+$key = $env:LT_PARAMETER
+$service = Get-CimInstance Win32_Service -Filter ("Name='" + $name + "'") -ErrorAction SilentlyContinue
+if (-not $service) { exit 3 }
+if ($key -eq 'Description') { [Console]::Out.Write($service.Description); exit 0 }
+if ($key -eq 'DisplayName') { [Console]::Out.Write($service.DisplayName); exit 0 }
+$params = "HKLM:\SYSTEM\CurrentControlSet\Services\$name\Parameters"
+$value = (Get-ItemProperty -Path $params -Name $key -ErrorAction SilentlyContinue).$key
+if ($null -eq $value) { exit 0 }
+[Console]::Out.Write([string]$value)
+"#;
+
+fn read_nssm_unicode_value(service: &str, key: &str) -> Result<CommandResult, String> {
+    if !UNICODE_READ_KEYS.contains(&key) {
+        return Err(format!("服务读取不允许的键 {key}"));
+    }
+    validate_service_name(service)?;
+    let mut command = Command::new("powershell.exe");
+    super::exec::hide_console(&mut command);
+    let output = command
+        .args(["-NoProfile", "-NonInteractive", "-Command", UNICODE_READ_SCRIPT])
+        .env("LT_SERVICE_NAME", service)
+        .env("LT_PARAMETER", key)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|error| format!("powershell 执行失败: {error}"))?;
+    let code = output.status.code();
+    Ok(CommandResult {
+        code,
+        stdout: decode_nssm_stdout(&output.stdout),
+        stderr: super::decode_native(&output.stderr).trim_end().to_string(),
+    })
+}
+
 fn run_verified_nssm_raw(program: &Path, args: &[String]) -> Result<CommandResult, String> {
     let started = std::time::Instant::now();
+    if args.first().map(String::as_str) == Some("get") && args.len() >= 3 {
+        let key = args[2].as_str();
+        if UNICODE_READ_KEYS.contains(&key) {
+            let result = read_nssm_unicode_value(&args[1], key)?;
+            log_nssm_result(args, &result, started.elapsed());
+            return Ok(result);
+        }
+    }
     let mut command = Command::new(program);
     command.args(args);
     super::exec::hide_console(&mut command);
