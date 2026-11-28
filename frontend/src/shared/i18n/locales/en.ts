@@ -294,6 +294,13 @@ export default {
       eventError: 'Event log is unavailable: {error}',
       bootstrapLog: 'Launcher log',
       stdioLog: 'Service output log',
+      kernelLog: 'Kernel log',
+      logMissing: 'No available log path',
+      manager: {
+        nssm: 'NSSM',
+        scm: 'Windows SCM',
+        none: '—'
+      },
       recheck: 'Recheck',
       continueService: 'Continue now',
       applyDiagnostics: 'Apply diagnostics',
@@ -337,15 +344,15 @@ export default {
         stopped: 'The service is stopped; no abnormal exit was recorded.',
         missing: 'The service does not exist; it may not be installed or may have been removed.',
         crashLoop:
-          'The app exited repeatedly in a short time. NSSM is restarting it or has entered throttling. Check the exit code and event timeline.',
+          'The service exited repeatedly in a short time. It is being restarted or has entered a recovery policy. Check the exit code and event timeline.',
         throttled:
           'NSSM detected that the app exited shortly after starting and is delaying the restart. Fix the cause, then use "Continue now" to skip the wait.',
         startFailed:
-          'NSSM could not start the app. Check the event error code and application path.',
+          'The service could not start. Check the event error code and application path.',
         launchFailed:
           'The app could not be created. Common causes are a wrong path, insufficient permissions, or missing dependencies.',
         exitUnexpected:
-          'The service is stopped, but the last exit code is non-zero. Check the kernel and service logs.',
+          'The service is stopped and recent abnormal exit or recovery events were found. Check the exit code, event timeline and kernel log.',
         forcedStop:
           'The process tree was force-terminated while stopping. Check the stop path if the kernel needs a graceful shutdown.',
         appExited:

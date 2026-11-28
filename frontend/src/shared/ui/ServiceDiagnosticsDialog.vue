@@ -13,6 +13,7 @@
           <div class="sd-summary-main">
             <span class="sd-state">{{ stateText }}</span>
             <span class="sd-kind">{{ kindText }}</span>
+            <span class="sd-manager">{{ managerText }}</span>
           </div>
           <p class="sd-desc">{{ kindDesc }}</p>
         </div>
@@ -44,7 +45,7 @@
 
         <div v-if="error" class="sd-alert sd-alert-error">{{ error }}</div>
         <div
-          v-if="diagnosis.config && !diagnosis.config.consistent"
+          v-if="isNssm && diagnosis.config && !diagnosis.config.consistent"
           class="sd-alert sd-alert-error sd-config-alert"
         >
           <strong>{{ t('newConfig.serviceDiagnostics.configIssues') }}</strong>
@@ -86,13 +87,27 @@
         </div>
 
         <div class="sd-paths">
-          <div class="sd-path-row">
-            <span class="sd-path-label">{{ t('newConfig.serviceDiagnostics.bootstrapLog') }}</span>
-            <code class="sd-path">{{ diagnosis.logPaths.bootstrap || '—' }}</code>
+          <div v-if="diagnosis.logPaths.kernelDir" class="sd-path-row">
+            <span class="sd-path-label">{{ t('newConfig.serviceDiagnostics.kernelLog') }}</span>
+            <code class="sd-path">{{ diagnosis.logPaths.kernelDir }}</code>
           </div>
-          <div class="sd-path-row">
+          <div v-if="diagnosis.logPaths.bootstrap" class="sd-path-row">
+            <span class="sd-path-label">{{ t('newConfig.serviceDiagnostics.bootstrapLog') }}</span>
+            <code class="sd-path">{{ diagnosis.logPaths.bootstrap }}</code>
+          </div>
+          <div v-if="diagnosis.logPaths.stdio" class="sd-path-row">
             <span class="sd-path-label">{{ t('newConfig.serviceDiagnostics.stdioLog') }}</span>
             <code class="sd-path">{{ diagnosis.logPaths.stdio }}</code>
+          </div>
+          <div
+            v-if="
+              !diagnosis.logPaths.kernelDir &&
+              !diagnosis.logPaths.bootstrap &&
+              !diagnosis.logPaths.stdio
+            "
+            class="sd-path-row"
+          >
+            <span class="sd-path-label">{{ t('newConfig.serviceDiagnostics.logMissing') }}</span>
           </div>
         </div>
       </template>
@@ -124,6 +139,7 @@
             >{{ t('newConfig.serviceDiagnostics.continueService') }}</LtButton
           >
           <LtButton
+            v-if="isNssm"
             variant="secondary"
             size="sm"
             :disabled="applying"
@@ -192,6 +208,7 @@ const {
   repairConfig,
   exportDiagnosis,
   openLogDir,
+  openDirectory,
   copyDiagnosis
 } = useServiceDiagnostics(computed(() => props.serviceName))
 
@@ -201,6 +218,13 @@ let copiedTimer: ReturnType<typeof setTimeout> | null = null
 const visible = computed({
   get: () => props.modelValue,
   set: (value: boolean) => emit('update:modelValue', value)
+})
+
+const isNssm = computed(() => diagnosis.value?.query.managerKind === 'nssm')
+
+const managerText = computed(() => {
+  const manager = diagnosis.value?.query.managerKind || 'none'
+  return t(`newConfig.serviceDiagnostics.manager.${manager}`)
 })
 
 const stateText = computed(() => {
@@ -237,7 +261,7 @@ const throttleText = computed(() => {
 
 const canContinue = computed(() => {
   const value = diagnosis.value
-  if (!value) return false
+  if (!value || value.query.managerKind !== 'nssm') return false
   return value.query.state === 'paused' || value.kind === 'throttled' || value.kind === 'crash-loop'
 })
 
@@ -324,8 +348,13 @@ const handleCopy = async () => {
 }
 
 const handleOpenDir = async () => {
-  const path = diagnosis.value?.logPaths.bootstrap || diagnosis.value?.logPaths.stdio
-  const ok = await openLogDir(path || null)
+  const paths = diagnosis.value?.logPaths
+  let ok = false
+  if (paths?.bootstrap || paths?.stdio) {
+    ok = await openLogDir(paths.bootstrap || paths.stdio)
+  } else if (paths?.kernelDir) {
+    ok = await openDirectory(paths.kernelDir)
+  }
   if (!ok) toast.show(t('newConfig.serviceDiagnostics.openLogFail'), 'error')
 }
 
@@ -393,6 +422,14 @@ watch(
   font-size: 12px;
   color: var(--theme-text-secondary);
   background: var(--theme-bg-tag);
+  border-radius: var(--theme-radius-pill);
+}
+
+.sd-manager {
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--theme-text-muted);
+  border: 1px solid var(--theme-border);
   border-radius: var(--theme-radius-pill);
 }
 

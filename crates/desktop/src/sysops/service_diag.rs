@@ -12,10 +12,11 @@ use std::sync::{Mutex, OnceLock};
 use chrono::{DateTime, Local};
 
 use super::decode_native;
-use super::exec::{hide_console, resource_root};
+use super::exec::{hide_console, resource_root, CommandResult};
 use super::nssm::{
-    check_config, query_service, read_service_value, service_log_paths, validate_service_name,
-    ServiceConfigStatus, ServiceLogPaths, ServiceQueryResult,
+    check_config, file_log_dir_from_parameters, query_service, read_service_value,
+    service_log_paths, validate_service_name, ServiceConfigStatus, ServiceLogPaths,
+    ServiceQueryResult,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -52,6 +53,187 @@ pub struct ServiceDiagnosis {
 }
 
 pub const RECENT_WINDOW_MS: i64 = 10 * 60 * 1000;
+
+const SERVICE_INFO_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+$name = $env:LT_SERVICE_NAME
+$service = Get-CimInstance Win32_Service -Filter ("Name='" + $name + "'") -ErrorAction SilentlyContinue
+if ($service) {
+  [pscustomobject]@{
+    state = $service.State
+    exitCode = $service.ExitCode
+    pathName = $service.PathName
+  } | ConvertTo-Json -Compress
+}
+"#;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct NativeServiceInfo {
+    state: String,
+    exit_code: Option<i64>,
+    path_name: String,
+}
+
+fn state_from_cim(state: &str) -> &'static str {
+    match state.trim().to_ascii_lowercase().as_str() {
+        "stopped" => "stopped",
+        "start pending" => "starting",
+        "stop pending" => "stopping",
+        "running" => "running",
+        "continue pending" => "starting",
+        "pause pending" => "stopping",
+        "paused" => "paused",
+        _ => "unknown",
+    }
+}
+
+fn manager_kind_from_path(path_name: &str) -> &'static str {
+    if path_name.to_ascii_lowercase().contains("nssm.exe") {
+        "nssm"
+    } else {
+        "scm"
+    }
+}
+
+fn parse_native_service_json(raw: &str) -> Result<Option<NativeServiceInfo>, String> {
+    let raw = raw.trim().trim_start_matches('\u{feff}').trim();
+    if raw.is_empty() || raw.eq_ignore_ascii_case("null") {
+        return Ok(None);
+    }
+    let parsed: serde_json::Value =
+        serde_json::from_str(raw).map_err(|error| format!("解析服务信息失败: {error}"))?;
+    let object = parsed
+        .as_object()
+        .ok_or_else(|| "服务信息不是对象".to_string())?;
+    let state = object
+        .get("state")
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| "服务信息缺少 state".to_string())?
+        .to_string();
+    let path_name = object
+        .get("pathName")
+        .and_then(|value| value.as_str())
+        .unwrap_or_default()
+        .to_string();
+    let exit_code = object
+        .get("exitCode")
+        .and_then(|value| value.as_i64().or_else(|| value.as_str()?.parse().ok()));
+    Ok(Some(NativeServiceInfo {
+        state,
+        exit_code,
+        path_name,
+    }))
+}
+
+fn query_native_service(service_name: &str) -> Result<Option<NativeServiceInfo>, String> {
+    #[cfg(not(windows))]
+    {
+        let _ = service_name;
+        return Ok(None);
+    }
+    #[cfg(windows)]
+    {
+        validate_service_name(service_name)?;
+        let mut command = Command::new("powershell.exe");
+        hide_console(&mut command);
+        let output = command
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                SERVICE_INFO_SCRIPT,
+            ])
+            .env("LT_SERVICE_NAME", service_name)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|error| format!("powershell 执行失败: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "读取服务信息失败: {}",
+                decode_native(&output.stderr).trim()
+            ));
+        }
+        parse_native_service_json(&decode_native(&output.stdout))
+    }
+}
+
+fn native_query(info: &NativeServiceInfo) -> ServiceQueryResult {
+    let state = state_from_cim(&info.state).to_string();
+    let reason = if state == "unknown" { "unknown" } else { "ok" };
+    ServiceQueryResult {
+        state,
+        state_code: None,
+        reason: reason.into(),
+        manager_kind: "scm".into(),
+        raw: CommandResult {
+            code: Some(0),
+            stdout: info.path_name.clone(),
+            stderr: String::new(),
+        },
+    }
+}
+
+fn classify_native_diagnosis(
+    state: &str,
+    exit_code: Option<i64>,
+    events: &[ServiceEvent],
+    now_ms: i64,
+) -> DiagnosisSummary {
+    let mut recent_exit_count = 0u32;
+    let mut last_exit_at: Option<String> = None;
+    let mut latest_exit_epoch = 0i64;
+    let mut latest_start_failed = false;
+
+    for event in events {
+        let Some(epoch) = event_epoch_ms(&event.time) else {
+            continue;
+        };
+        let recent = now_ms.saturating_sub(epoch) <= RECENT_WINDOW_MS;
+        match event.id {
+            7031 | 7034 if recent => {
+                recent_exit_count += 1;
+                if epoch >= latest_exit_epoch {
+                    latest_exit_epoch = epoch;
+                    last_exit_at = Some(event.time.clone());
+                }
+            }
+            7000 | 7009 if recent => latest_start_failed = true,
+            _ => {}
+        }
+    }
+
+    // 1077 = ERROR_SERVICE_NEVER_STARTED，不应按异常退出处理。
+    let last_exit_code = exit_code.filter(|code| *code != 0 && *code != 1077);
+    let last_exit_kind = last_exit_code.map(exit_code_kind).map(str::to_string);
+    let kind = if state == "missing" {
+        "missing"
+    } else if state == "unknown" {
+        "unknown"
+    } else if latest_start_failed && state == "stopped" {
+        "start-failed"
+    } else if recent_exit_count > 0 {
+        if state == "running" {
+            "crash-loop"
+        } else {
+            "exit-unexpected"
+        }
+    } else if state == "stopped" && last_exit_code.is_some() {
+        "exit-unexpected"
+    } else if state == "stopped" {
+        "stopped"
+    } else {
+        "normal"
+    };
+
+    DiagnosisSummary {
+        kind: kind.into(),
+        last_exit_code,
+        last_exit_at,
+        last_exit_kind,
+        recent_exit_count,
+        last_throttle_delay_ms: None,
+    }
+}
 
 const EVENT_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
@@ -393,24 +575,68 @@ pub fn diagnose(
     max_events: Option<u32>,
 ) -> Result<ServiceDiagnosis, String> {
     validate_service_name(service_name)?;
-    let query = query_service(app, service_name)?;
     let root = resource_root(app)?;
+    let native = match query_native_service(service_name) {
+        Ok(info) => info,
+        Err(error) => {
+            log::warn!(
+                target: "lighttier::service",
+                "读取服务形态失败 service={service_name} error={error}"
+            );
+            None
+        }
+    };
+    let (events, event_error) = match query_events(service_name, max_events) {
+        Ok(events) => (events, None),
+        Err(error) => {
+            log::warn!(
+                target: "lighttier::service",
+                "读取服务事件失败 service={service_name} kind=event-log-unavailable error={error}"
+            );
+            (Vec::new(), Some(error))
+        }
+    };
+
+    if let Some(info) = native
+        .as_ref()
+        .filter(|info| manager_kind_from_path(&info.path_name) == "scm")
+    {
+        let query = native_query(info);
+        let summary = classify_native_diagnosis(
+            &query.state,
+            info.exit_code,
+            &events,
+            chrono::Utc::now().timestamp_millis(),
+        );
+        let kernel_dir = file_log_dir_from_parameters(&info.path_name)
+            .map(|path| path.to_string_lossy().replace('\\', "/"));
+        let log_paths = ServiceLogPaths {
+            stdio: String::new(),
+            bootstrap: None,
+            kernel_dir,
+        };
+        persist_incident(&root, service_name, &summary);
+        return Ok(ServiceDiagnosis {
+            service: service_name.to_string(),
+            query,
+            summary,
+            events,
+            event_error,
+            log_paths,
+            config: ServiceConfigStatus {
+                consistent: true,
+                issues: Vec::new(),
+            },
+        });
+    }
+
+    let query = query_service(app, service_name)?;
     let app_parameters = read_service_value(app, service_name, "AppParameters")
         .ok()
         .filter(|result| result.code == Some(0))
         .map(|result| result.stdout)
         .unwrap_or_default();
     let log_paths = service_log_paths(&root, service_name, &app_parameters);
-    let (events, event_error) = match query_events(service_name, max_events) {
-        Ok(events) => (events, None),
-        Err(error) => {
-            log::warn!(
-                target: "lighttier::service",
-                "读取 NSSM 事件失败 service={service_name} kind=event-log-unavailable error={error}"
-            );
-            (Vec::new(), Some(error))
-        }
-    };
     let summary = classify_diagnosis(
         &query.state,
         &query.reason,
@@ -694,6 +920,69 @@ mod tests {
             NOW,
         );
         assert_eq!(old.kind, "normal");
+    }
+
+    #[test]
+    fn maps_native_service_states_and_manager_kind() {
+        assert_eq!(state_from_cim("Running"), "running");
+        assert_eq!(state_from_cim("Stopped"), "stopped");
+        assert_eq!(state_from_cim("Start Pending"), "starting");
+        assert_eq!(state_from_cim("Stop Pending"), "stopping");
+        assert_eq!(state_from_cim("Paused"), "paused");
+        assert_eq!(state_from_cim("Bogus"), "unknown");
+
+        assert_eq!(
+            manager_kind_from_path(r"C:\LightTier\resource\nssm.exe"),
+            "nssm"
+        );
+        assert_eq!(
+            manager_kind_from_path(r"C:\LightTier\resource\core\easytier-core.exe --x"),
+            "scm"
+        );
+    }
+
+    #[test]
+    fn parses_native_service_json_and_missing_service() {
+        assert_eq!(parse_native_service_json("").unwrap(), None);
+        assert_eq!(parse_native_service_json("null").unwrap(), None);
+        let one =
+            r#"{"state":"Stopped","exitCode":12,"pathName":"C:\\core.exe --config-file a.toml"}"#;
+        let parsed = parse_native_service_json(one).unwrap().unwrap();
+        assert_eq!(parsed.state, "Stopped");
+        assert_eq!(parsed.exit_code, Some(12));
+        assert!(parsed.path_name.contains("--config-file"));
+        assert!(parse_native_service_json("not json").is_err());
+    }
+
+    #[test]
+    fn classifies_native_scm_failures() {
+        let recovering =
+            classify_native_diagnosis("running", Some(0), &[event(7034, &["svc"], 10_000)], NOW);
+        assert_eq!(recovering.kind, "crash-loop");
+        assert_eq!(recovering.recent_exit_count, 1);
+
+        let unexpected =
+            classify_native_diagnosis("stopped", Some(12), &[event(7031, &["svc"], 20_000)], NOW);
+        assert_eq!(unexpected.kind, "exit-unexpected");
+        assert_eq!(unexpected.last_exit_code, Some(12));
+        assert_eq!(
+            unexpected.last_exit_kind.as_deref(),
+            Some("launcher-verify-core")
+        );
+
+        let start_failed =
+            classify_native_diagnosis("stopped", Some(0), &[event(7000, &["svc"], 10_000)], NOW);
+        assert_eq!(start_failed.kind, "start-failed");
+
+        let stopped = classify_native_diagnosis("stopped", Some(0), &[], NOW);
+        assert_eq!(stopped.kind, "stopped");
+
+        let never_started = classify_native_diagnosis("stopped", Some(1077), &[], NOW);
+        assert_eq!(never_started.kind, "stopped");
+        assert_eq!(never_started.last_exit_code, None);
+
+        let running = classify_native_diagnosis("running", Some(0), &[], NOW);
+        assert_eq!(running.kind, "normal");
     }
 
     #[test]

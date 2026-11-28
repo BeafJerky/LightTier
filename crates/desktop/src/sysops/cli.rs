@@ -73,7 +73,7 @@ mod tests {
     }
 
     #[test]
-    fn official_cli_start_requires_an_explicit_nssm_service_name() {
+    fn native_cli_start_allows_named_and_default_service() {
         let (core, root) = dirs();
         assert!(validate_args(
             &args(["service", "-n", "easytier-a", "start"]),
@@ -81,8 +81,7 @@ mod tests {
             &root
         )
         .is_ok());
-        let error = validate_args(&args(["service", "start"]), &core, &root).unwrap_err();
-        assert!(error.contains("NSSM"), "{error}");
+        assert!(validate_args(&args(["service", "start"]), &core, &root).is_ok());
     }
 
     #[test]
@@ -602,12 +601,6 @@ pub fn run(app: &tauri::AppHandle, args: Vec<String>) -> Result<CommandResult, S
     let core = core_dir(app)?;
     let root = resource_root(app)?;
     validate_args(&args, &core, &root)?;
-    if args.first().map(String::as_str) == Some("service")
-        && args.get(1).map(String::as_str) == Some("-n")
-        && args.get(3).map(String::as_str) == Some("start")
-    {
-        return super::nssm::run(app, vec!["start".into(), args[2].clone()]);
-    }
     let cli = core.join(if cfg!(windows) {
         "easytier-cli.exe"
     } else {
@@ -627,41 +620,10 @@ pub fn run(app: &tauri::AppHandle, args: Vec<String>) -> Result<CommandResult, S
             )
         })
         .transpose()?;
-    // 必须在官方 CLI 安装前判定服务是否已存在，才能区分恢复旧服务与删除新建服务。
-    let install_snapshot = parse_service_install(&args)
-        .ok()
-        .map(|install| {
-            capture_service_snapshot(install.name, |key| {
-                super::nssm::read_service_value(app, install.name, key)
-            })
-        })
-        .transpose()?;
+    // 官方 CLI 在 Windows 创建的是原生 SCM 服务，安装/启动/停止/卸载均由 CLI 直接完成；
+    // 不再尝试改写为 NSSM 启动器（nssm get/set 对原生服务无效）。
     let result = run_program(verified_cli.path(), &args);
     drop(verified_cli);
-
-    // 官方 CLI 仅在 SCM 全部转换为安全启动器后返回成功；任一步失败都向调用方报错。
-    if result.as_ref().is_ok_and(|result| result.code == Some(0)) && is_service_install(&args) {
-        let launcher = std::env::current_exe()
-            .map_err(|error| format!("无法解析 LightTier 服务启动器: {error}"))?;
-        let steps = reconfigure_steps(&args, &launcher)?;
-        let snapshot = install_snapshot
-            .as_ref()
-            .ok_or("service install 缺少重配置前服务快照")?;
-        let service_name = parse_service_install(&args)?.name;
-        run_install_reconfiguration(
-            &steps,
-            snapshot,
-            |step| super::nssm::run(app, step),
-            |step| {
-                if step.first().map(String::as_str) == Some("remove") {
-                    super::nssm::run(app, step)
-                } else {
-                    super::nssm::restore_service_value(app, &step[1], &step[2], &step[3])
-                }
-            },
-            |key| super::nssm::read_service_value(app, service_name, key),
-        )?;
-    }
     drop(verified_core);
     result
 }
@@ -1012,9 +974,6 @@ fn validate_service(args: &[String], core: &Path, root: &Path) -> Result<(), Str
             Ok(())
         }
         "start" => {
-            if args.get(1).map(String::as_str) != Some("-n") {
-                return Err("官方 CLI 默认服务无法定位具名 NSSM 服务，拒绝启动".into());
-            }
             if index != args.len() {
                 return Err("service start 不接受额外参数".into());
             }

@@ -1679,6 +1679,7 @@ pub struct ServiceQueryResult {
     pub state: String,
     pub state_code: Option<u32>,
     pub reason: String,
+    pub manager_kind: String,
     pub raw: CommandResult,
 }
 
@@ -1687,6 +1688,7 @@ pub struct ServiceQueryResult {
 pub struct ServiceLogPaths {
     pub stdio: String,
     pub bootstrap: Option<String>,
+    pub kernel_dir: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -1896,6 +1898,7 @@ pub(crate) fn query_service_at(root: &Path, service: &str) -> Result<ServiceQuer
         ),
     };
     Ok(ServiceQueryResult {
+        manager_kind: if state == "missing" { "none" } else { "nssm" }.into(),
         state,
         state_code,
         reason,
@@ -1959,7 +1962,9 @@ pub(crate) fn service_log_paths(
         .join("service")
         .join(scope)
         .join("stdio.log");
-    let bootstrap = file_log_dir_from_parameters(app_parameters).and_then(|dir| {
+    let log_dir = file_log_dir_from_parameters(app_parameters);
+    let kernel_dir = log_dir.as_ref().map(|path| normalize_log_path(path));
+    let bootstrap = log_dir.and_then(|dir| {
         let scope = dir.file_name()?.to_str()?.to_string();
         validate_log_scope(&scope).ok()?;
         let logs_root = dir.parent()?.parent()?;
@@ -1968,6 +1973,7 @@ pub(crate) fn service_log_paths(
     ServiceLogPaths {
         stdio: normalize_log_path(&stdio),
         bootstrap: bootstrap.map(|path| normalize_log_path(&path)),
+        kernel_dir,
     }
 }
 
@@ -1975,7 +1981,7 @@ fn normalize_log_path(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-fn file_log_dir_from_parameters(parameters: &str) -> Option<PathBuf> {
+pub(crate) fn file_log_dir_from_parameters(parameters: &str) -> Option<PathBuf> {
     let tokens = split_windows_args(parameters);
     let index = tokens.iter().position(|token| token == "--file-log-dir")?;
     tokens.get(index + 1).map(PathBuf::from)

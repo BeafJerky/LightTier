@@ -45,16 +45,20 @@ export type ServiceState =
 
 export type ServiceQueryReason = 'ok' | 'service-missing' | 'scm-unavailable' | 'unknown'
 
+export type ServiceManagerKind = 'nssm' | 'scm' | 'none'
+
 export interface ServiceQueryResult {
   state: ServiceState
   stateCode: number | null
   reason: ServiceQueryReason
+  managerKind: ServiceManagerKind
   raw: CommandResult
 }
 
 export interface ServiceLogPaths {
   stdio: string
   bootstrap: string | null
+  kernelDir: string | null
 }
 
 export type ServiceDiagnosisKind =

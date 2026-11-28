@@ -108,6 +108,7 @@ const mockDiagnosis = (serviceName: string): ServiceDiagnosis => {
       state: 'paused',
       stateCode: 7,
       reason: 'ok',
+      managerKind: 'nssm',
       raw: { code: 0, stdout: 'SERVICE_PAUSED', stderr: '' }
     },
     kind: 'throttled',
@@ -120,7 +121,8 @@ const mockDiagnosis = (serviceName: string): ServiceDiagnosis => {
     eventError: null,
     logPaths: {
       stdio: `C:/res/logs/service/${serviceName}/stdio.log`,
-      bootstrap: 'C:/res/logs/service/demo/bootstrap.log'
+      bootstrap: 'C:/res/logs/service/demo/bootstrap.log',
+      kernelDir: 'C:/res/logs/kernel/demo'
     },
     config: { consistent: false, issues: ['stdio', 'rotate'] }
   }
@@ -135,8 +137,9 @@ const buildDiagnosisText = (diagnosis: ServiceDiagnosis): string => {
     `lastExitKind: ${diagnosis.lastExitKind ?? '-'}`,
     `recentExitCount: ${diagnosis.recentExitCount}`,
     `throttleDelayMs: ${diagnosis.lastThrottleDelayMs ?? '-'}`,
-    `stdio: ${diagnosis.logPaths.stdio}`,
+    `stdio: ${diagnosis.logPaths.stdio || '-'}`,
     `bootstrap: ${diagnosis.logPaths.bootstrap ?? '-'}`,
+    `kernelDir: ${diagnosis.logPaths.kernelDir ?? '-'}`,
     `eventError: ${diagnosis.eventError ?? '-'}`,
     'events:'
   ]
@@ -270,6 +273,8 @@ export function useServiceDiagnostics(serviceName: Ref<string> | string) {
     }
   }
 
+  const openDirectory = async (path: string | null): Promise<boolean> => openLog(path)
+
   const openLogDir = async (path: string | null): Promise<boolean> => {
     if (!path) return false
     const normalized = path.replace(/\\/g, '/')
@@ -341,6 +346,7 @@ export function useServiceDiagnostics(serviceName: Ref<string> | string) {
     exportDiagnosis,
     openLog,
     openLogDir,
+    openDirectory,
     copyDiagnosis
   }
 }

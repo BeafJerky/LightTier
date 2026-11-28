@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.17.1 (2026-11-28)
+
+> 官方 CLI 服务改为原生 SCM 支持，取代 2.17.0 中无效的 NSSM 重配置尝试。
+
+### 修复
+
+- 官方 CLI `service -n <name> install` 在 Windows 创建的是原生 SCM 服务（ImagePath 直接指向 `easytier-core.exe`），不再尝试 `nssm set` 改写启动器或走 NSSM 启动迁移
+- 官方 CLI 服务启动改走 `easytier-cli service start` 并轮询 CLI 状态；停止/卸载/状态继续走官方 CLI
+- 诊断新增原生 SCM 分支：读取 `Win32_Service` 的 State/ExitCode/PathName，结合 SCM 7000/7009/7031/7034/7045 事件；内核日志目录从 `--file-log-dir` 参数解析
+- 原生服务不提供启动器 bootstrap/stdio，诊断面板隐藏 NSSM 专属动作（应用诊断设置、继续、修复配置）
+- `ExitCode=1077`（ERROR_SERVICE_NEVER_STARTED）不再按异常退出处理
+
+### 验证
+
+- 实机：官方 CLI 安装原生服务 → CLI 启动 → 强制结束内核 → SCM 约 10 秒内自动重启 → CLI 停止/卸载；事件 7031/7045 可按服务名读取
+- Rust：`cargo test -p lighttier-desktop` 127 通过；前端：`pnpm test` 83 文件 / 829 例、`pnpm ts:check`、`pnpm build` 通过
+
 ## 2.17.0 (2026-11-28)
 
 > Windows 服务可观测性：接入 NSSM CLI 错误码、事件日志、启动器日志与服务 stdio；实例与 Web 配置服务新增诊断弹窗；修复官方 CLI 安装后未改写 LightTier 启动器。

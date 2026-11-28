@@ -285,6 +285,13 @@ export default {
       eventError: '事件日志不可读：{error}',
       bootstrapLog: '启动器日志',
       stdioLog: '服务输出日志',
+      kernelLog: '内核日志',
+      logMissing: '无可用日志路径',
+      manager: {
+        nssm: 'NSSM',
+        scm: 'Windows SCM',
+        none: '—'
+      },
       recheck: '重新检测',
       continueService: '立即继续',
       applyDiagnostics: '应用诊断设置',
@@ -327,12 +334,13 @@ export default {
         normal: '服务状态正常，未发现近期崩溃或节流事件。',
         stopped: '服务已停止，未发现异常退出记录。',
         missing: '系统中没有该服务，可能尚未安装或已被删除。',
-        crashLoop: '应用在短时间内反复退出，NSSM 正在重启或已进入节流。请查看退出码与事件时间线。',
+        crashLoop: '服务在短时间内反复退出，正在重启或已进入恢复策略。请查看退出码与事件时间线。',
         throttled:
           'NSSM 检测到应用启动后很快退出，正在延迟重启。修复问题后可点击“立即继续”跳过等待。',
-        startFailed: 'NSSM 未能启动应用，请查看事件中的错误码与应用路径。',
+        startFailed: '服务未能启动，请查看事件中的错误码与应用路径。',
         launchFailed: '应用无法被创建，常见原因是路径错误、权限不足或缺少依赖。',
-        exitUnexpected: '服务已停止，但最近一次退出码非 0。请查看内核与服务日志。',
+        exitUnexpected:
+          '服务已停止，且最近有异常退出或恢复事件。请查看退出码、事件时间线与内核日志。',
         forcedStop: '停止服务时进程树被强制结束；若内核需要优雅退出，请检查停止路径。',
         appExited:
           'NSSM 服务宿主仍在运行，但应用进程已退出，且没有记录到重启事件。请查看退出码与日志后停止并重新启动服务。',

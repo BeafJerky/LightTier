@@ -54,6 +54,7 @@ const diagnosis = (overrides: Partial<ServiceDiagnosis> = {}): ServiceDiagnosis 
     state: 'running',
     stateCode: 4,
     reason: 'ok',
+    managerKind: 'nssm',
     raw: { code: 0, stdout: 'SERVICE_RUNNING', stderr: '' }
   },
   kind: 'normal',
@@ -64,7 +65,11 @@ const diagnosis = (overrides: Partial<ServiceDiagnosis> = {}): ServiceDiagnosis 
   lastThrottleDelayMs: null,
   events: [],
   eventError: null,
-  logPaths: { stdio: 'C:/res/logs/service/easytier-a/stdio.log', bootstrap: null },
+  logPaths: {
+    stdio: 'C:/res/logs/service/easytier-a/stdio.log',
+    bootstrap: null,
+    kernelDir: 'C:/res/logs/kernel/a'
+  },
   config: { consistent: true, issues: [] },
   ...overrides
 })
@@ -106,6 +111,7 @@ describe('useServiceDiagnostics（服务诊断）', () => {
           state: 'running',
           stateCode: 4,
           reason: 'ok',
+          managerKind: 'nssm',
           raw: { code: 0, stdout: 'SERVICE_RUNNING', stderr: '' }
         }
       })

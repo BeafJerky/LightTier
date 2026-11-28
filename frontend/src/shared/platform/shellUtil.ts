@@ -1015,8 +1015,8 @@ export const installServiceWithOfficialCli = async (
         args.push('--display-name', options.displayName)
       }
 
-      // 官方 CLI 安装阶段必须禁用自启动；安全转换成功后，仅未禁用自启时由前端恢复。
-      args.push('--disable-autostart', 'true')
+      // 官方 CLI 在 Windows 创建原生 SCM 服务，自启直接交给 CLI，不再安装后改 NSSM 配置。
+      args.push('--disable-autostart', options.disableAutostart === true ? 'true' : 'false')
 
       // 注意：参数按数组逐项传递，不需要手动添加引号
       args.push('--core-path', `${corePath}`)
@@ -1059,20 +1059,6 @@ export const installServiceWithOfficialCli = async (
           res.includes('success') ||
           res.includes('安装成功'))
       ) {
-        if (options.disableAutostart !== true) {
-          const autostart = await systemOps.runNssmCommand([
-            'set',
-            serviceName,
-            'Start',
-            'SERVICE_AUTO_START'
-          ])
-          if (!isCommandSuccess(autostart)) {
-            error(`恢复服务开机自启失败:${serviceName}`)
-            resolve(false)
-            return
-          }
-        }
-        await applyServiceDiagnosticsBestEffort(serviceName)
         resolve(true)
         return
       }
@@ -1142,14 +1128,20 @@ export const startServiceWithOfficialCli = async (serviceName: string) => {
   try {
     const target = await resolveOfficialServiceName(serviceName)
     if (target === null) return false
-    // 旧默认服务没有具名 SCM 目标，不能安全迁移；绝不回退官方 CLI start。
-    if (!target) {
-      error('官方默认服务缺少具名 NSSM 目标，拒绝启动')
+
+    // 官方 CLI 服务是原生 SCM 服务，直接由 CLI 启动；不再走 NSSM 迁移。
+    const res = await runOfficialServiceCmd(target, 'start')
+    if (!isCommandSuccess(res)) {
+      const msg = typeof res === 'string' ? res : res?.msg || '官方 CLI 启动失败'
+      error(`官方CLI启动服务失败:${serviceName}:${msg}`)
       return false
     }
-
-    // 官方服务启动也只走受信 NSSM：复核自身哈希/core，并先迁移 Application/AppParameters。
-    return await startServiceOnWindows(target)
+    const running = await waitServiceStatus(
+      () => checkOfficialServiceStatus(target),
+      'SERVICE_RUNNING'
+    )
+    info(`官方CLI启动服务:${serviceName} 状态:${running ? 'SERVICE_RUNNING' : '未就绪'}`)
+    return running
   } catch (e: any) {
     error(`官方CLI启动服务失败: ${e}`)
     return false

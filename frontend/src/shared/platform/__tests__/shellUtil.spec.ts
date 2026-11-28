@@ -216,7 +216,7 @@ describe('官方 CLI 服务安装参数按内核版本适配', () => {
       disableAutostart
     })
 
-  it('v2.7.0+：core 参数通过 --core-args 传递且位于末尾，未禁用自启时安装后恢复自动启动', async () => {
+  it('v2.7.0+：core 参数通过 --core-args 传递且位于末尾，自启由 CLI 参数控制', async () => {
     mocks.execute.mockResolvedValue({ code: 0, stdout: 'success', stderr: '' })
     await expect(install('v2.7.0')).resolves.toBe(true)
     const program = mocks.create.mock.calls[0][0] as string
@@ -225,11 +225,8 @@ describe('官方 CLI 服务安装参数按内核版本适配', () => {
     expect(args.slice(0, 4)).toEqual(['service', '-n', 'easytier-a', 'install'])
     expect(args).not.toContain('--')
     expect(args).toContain('--disable-autostart')
-    expect(args[args.indexOf('--disable-autostart') + 1]).toBe('true')
-    expect(mocks.create.mock.calls[1]).toEqual([
-      'nssm',
-      ['set', 'easytier-a', 'Start', 'SERVICE_AUTO_START']
-    ])
+    expect(args[args.indexOf('--disable-autostart') + 1]).toBe('false')
+    expect(mocks.create).toHaveBeenCalledTimes(1)
     // --core-args 必须是最后一个选项，其后全是 core 参数
     const coreIdx = args.indexOf('--core-args')
     expect(coreIdx).toBeGreaterThan(0)
@@ -249,7 +246,7 @@ describe('官方 CLI 服务安装参数按内核版本适配', () => {
     ])
   })
 
-  it('v2.4.5~v2.6.4：core 参数作为 -- 之后的尾随位置参数，安装阶段始终禁用自启', async () => {
+  it('v2.4.5~v2.6.4：core 参数作为 -- 之后的尾随位置参数，自启由 CLI 参数控制', async () => {
     mocks.execute.mockResolvedValue({ code: 0, stdout: 'success', stderr: '' })
     await expect(install('v2.6.4')).resolves.toBe(true)
     const args = mocks.create.mock.calls[0][1] as string[]
@@ -257,34 +254,15 @@ describe('官方 CLI 服务安装参数按内核版本适配', () => {
     const sep = args.indexOf('--')
     expect(sep).toBeGreaterThan(0)
     expect(args[sep + 1]).toBe('--file-log-dir')
-    expect(args[args.indexOf('--disable-autostart') + 1]).toBe('true')
+    expect(args[args.indexOf('--disable-autostart') + 1]).toBe('false')
   })
 
-  it('用户禁用自启时保持 CLI 安装后的原样，不写 Start', async () => {
+  it('用户禁用自启时通过 CLI 参数传递，不再改 NSSM Start', async () => {
     mocks.execute.mockResolvedValue({ code: 0, stdout: 'success', stderr: '' })
     await expect(install('v2.7.0', true)).resolves.toBe(true)
     expect(mocks.create).toHaveBeenCalledTimes(1)
-    expect(mocks.create.mock.calls[0][0]).toBe('easytier-cli')
-  })
-
-  it('恢复自启失败时返回 false，不把服务安装当成成功', async () => {
-    mocks.execute
-      .mockResolvedValueOnce({ code: 0, stdout: 'success', stderr: '' })
-      .mockResolvedValueOnce({ code: 5, stdout: '', stderr: 'access denied' })
-    await expect(install('v2.7.0', false)).resolves.toBe(false)
-    expect(mocks.create.mock.calls[1][1]).toEqual([
-      'set',
-      'easytier-a',
-      'Start',
-      'SERVICE_AUTO_START'
-    ])
-  })
-
-  it('恢复自启命令异常时返回 false', async () => {
-    mocks.execute
-      .mockResolvedValueOnce({ code: 0, stdout: 'success', stderr: '' })
-      .mockRejectedValueOnce(new Error('nssm unavailable'))
-    await expect(install('v2.7.0')).resolves.toBe(false)
+    const args = mocks.create.mock.calls[0][1] as string[]
+    expect(args[args.indexOf('--disable-autostart') + 1]).toBe('true')
   })
 
   it('安装失败（非 0 退出码）返回 false', async () => {
@@ -867,21 +845,18 @@ describe('Windows 服务启动状态判定（服务启停可靠性回归）', ()
   })
 })
 
-describe('官方 CLI 服务启动迁移（服务信任链回归）', () => {
-  it('具名官方服务通过 NSSM 启动并轮询 NSSM 状态，不再调用官方 CLI start', async () => {
+describe('官方 CLI 原生 SCM 服务启动', () => {
+  it('具名官方服务通过自带 CLI 启动并轮询 CLI 状态', async () => {
     let started = false
     mocks.execute.mockImplementation(async () => {
-      const [program, args] = mocks.create.mock.lastCall as [string, string[]]
-      if (program === 'easytier-cli') {
-        return { code: 0, stdout: 'Service status: stopped', stderr: '' }
-      }
-      if (args[0] === 'start') {
+      const [, args] = mocks.create.mock.lastCall as [string, string[]]
+      if (args[3] === 'start') {
         started = true
         return { code: 0, stdout: '', stderr: '' }
       }
       return {
         code: 0,
-        stdout: started ? 'SERVICE_RUNNING' : 'SERVICE_STOPPED',
+        stdout: started ? 'Service status: running' : 'Service status: stopped',
         stderr: ''
       }
     })
@@ -889,29 +864,33 @@ describe('官方 CLI 服务启动迁移（服务信任链回归）', () => {
     await expect(startServiceWithOfficialCli('easytier-a')).resolves.toBe(true)
     expect(mocks.create.mock.calls.map((call) => call[1])).toEqual([
       ['service', '-n', 'easytier-a', 'status'],
-      ['start', 'easytier-a'],
-      ['status', 'easytier-a']
+      ['service', '-n', 'easytier-a', 'start'],
+      ['service', '-n', 'easytier-a', 'status']
     ])
   })
 
-  it('NSSM 不可用时 fail closed，不回退官方 CLI start', async () => {
+  it('CLI 启动失败时返回 false，不回退 NSSM', async () => {
     mocks.execute
       .mockResolvedValueOnce({ code: 0, stdout: 'Service status: stopped', stderr: '' })
-      .mockRejectedValueOnce(new Error('NSSM 校验失败'))
+      .mockResolvedValueOnce({ code: 1, stdout: '', stderr: 'access denied' })
     await expect(startServiceWithOfficialCli('easytier-a')).resolves.toBe(false)
     expect(mocks.create.mock.calls.map((call) => call[1])).toEqual([
       ['service', '-n', 'easytier-a', 'status'],
-      ['start', 'easytier-a']
+      ['service', '-n', 'easytier-a', 'start']
     ])
   })
 
-  it('旧默认官方服务无法解析具名 NSSM 目标时拒绝启动', async () => {
+  it('旧默认官方服务使用不带 -n 的 service start', async () => {
     mocks.execute
-      .mockResolvedValueOnce({ code: 0, stdout: 'not installed', stderr: '' })
+      .mockResolvedValueOnce({ code: 0, stdout: 'Service status: not installed', stderr: '' })
       .mockResolvedValueOnce({ code: 0, stdout: 'Service status: stopped', stderr: '' })
-    await expect(startServiceWithOfficialCli('easytier-a')).resolves.toBe(false)
+      .mockResolvedValueOnce({ code: 0, stdout: '', stderr: '' })
+      .mockResolvedValueOnce({ code: 0, stdout: 'Service status: running', stderr: '' })
+    await expect(startServiceWithOfficialCli('easytier-a')).resolves.toBe(true)
     expect(mocks.create.mock.calls.map((call) => call[1])).toEqual([
       ['service', '-n', 'easytier-a', 'status'],
+      ['service', 'status'],
+      ['service', 'start'],
       ['service', 'status']
     ])
   })
