@@ -5,8 +5,9 @@ use std::fmt::Write as _;
 use std::fs::{File, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
@@ -1528,6 +1529,54 @@ fn read_nssm_unicode_value(service: &str, key: &str) -> Result<CommandResult, St
     })
 }
 
+const NSSM_COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
+
+struct RawNssmOutput {
+    code: Option<i32>,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+/// NSSM 在服务 stop pending 等场景会无限等待；超时后强制结束并返回错误，
+/// 由前端继续以 SCM 真实状态判定成败，避免窗口无响应。
+fn run_with_timeout(mut command: Command, timeout: Duration) -> Result<RawNssmOutput, String> {
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("启动 NSSM 失败: {error}"))?;
+    let mut stdout = child.stdout.take();
+    let mut stderr = child.stderr.take();
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut out = Vec::new();
+                let mut err = Vec::new();
+                if let Some(pipe) = stdout.as_mut() {
+                    let _ = pipe.read_to_end(&mut out);
+                }
+                if let Some(pipe) = stderr.as_mut() {
+                    let _ = pipe.read_to_end(&mut err);
+                }
+                return Ok(RawNssmOutput {
+                    code: status.code(),
+                    stdout: out,
+                    stderr: err,
+                });
+            }
+            Ok(None) => {
+                if started.elapsed() >= timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!("NSSM 命令超时（{} 秒）", timeout.as_secs()));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(error) => return Err(format!("等待 NSSM 进程失败: {error}")),
+        }
+    }
+}
+
 fn run_verified_nssm_raw(program: &Path, args: &[String]) -> Result<CommandResult, String> {
     let started = std::time::Instant::now();
     if args.first().map(String::as_str) == Some("get") && args.len() >= 3 {
@@ -1541,14 +1590,14 @@ fn run_verified_nssm_raw(program: &Path, args: &[String]) -> Result<CommandResul
     let mut command = Command::new(program);
     command.args(args);
     super::exec::hide_console(&mut command);
-    let output = command.output().map_err(|error| {
-        log_nssm_spawn_failure(args, &error);
-        format!("执行 NSSM 失败: {error}")
+    let raw = run_with_timeout(command, NSSM_COMMAND_TIMEOUT).map_err(|error| {
+        log_nssm_spawn_failure(args, &std::io::Error::other(error.clone()));
+        error
     })?;
     let result = CommandResult {
-        code: output.status.code(),
-        stdout: decode_nssm_stdout(&output.stdout),
-        stderr: super::decode_native(&output.stderr).trim_end().to_string(),
+        code: raw.code,
+        stdout: decode_nssm_stdout(&raw.stdout),
+        stderr: super::decode_native(&raw.stderr).trim_end().to_string(),
     };
     log_nssm_result(args, &result, started.elapsed());
     Ok(result)
@@ -1569,7 +1618,22 @@ fn log_nssm_result(args: &[String], result: &CommandResult, elapsed: std::time::
     let key = args.get(2).map(String::as_str).unwrap_or_default();
     let kind = classify_failure(action, result.code);
     let duration_ms = elapsed.as_millis();
-    let detail = nssm_log_detail(action, result);
+    // start/stop 的退出码不是最终结果（1056/1060/1062 等“已处于目标状态”也返回 1）；
+    // NSSM 本地化消息经管道会丢失为字面量 ?，此处只记录码值，由前端按 SCM 状态判定成败。
+    if matches!(action, "start" | "stop") && result.code != Some(0) {
+        log::info!(
+            target: "lighttier::service",
+            "nssm action={action} service={service} code={:?} kind={kind} duration_ms={duration_ms} note=\"命令返回非零；以 SCM 最终状态判定，NSSM 本地化消息不可用\"",
+            result.code
+        );
+        return;
+    }
+    let detail = if matches!(action, "start" | "stop") {
+        // NSSM 的本地化消息经管道会丢失为字面量 ?，不进入日志；成败以 SCM 状态为准
+        String::new()
+    } else {
+        nssm_log_detail(action, result)
+    };
     let success = if action == "statuscode" {
         matches!(result.code, Some(1..=7))
     } else {

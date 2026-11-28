@@ -842,13 +842,28 @@ const waitServiceStatus = async (
 export const startServiceOnWindows = (serviceName: string): Promise<boolean> => {
   return new Promise(async (resolve) => {
     try {
-      // 服务已运行时 nssm start 可能返回非 0，状态轮询才是唯一成功依据
-      const res = await systemOps.runNssmCommand(['start', serviceName])
+      // 服务已运行时 nssm start 可能返回非 0；命令超时/失败也不能直接判死，状态轮询才是唯一依据
+      let res: unknown = null
+      let commandError = ''
+      try {
+        res = await systemOps.runNssmCommand(['start', serviceName])
+      } catch (e) {
+        commandError = String(e)
+      }
       const running = await waitServiceStatus(
         () => checkServiceOnWindows(serviceName),
         'SERVICE_RUNNING'
       )
-      info(`启动服务:${JSON.stringify(res)} 状态:${running ? 'SERVICE_RUNNING' : '未就绪'}`)
+      const code = typeof res === 'object' && res ? (res as { code?: number }).code : undefined
+      if (running) {
+        info(
+          `启动服务:成功 状态:SERVICE_RUNNING${code || commandError ? '（命令异常/非零，但状态已满足）' : ''}`
+        )
+      } else {
+        warn(
+          `启动服务失败:command=${code ?? 'n/a'}${commandError ? ` error=${commandError}` : ''} 状态:未就绪，详见服务诊断`
+        )
+      }
       resolve(running)
     } catch (e: any) {
       error('启动服务出错:', e)
@@ -865,12 +880,27 @@ export const startServiceOnWindows = (serviceName: string): Promise<boolean> => 
 export const stopServiceOnWindows = (serviceName: string): Promise<boolean> => {
   return new Promise(async (resolve) => {
     try {
-      const res = await systemOps.runNssmCommand(['stop', serviceName])
+      let res: unknown = null
+      let commandError = ''
+      try {
+        res = await systemOps.runNssmCommand(['stop', serviceName])
+      } catch (e) {
+        commandError = String(e)
+      }
       const stopped = await waitServiceStatus(
         () => checkServiceOnWindows(serviceName),
         'SERVICE_STOPPED'
       )
-      info(`停止服务:${JSON.stringify(res)} 状态:${stopped ? 'SERVICE_STOPPED' : '未就绪'}`)
+      const code = typeof res === 'object' && res ? (res as { code?: number }).code : undefined
+      if (stopped) {
+        info(
+          `停止服务:成功 状态:SERVICE_STOPPED${code || commandError ? '（命令异常/非零，但状态已满足）' : ''}`
+        )
+      } else {
+        warn(
+          `停止服务失败:command=${code ?? 'n/a'}${commandError ? ` error=${commandError}` : ''} 状态:未就绪，详见服务诊断`
+        )
+      }
       resolve(stopped)
     } catch (e: any) {
       error('停止服务出错:', e)
@@ -886,12 +916,27 @@ export const stopServiceOnWindows = (serviceName: string): Promise<boolean> => {
 export const continueServiceOnWindows = (serviceName: string): Promise<boolean> => {
   return new Promise(async (resolve) => {
     try {
-      const res = await systemOps.runNssmCommand(['continue', serviceName])
+      let res: unknown = null
+      let commandError = ''
+      try {
+        res = await systemOps.runNssmCommand(['continue', serviceName])
+      } catch (e) {
+        commandError = String(e)
+      }
       const running = await waitServiceStatus(
         () => checkServiceOnWindows(serviceName),
         'SERVICE_RUNNING'
       )
-      info(`继续服务:${JSON.stringify(res)} 状态:${running ? 'SERVICE_RUNNING' : '未就绪'}`)
+      const code = typeof res === 'object' && res ? (res as { code?: number }).code : undefined
+      if (running) {
+        info(
+          `继续服务:成功 状态:SERVICE_RUNNING${code || commandError ? '（命令异常/非零，但状态已满足）' : ''}`
+        )
+      } else {
+        warn(
+          `继续服务失败:command=${code ?? 'n/a'}${commandError ? ` error=${commandError}` : ''} 状态:未就绪，详见服务诊断`
+        )
+      }
       resolve(running)
     } catch (e: any) {
       error('继续服务出错:', e)

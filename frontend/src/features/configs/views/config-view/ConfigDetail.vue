@@ -1,6 +1,6 @@
 <template>
   <!-- 右侧详情面板：宽屏常驻；窄屏为 master-detail 的详情态（列表隐藏） -->
-  <div class="nw-right">
+  <div v-scroll-fade class="nw-right">
     <template v-if="selectedDetail">
       <div class="nw-detail-header" :class="{ 'nw-detail-hero-on': selectedRunning }">
         <div class="nw-detail-title-row">
@@ -30,6 +30,9 @@
           <span v-if="detailState === 'demo'" class="nw-badge nw-badge-demo">{{
             t('newCommon.demoData')
           }}</span>
+          <span v-if="selectedServiceName" class="nw-badge nw-badge-service">{{
+            t('newConfig.serviceManaged')
+          }}</span>
         </div>
         <div class="nw-detail-actions">
           <LtButton variant="secondary" size="md" class="nw-detail-btn" @click="openEdit">{{
@@ -40,6 +43,12 @@
             :variant="selectedRunning ? 'danger' : 'success'"
             size="md"
             class="nw-detail-lifecycle nw-detail-btn"
+            :disabled="selectedRunning && !!selectedServiceName"
+            :title="
+              selectedRunning && selectedServiceName
+                ? t('newConfig.serviceManagedStopBlocked')
+                : undefined
+            "
             @click="
               selectedConfig &&
               (selectedRunning ? stopAction(selectedConfig) : startAction(selectedConfig))
@@ -414,6 +423,7 @@ const {
   selectedConfig,
   selectedDetail,
   selectedRunning,
+  selectedServiceName,
   detailState,
   detailError,
   detailErrorTitle,

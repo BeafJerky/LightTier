@@ -73,6 +73,21 @@ export function useInstanceActions(options: InstanceActionsOptions) {
     if (!item.fileName) return
     const fileName = item.fileName
 
+    // 服务托管保护：服务运行期间禁止再从实例入口启动同配置，避免端口/TUN 抢占
+    if (!isAndroidPlatform && !isAgentMode() && isTauri()) {
+      let status = ''
+      try {
+        const { useMockData } = await import('@/shared/platform/mockData')
+        status = await useMockData().checkService(item.configFileName)
+      } catch {
+        // 服务状态探测失败不阻断手动启动
+      }
+      if (status === 'running' || status === 'starting' || status === 'stopping') {
+        toast(t('newConfig.serviceManagedStartBlocked'), 'error', 5000)
+        throw new Error('service-managed')
+      }
+    }
+
     // 版本兼容预检：当前内核会拒绝的配置拦截启动，自动运行只提示并跳过
     const compatErrors = (await getCompatIssues(fileName)).filter((i) => i.level === 'error')
     if (compatErrors.length > 0) {
@@ -203,6 +218,11 @@ export function useInstanceActions(options: InstanceActionsOptions) {
   // 停止配置：Android 停 VPN+内核，桌面结束子进程；成功后恢复网卡跃点并清理出口路由
   const stopInstance = async (item: RunningItem): Promise<boolean> => {
     const running = easyTierStore.runningList.find((r) => r.configFileName === item.configFileName)
+    // 服务托管的内核不能从实例入口结束：NSSM 会立刻拉起，表现为“停不掉”
+    if (running?.serviceName || item.serviceName) {
+      toast(t('newConfig.serviceManagedStopBlocked'), 'error', 5000)
+      return false
+    }
     let stopped = true
     // 主动停止是预期行为：先登记，运行态差集才不会误报为掉线
     island.expectStop(item.configFileName)

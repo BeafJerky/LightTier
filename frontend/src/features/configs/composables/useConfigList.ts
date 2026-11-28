@@ -104,6 +104,7 @@ export function useConfigList(options: UseConfigListOptions) {
     diagnosticsVisible,
     diagnosticsServiceName,
     currentServiceStatus,
+    serviceSwitch,
     mapServiceStatus,
     refreshServiceStatus,
     refreshServiceStatuses,
@@ -130,6 +131,14 @@ export function useConfigList(options: UseConfigListOptions) {
     easyTierStore.runningList.find((i) => i.configFileName === item.configFileName)
   const selectedRunning = computed(() =>
     selectedConfig.value ? getRunning(selectedConfig.value) : false
+  )
+  // 当前配置若由 Windows 服务托管，详情页需标记并禁止从实例入口停止
+  const selectedServiceName = computed(() =>
+    selectedConfig.value
+      ? easyTierStore.runningList.find(
+          (r) => r.configFileName === selectedConfig.value?.configFileName
+        )?.serviceName
+      : undefined
   )
 
   // 列表搜索：按配置名/文件名不区分大小写过滤；运行中优先且保持原加载顺序（稳定排序）
@@ -700,6 +709,7 @@ export function useConfigList(options: UseConfigListOptions) {
     selectedConfig,
     selectedDetail,
     selectedRunning,
+    selectedServiceName,
     detailState,
     detailError,
     detailErrorTitle,
@@ -725,6 +735,7 @@ export function useConfigList(options: UseConfigListOptions) {
     toggleExitRoute,
     openRouteCheck,
     currentServiceStatus,
+    serviceSwitch,
     refreshServiceStatus,
     openServiceDialog,
     diagnosticsVisible,

@@ -1,5 +1,12 @@
 <template>
-  <CreamDialog v-model="visible" :title="t('newLayout.theme')" width="700px" :inline="inline">
+  <CreamDialog
+    v-model="visible"
+    :title="t('newLayout.theme')"
+    width="700px"
+    height="720px"
+    :body-scroll="false"
+    :inline="inline"
+  >
     <div class="td-body">
       <!-- 左侧：主题列表 -->
       <div class="td-sidebar">
@@ -62,7 +69,7 @@
           aria-hidden="true"
           @change="onThemeFilePicked"
         />
-        <div class="td-list" role="radiogroup" :aria-label="t('newLayout.theme')">
+        <div class="td-list" role="radiogroup" :aria-label="t('newLayout.theme')" v-scroll-fade>
           <template v-for="group in themeGroups" :key="group.key">
             <div class="td-group" role="presentation">
               <span class="td-group-label">{{ group.label }}</span>
@@ -264,14 +271,24 @@ interface ThemeInfo {
 const themes = ref<ThemeInfo[]>([])
 const themeTotal = computed(() => themes.value.length)
 
-// 分组展示：内置两项属颜色主题；空分组（如导入前无风格化主题）不渲染标题
+// 分组展示：默认（内置奶油/暗色）→ 风格化 → 颜色；空分组（如导入前无风格化主题）不渲染标题
+const BUILTIN_THEME_NAMES = new Set(['cream', 'dark'])
+
 const themeGroups = computed(() => {
-  const defs: { key: ThemeCategory; label: string }[] = [
-    { key: 'color', label: t('newTheme.categoryColor') },
-    { key: 'style', label: t('newTheme.categoryStyle') }
+  const defs: { key: 'default' | ThemeCategory; label: string }[] = [
+    { key: 'default', label: t('newTheme.categoryDefault') },
+    { key: 'style', label: t('newTheme.categoryStyle') },
+    { key: 'color', label: t('newTheme.categoryColor') }
   ]
   return defs
-    .map((def) => ({ ...def, items: themes.value.filter((th) => th.category === def.key) }))
+    .map((def) => ({
+      ...def,
+      items: themes.value.filter((th) =>
+        def.key === 'default'
+          ? BUILTIN_THEME_NAMES.has(th.name)
+          : th.category === def.key && !BUILTIN_THEME_NAMES.has(th.name)
+      )
+    }))
     .filter((group) => group.items.length > 0)
 })
 
@@ -689,13 +706,6 @@ watch(locale, () => {
   .td-list::-webkit-scrollbar-thumb {
     background: var(--theme-border, #ede4db);
     border-radius: 10px;
-  }
-
-  /* 纵向列表：分组标题吸顶，滚动时遮住下方条目 */
-  .td-group {
-    position: sticky;
-    top: 0;
-    z-index: 1;
   }
 }
 

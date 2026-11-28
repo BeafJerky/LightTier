@@ -174,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn service_install_requires_explicitly_disabled_autostart() {
+    fn service_install_requires_explicit_autostart_value() {
         let (core, root) = dirs();
         let mut install = args([
             "service",
@@ -191,8 +191,13 @@ mod tests {
         ]);
         assert!(validate_args(&install, &core, &root).is_err());
 
+        // 显式 false/true 都合法；缺失时才拒绝，避免使用 CLI 默认值
         install.splice(4..4, ["--disable-autostart".into(), "false".into()]);
-        assert!(validate_args(&install, &core, &root).is_err());
+        assert!(
+            validate_args(&install, &core, &root).is_ok(),
+            "{:?}",
+            validate_args(&install, &core, &root)
+        );
 
         install[5] = "true".into();
         assert!(
@@ -845,8 +850,8 @@ fn parse_service_install(args: &[String]) -> Result<ServiceInstall<'_>, String> 
             other => return Err(format!("service install 不允许的选项: {other}")),
         }
     }
-    if disable_autostart != Some("true") {
-        return Err("service install 必须显式传 --disable-autostart true".into());
+    if !matches!(disable_autostart, Some("true") | Some("false")) {
+        return Err("service install 必须显式传 --disable-autostart true 或 false".into());
     }
     let core_args = core_args.ok_or("service install 缺少 core 参数")?;
     validate_core_args(core_args)?;

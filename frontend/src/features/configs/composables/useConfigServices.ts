@@ -2,16 +2,17 @@
  * Windows 服务面板：服务状态缓存、安装/启停/卸载与安装前兼容性确认。
  * Android 无服务模型，面板整体隐藏，状态检测直接跳过。
  */
-import { computed, ref, type Ref } from 'vue'
+import { computed, reactive, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ServiceInstallConfig } from '@/entities/config/formTypes'
 import { PREFIX_SVC } from '@/shared/constants/easytier'
 import { useEasyTierStore } from '@/shared/store/easytier'
-import { useCreamToast } from '@/shared/ui/useCreamToast'
 import { useMockData } from '@/shared/platform/mockData'
 import { resolveServiceStatuses, clearServiceStatusCache } from '@/shared/lib/serviceStatusCache'
 import { useRunningListSync } from '@/shared/composables/useRunningListSync'
 import { useConfigCompatCheck } from '@/shared/composables/useConfigCompatCheck'
+import * as coreApi from '@/shared/platform/coreApi'
+import { isTauri } from '@tauri-apps/api/core'
 
 interface UseConfigServicesOptions {
   selectedConfig: Ref<RunningItem | null>
@@ -25,7 +26,6 @@ const SERVICE_STATUS_SCOPE = 'config'
 export function useConfigServices(options: UseConfigServicesOptions) {
   const { selectedConfig, isAndroidPlatform } = options
   const easyTierStore = useEasyTierStore()
-  const { show: toast } = useCreamToast()
   const { t } = useI18n()
   const { checkService, installService, uninstallService, startService, stopService } =
     useMockData()
@@ -37,6 +37,42 @@ export function useConfigServices(options: UseConfigServicesOptions) {
   const diagnosticsVisible = ref(false)
   const diagnosticsServiceName = ref('')
   const serviceStatusMap = ref<Map<string, string>>(new Map())
+  // 冲突切换进度弹窗：停手动实例 → 启动服务 → 等待运行
+  const serviceSwitch = reactive({
+    visible: false,
+    title: '',
+    step: '',
+    error: '',
+    running: false
+  })
+
+  let progressStartedAt = 0
+
+  const beginServiceProgress = (titleKey: string, stepKey: string) => {
+    progressStartedAt = Date.now()
+    serviceSwitch.title = t(titleKey)
+    serviceSwitch.step = t(stepKey)
+    serviceSwitch.error = ''
+    serviceSwitch.running = true
+    serviceSwitch.visible = true
+  }
+
+  const finishServiceProgress = (doneKey: string) => {
+    // 快操作也保证进度弹窗至少可见约 1.3 秒，避免“点完没反馈”
+    const remaining = Math.max(0, 600 - (Date.now() - progressStartedAt))
+    window.setTimeout(() => {
+      serviceSwitch.step = t(doneKey)
+      serviceSwitch.running = false
+      window.setTimeout(() => {
+        serviceSwitch.visible = false
+      }, 700)
+    }, remaining)
+  }
+
+  const failServiceProgress = (errorKey: string) => {
+    serviceSwitch.error = t(errorKey)
+    serviceSwitch.running = false
+  }
 
   const currentServiceStatus = computed(() => {
     if (!selectedConfig.value) return ''
@@ -142,39 +178,146 @@ export function useConfigServices(options: UseConfigServicesOptions) {
         if (!confirmed) return
       }
       // 安装方式参数随当前内核版本适配（v2.7.0+ 使用 --core-args），避免重复探测
+      beginServiceProgress('newConfig.svcProgressInstallTitle', 'newConfig.svcProgressInstallStep')
       const ok = await installService(configName, {
         ...serviceOptions,
         coreVersion: easyTierStore.detectedCoreVersion
       })
-      if (ok) {
-        toast(t('newConfig.svcInstallSuccess'), 'success')
-      } else {
-        toast(t('newConfig.svcInstallFail'), 'error')
-      }
       await loadServiceStatus(configName, true)
+      if (ok) {
+        finishServiceProgress('newConfig.svcProgressInstallDone')
+      } else {
+        failServiceProgress('newConfig.svcProgressInstallFailed')
+      }
     } catch {
-      toast(t('newConfig.svcInstallFail'), 'error')
+      failServiceProgress('newConfig.svcProgressInstallFailed')
     }
   }
 
-  // 启动 Windows 服务
+  // 运行实例以 runtime 快照为准（带 serviceName）；runtime 不可用时回退旧进程扫描
+  const loadLiveInstances = async (configName: string): Promise<RunningItem[]> => {
+    if (isTauri()) {
+      try {
+        const { useRuntimeStore } = await import('@/shared/store/runtime')
+        const runtime = useRuntimeStore()
+        if (await runtime.init()) {
+          await runtime.refresh()
+          return runtime.toRunningList().filter((r) => r.configFileName === configName)
+        }
+      } catch {
+        // 回退旧扫描
+      }
+    }
+    return coreApi.getRunningList([configName])
+  }
+
+  // 等待手动实例退出（用于冲突切换，最多 5 秒）
+  const waitManualInstanceExit = async (configName: string): Promise<boolean> => {
+    const deadline = Date.now() + 5000
+    while (Date.now() < deadline) {
+      let list: RunningItem[]
+      try {
+        list = await loadLiveInstances(configName)
+      } catch {
+        return false
+      }
+      if (!list.some((r) => !r.serviceName)) return true
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    return false
+  }
+
+  // 等待服务进入运行中（启动命令超时后继续等待真实状态）
+  const waitServiceRunning = async (configName: string, timeoutMs = 20000): Promise<boolean> => {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await loadServiceStatus(configName, true)
+      if (currentServiceStatus.value === 'running') return true
+      if (currentServiceStatus.value !== 'starting' && currentServiceStatus.value !== 'stopping') {
+        return false
+      }
+    }
+    return false
+  }
+
+  // 等待 runtime 确认服务托管实例已运行（SCM RUNNING 只代表宿主进程，不代表内核已起）
+  const waitServiceKernel = async (configName: string, timeoutMs = 30000): Promise<boolean> => {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      try {
+        const list = await loadLiveInstances(configName)
+        if (list.some((r) => r.configFileName === configName && r.serviceName)) return true
+      } catch {
+        // 扫描失败继续重试，直到超时
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+    return false
+  }
+
+  // 启动 Windows 服务；存在同配置手动实例时先确认并停止，全程显示进度
   const handleStartService = async () => {
     if (!selectedConfig.value) return
     const configName = selectedConfig.value.configFileName
+    // 预检以实时进程扫描为准，避免 runningList 投影尚未刷新时漏掉手动实例
+    let manual: RunningItem | undefined
+    if (isTauri()) {
+      try {
+        const fresh = await loadLiveInstances(configName)
+        manual = fresh.find((r) => !r.serviceName)
+      } catch {
+        manual = easyTierStore.runningList.find(
+          (r) => r.configFileName === configName && !r.serviceName
+        )
+      }
+    }
+    if (manual) {
+      const confirmed = await options.confirm(
+        t('newConfig.serviceConflictTitle'),
+        t('newConfig.serviceConflictMsg', { name: configName })
+      )
+      if (!confirmed) return
+      beginServiceProgress('newConfig.svcProgressTitle', 'newConfig.svcProgressStopping')
+      let stopped: boolean
+      try {
+        stopped = await coreApi.stopConfig(manual)
+      } catch {
+        stopped = false
+      }
+      if (!stopped) {
+        failServiceProgress('newConfig.svcProgressFailed')
+        return
+      }
+      easyTierStore.removeRunningList(configName)
+      await updateRunningList({ force: true })
+      serviceSwitch.step = t('newConfig.svcProgressWaitingManual')
+      if (!(await waitManualInstanceExit(configName))) {
+        failServiceProgress('newConfig.svcProgressFailed')
+        return
+      }
+    } else {
+      beginServiceProgress('newConfig.svcProgressStartTitle', 'newConfig.svcProgressStarting')
+    }
+
     let ok: boolean
     try {
       ok = await startService(configName)
     } catch {
       ok = false
     }
-    // 无论命令成败都以服务真实状态为准：慢启动超过等待窗口时仍可能是 starting
     await loadServiceStatus(configName, true)
+    if (!ok && currentServiceStatus.value === 'starting') {
+      ok = await waitServiceRunning(configName)
+    }
     if (ok) {
-      toast(t('newConfig.svcStartSuccess'), 'success')
-    } else if (currentServiceStatus.value === 'starting') {
-      toast(t('newConfig.svcStartPending'), 'warning', 5000)
+      serviceSwitch.step = t('newConfig.svcProgressWaitingKernel')
+      ok = await waitServiceKernel(configName)
+    }
+    if (ok) {
+      finishServiceProgress('newConfig.svcProgressRunning')
     } else {
-      toast(t('newConfig.svcStartFail'), 'error')
+      failServiceProgress('newConfig.svcProgressFailed')
     }
     // 服务启停会改变内核运行状态：强制重扫，避免等待后端扫描周期
     await updateRunningList({ force: true })
@@ -184,6 +327,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
   const handleStopService = async () => {
     if (!selectedConfig.value) return
     const configName = selectedConfig.value.configFileName
+    beginServiceProgress('newConfig.svcProgressStopTitle', 'newConfig.svcProgressStopStep')
     let ok: boolean
     try {
       ok = await stopService(configName)
@@ -192,12 +336,11 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     }
     await loadServiceStatus(configName, true)
     if (ok) {
-      toast(t('newConfig.svcStopSuccess'), 'success')
-      toast(t('newConfig.svcStopHint'), 'success', 3000)
+      finishServiceProgress('newConfig.svcProgressStopDone')
     } else if (currentServiceStatus.value === 'stopping') {
-      toast(t('newConfig.svcStopPending'), 'warning', 5000)
+      failServiceProgress('newConfig.svcProgressStopPending')
     } else {
-      toast(t('newConfig.svcStopFail'), 'error')
+      failServiceProgress('newConfig.svcProgressStopFailed')
     }
     // 服务启停会改变内核运行状态：强制重扫，避免等待后端扫描周期
     await updateRunningList({ force: true })
@@ -217,6 +360,10 @@ export function useConfigServices(options: UseConfigServicesOptions) {
       })
     )
     if (!ok) return
+    beginServiceProgress(
+      'newConfig.svcProgressUninstallTitle',
+      'newConfig.svcProgressUninstallStep'
+    )
     try {
       const result = await uninstallService(
         configName,
@@ -226,14 +373,14 @@ export function useConfigServices(options: UseConfigServicesOptions) {
         // 卸载成功后立即落定，避免状态查询仍失败时回退成“未知”
         applyServiceStatus(configName, 'notInstalled')
         clearServiceStatusCache(SERVICE_STATUS_SCOPE, configName)
-        toast(t('newConfig.svcUninstallSuccess'), 'success')
+        finishServiceProgress('newConfig.svcProgressUninstallDone')
         await updateRunningList({ force: true })
       } else {
-        toast(t('newConfig.svcUninstallFail'), 'error')
+        failServiceProgress('newConfig.svcProgressUninstallFailed')
         await loadServiceStatus(configName, true)
       }
     } catch {
-      toast(t('newConfig.svcUninstallFail'), 'error')
+      failServiceProgress('newConfig.svcProgressUninstallFailed')
     }
   }
 
@@ -244,6 +391,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     diagnosticsServiceName,
     serviceStatusMap,
     currentServiceStatus,
+    serviceSwitch,
     mapServiceStatus,
     loadServiceStatus,
     refreshServiceStatus,

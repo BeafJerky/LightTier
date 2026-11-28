@@ -17,6 +17,9 @@ pub struct RunningInstance {
     /// Android 虚拟 IPv4（不含掩码）；桌面为 None。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub virtual_ip: Option<String>,
+    /// 桌面：该内核由哪个 Windows 服务托管（SCM 服务名）；普通实例为 None。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_name: Option<String>,
 }
 
 /// 运行态快照：实例集合变化时才递增 revision。

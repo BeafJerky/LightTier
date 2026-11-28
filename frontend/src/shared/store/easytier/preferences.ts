@@ -21,8 +21,8 @@ export function createPreferencesDomain() {
   const lockPassword = ref('')
   // 检查更新只认正式版（忽略 nightly 等预发布），默认开启
   const updateStableOnly = ref(true)
-  // 默认服务安装方式
-  const defaultServiceInstallMethod = ref<'nssm' | 'official'>('nssm')
+  // 默认服务安装方式：官方 CLI 原生 SCM（避免 NSSM 宿主停止卡死）；已有用户设置保持不回写
+  const defaultServiceInstallMethod = ref<'nssm' | 'official'>('official')
   // 默认开机自启动
   const defaultEnableAutostart = ref(true)
 

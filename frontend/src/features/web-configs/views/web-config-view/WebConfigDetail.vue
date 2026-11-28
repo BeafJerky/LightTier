@@ -1,5 +1,5 @@
 <template>
-  <div class="nwc-right">
+  <div v-scroll-fade class="nwc-right">
     <div class="nwc-detail-header">
       <div class="nwc-detail-title-row">
         <LtButton

@@ -64,8 +64,14 @@ pub fn sysops_kill_process(pid: u32) -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn sysops_nssm_run(app: tauri::AppHandle, args: Vec<String>) -> Result<CommandResult, String> {
-    lighttier_desktop::sysops::nssm::run(&app, args)
+pub async fn sysops_nssm_run(
+    app: tauri::AppHandle,
+    args: Vec<String>,
+) -> Result<CommandResult, String> {
+    // NSSM 可能因服务处于 pending 长时间等待；放到阻塞线程池，避免阻塞 Tauri 主线程
+    tauri::async_runtime::spawn_blocking(move || lighttier_desktop::sysops::nssm::run(&app, args))
+        .await
+        .map_err(|error| format!("NSSM 命令执行线程异常: {error}"))?
 }
 
 #[tauri::command]

@@ -28,6 +28,14 @@
     :config-name="svcConfigName"
     @installed="handleServiceInstalled"
   />
+  <ServiceProgressDialog
+    v-if="!isAndroidPlatform"
+    v-model:visible="serviceSwitch.visible"
+    :title="serviceSwitch.title"
+    :step="serviceSwitch.step"
+    :error="serviceSwitch.error"
+    :running="serviceSwitch.running"
+  />
   <!-- 自定义确认弹窗（替代原生 confirm） -->
   <CreamDialog v-model="cfmVisible" :title="cfmTitle" width="400px">
     <p class="cfm-msg">{{ cfmMessage }}</p>
@@ -63,6 +71,7 @@ import ConfigList from './ConfigList.vue'
 import ConfigDetail from './ConfigDetail.vue'
 import EditDialog from './EditDialog.vue'
 import ServiceDialog from './ServiceDialog.vue'
+import ServiceProgressDialog from '@/shared/ui/ServiceProgressDialog.vue'
 import { CONFIG_LIST_KEY } from './context'
 
 defineOptions({ name: 'NewConfigView' })
@@ -98,6 +107,7 @@ const {
   handleSaved,
   svcDialogVisible,
   svcConfigName,
+  serviceSwitch,
   handleServiceInstalled,
   openAdd
 } = listApi

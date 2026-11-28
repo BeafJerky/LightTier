@@ -294,4 +294,17 @@ describe('useInstanceActions.stopInstance', () => {
 
     expect(islandMock.cancelExpectedStop).toHaveBeenCalledWith('home.toml')
   })
+
+  it('服务托管实例禁止从实例入口停止并提示', async () => {
+    platform.android = false
+    storeMock.runningList = [
+      { configFileName: 'home.toml', fileName: 'home.toml', serviceName: 'easytier-home' }
+    ]
+    const { stopInstance } = useInstanceActions({ confirm: async () => true })
+
+    await expect(stopInstance(item)).resolves.toBe(false)
+
+    expect(api.stopConfig).not.toHaveBeenCalled()
+    expect(cream.show).toHaveBeenCalledWith('newConfig.serviceManagedStopBlocked', 'error', 5000)
+  })
 })

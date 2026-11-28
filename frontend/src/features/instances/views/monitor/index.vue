@@ -10,7 +10,7 @@
   >
     <!-- 左侧配置列表（桌面 master-detail；Android 单实例直接展示详情） -->
     <div v-if="!isAndroidPlatform" class="nm-left">
-      <div class="nm-left-scroll lt-loading-host">
+      <div class="nm-left-scroll lt-loading-host" v-scroll-fade>
         <LoadingOverlay :show="easyTierStore.configListLoading" />
         <div
           v-for="item in displayList"
@@ -28,6 +28,9 @@
               <span class="nmc-dot" :class="item.running ? 'on' : 'off'"></span>
               <span class="nmc-status-text">{{
                 item.running ? t('newCommon.running') : t('newCommon.stopped')
+              }}</span>
+              <span v-if="item.serviceName" class="nmc-svc-badge">{{
+                t('newConfig.serviceManaged')
               }}</span>
             </div>
             <span v-if="item.pid" class="nmc-pid">PID {{ item.pid }}</span>
@@ -65,7 +68,7 @@
     </div>
 
     <!-- 右侧详情 -->
-    <div class="nm-right" v-if="selectedData">
+    <div class="nm-right" v-if="selectedData" v-scroll-fade>
       <div class="nm-main-col">
         <!-- Android：单实例，直接以总览式主卡展示当前运行配置 -->
         <MonitorHero
@@ -177,7 +180,7 @@
     </div>
 
     <!-- 已选中但尚未拿到快照：明确区分加载中 / 未运行 / 从未成功，避免空白误导 -->
-    <div class="nm-right" v-else-if="selectedConfig">
+    <div class="nm-right" v-else-if="selectedConfig" v-scroll-fade>
       <MonitorHeader
         :name="selectedConfig.configFileName"
         :running="selectedRunning"
@@ -217,7 +220,7 @@
       </div>
     </div>
 
-    <div class="nm-right" v-else>
+    <div class="nm-right" v-else v-scroll-fade>
       <!-- Android：单实例，无运行配置时给出空态与去配置入口 -->
       <template v-if="isAndroidPlatform">
         <div v-if="loading || easyTierStore.configListLoading" class="nm-state" aria-live="polite">
@@ -343,13 +346,17 @@ const displayList = computed(() => {
   const rpcPortalMap = new Map(
     easyTierStore.runningList.map((r) => [r.configFileName, r.rpcPortal])
   )
+  const serviceNameMap = new Map(
+    easyTierStore.runningList.map((r) => [r.configFileName, r.serviceName])
+  )
   return easyTierStore.configList
     .filter((c) => runningSet.value.has(c.configFileName))
     .map((c) => ({
       ...c,
       running: true,
       pid: pidMap.get(c.configFileName),
-      rpcPortal: rpcPortalMap.get(c.configFileName)
+      rpcPortal: rpcPortalMap.get(c.configFileName),
+      serviceName: serviceNameMap.get(c.configFileName)
     }))
 })
 

@@ -172,6 +172,7 @@ interface RunningItem {
   installMethod?: 'nssm' | 'official' | 'none'
   instanceId?: string // Android 进程内实例 id
   virtualIp?: string // Android 虚拟 IPv4（不含掩码）
+  serviceName?: string // 桌面：托管该内核的 Windows 服务名
 }
 
 /** 端口冲突检测结果（启动前预检监听/RPC 端口占用） */

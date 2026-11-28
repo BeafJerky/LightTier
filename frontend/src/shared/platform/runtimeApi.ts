@@ -15,6 +15,8 @@ export interface RuntimeInstance {
   rpcPortal?: string
   instanceId?: string
   virtualIp?: string
+  /** 桌面：托管该内核的 Windows 服务名（普通实例为空） */
+  serviceName?: string
 }
 
 export interface RuntimeSnapshot {
@@ -121,7 +123,8 @@ export const toRunningItem = (instance: RuntimeInstance): RunningItem => ({
   pid: instance.pid > 0 ? instance.pid : undefined,
   rpcPortal: instance.rpcPortal,
   instanceId: instance.instanceId,
-  virtualIp: instance.virtualIp
+  virtualIp: instance.virtualIp,
+  serviceName: instance.serviceName
 })
 
 /** 前端运行记录 → 后端订阅参数（仅取后端声明字段） */

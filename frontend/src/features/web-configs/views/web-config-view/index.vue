@@ -144,6 +144,13 @@
     :service-name="serviceDiagnosticsName"
     :config-name="selectedConfig?.configFileName || ''"
   />
+  <ServiceProgressDialog
+    v-model:visible="serviceSwitch.visible"
+    :title="serviceSwitch.title"
+    :step="serviceSwitch.step"
+    :error="serviceSwitch.error"
+    :running="serviceSwitch.running"
+  />
 </template>
 
 <script setup lang="ts">
@@ -157,7 +164,7 @@
  * 平台差异：窄屏 master-detail 互斥展示；控制台地址桌面端直接打开浏览器，
  * Android 仅管理配置，复制地址由用户自行打开，且不显示运行态与 Windows 服务管理。
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useEasyTierStore } from '@/shared/store/easytier'
@@ -169,6 +176,7 @@ import { isAndroid } from '@/shared/platform/platformUtil'
 import { useWideLandscape } from '@/shared/composables/useWideLandscape'
 import CreamDialog from '@/shared/ui/CreamDialog.vue'
 import ServiceDiagnosticsDialog from '@/shared/ui/ServiceDiagnosticsDialog.vue'
+import ServiceProgressDialog from '@/shared/ui/ServiceProgressDialog.vue'
 import { LtButton, LtInput } from '@/shared/ui'
 import { PREFIX_SVC_WEB } from '@/shared/constants/easytier'
 import WebConfigForm from './WebConfigForm.vue'
@@ -250,6 +258,36 @@ const svcInstalling = ref(false)
 const serviceDiagnosticsVisible = ref(false)
 const serviceDiagnosticsName = ref('')
 const serviceStatusMap = ref<Map<string, string>>(new Map())
+const serviceSwitch = reactive({ visible: false, title: '', step: '', error: '', running: false })
+
+let progressStartedAt = 0
+
+const beginServiceProgress = (titleKey: string, stepKey: string) => {
+  progressStartedAt = Date.now()
+  serviceSwitch.title = t(titleKey)
+  serviceSwitch.step = t(stepKey)
+  serviceSwitch.error = ''
+  serviceSwitch.running = true
+  serviceSwitch.visible = true
+}
+
+const finishServiceProgress = (doneKey: string) => {
+  // 快操作也保证进度弹窗至少可见约 1.3 秒，避免“点完没反馈”
+  const remaining = Math.max(0, 600 - (Date.now() - progressStartedAt))
+  window.setTimeout(() => {
+    serviceSwitch.step = t(doneKey)
+    serviceSwitch.running = false
+    window.setTimeout(() => {
+      serviceSwitch.visible = false
+    }, 700)
+  }, remaining)
+}
+
+const failServiceProgress = (errorKey: string) => {
+  serviceSwitch.error = t(errorKey)
+  serviceSwitch.running = false
+}
+
 const svcForm = ref({
   username: '',
   password: '',
@@ -625,6 +663,12 @@ const startWeb = async (item: FormWebData) => {
     return
   }
   const configFileName = item.configFileName
+  // 服务托管保护：服务运行期间禁止再从手动入口启动同配置
+  const svcState = serviceStatusMap.value.get(configFileName)
+  if (svcState === 'running' || svcState === 'starting' || svcState === 'stopping') {
+    toast(t('newConfig.serviceManagedStartBlocked'), 'error', 5000)
+    return
+  }
   isStarting.value = true
   let startedPid: number | null = null
   try {
@@ -778,20 +822,19 @@ const handleServiceInstalled = async () => {
   svcInstalling.value = true
   try {
     const args = `--config-server ${formatWebConfigServerUrl(cfg)}`
+    beginServiceProgress('newConfig.svcProgressInstallTitle', 'newConfig.svcProgressInstallStep')
     const ok = await installWebService(cfg.configFileName, args, {
       username: svcForm.value.username || undefined,
       password: svcForm.value.password || undefined,
       displayName: svcForm.value.displayName.trim() || undefined,
       description: svcForm.value.description.trim() || undefined
     })
-    toast(
-      ok ? t('newWebConfig.svcInstallSuccess') : t('newWebConfig.svcInstallFail'),
-      ok ? 'success' : 'error'
-    )
     svcDialogVisible.value = false
+    if (ok) finishServiceProgress('newConfig.svcProgressInstallDone')
+    else failServiceProgress('newConfig.svcProgressInstallFailed')
     await refreshWebList({ forceServiceStatus: true })
   } catch {
-    toast(t('newWebConfig.svcInstallFail'), 'error')
+    failServiceProgress('newConfig.svcProgressInstallFailed')
   } finally {
     svcInstalling.value = false
   }
@@ -801,20 +844,57 @@ const handleServiceInstalled = async () => {
 const handleStartService = async () => {
   if (!selectedConfig.value) return
   const name = selectedConfig.value.configFileName
-  let ok: boolean
+  // 同配置手动实例会与服务内核抢占端口/TUN：确认后先停手动实例，并显示切换进度
+  const manual = webConfigList.value.find(
+    (c) => c.configFileName === name && c.status === 'running' && c.pid
+  )
+  if (manual) {
+    const confirmed = await showConfirm(
+      t('newConfig.serviceConflictTitle'),
+      t('newConfig.serviceConflictMsg', { name })
+    )
+    if (!confirmed) return
+    beginServiceProgress('newConfig.svcProgressTitle', 'newConfig.svcProgressStopping')
+    await stopWeb(manual)
+    serviceSwitch.step = t('newConfig.svcProgressWaitingManual')
+    const deadline = Date.now() + 5000
+    for (;;) {
+      const current = webConfigList.value.find((c) => c.configFileName === name)
+      if (!current || current.status !== 'running' || !current.pid) break
+      if (Date.now() >= deadline) {
+        failServiceProgress('newConfig.svcProgressFailed')
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      await refreshWebList()
+    }
+    serviceSwitch.step = t('newConfig.svcProgressStarting')
+  } else {
+    beginServiceProgress('newConfig.svcProgressStartTitle', 'newConfig.svcProgressStarting')
+  }
+
+  let ok = false
   try {
     ok = await startWebService(name)
   } catch {
     ok = false
   }
   await reloadWebServiceStatus(name)
-  if (ok) {
-    toast(t('newWebConfig.svcStartSuccess'), 'success')
-  } else if (serviceStatusMap.value.get(name) === 'starting') {
-    toast(t('newWebConfig.svcStartPending'), 'warning', 5000)
-  } else {
-    toast(t('newWebConfig.svcStartFail'), 'error')
+  if (!ok && serviceStatusMap.value.get(name) === 'starting') {
+    const deadline = Date.now() + 20000
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await reloadWebServiceStatus(name)
+      const state = serviceStatusMap.value.get(name)
+      if (state === 'running') {
+        ok = true
+        break
+      }
+      if (state !== 'starting' && state !== 'stopping') break
+    }
   }
+  if (ok) finishServiceProgress('newConfig.svcProgressRunning')
+  else failServiceProgress('newConfig.svcProgressFailed')
   await refreshWebList()
 }
 
@@ -822,21 +902,18 @@ const handleStartService = async () => {
 const handleStopService = async () => {
   if (!selectedConfig.value) return
   const name = selectedConfig.value.configFileName
-  let ok: boolean
+  beginServiceProgress('newConfig.svcProgressStopTitle', 'newConfig.svcProgressStopStep')
+  let ok = false
   try {
     ok = await stopWebService(name)
   } catch {
     ok = false
   }
   await reloadWebServiceStatus(name)
-  if (ok) {
-    toast(t('newWebConfig.svcStopSuccess'), 'success')
-    toast(t('newWebConfig.svcStopHint'), 'success', 3000)
-  } else if (serviceStatusMap.value.get(name) === 'stopping') {
-    toast(t('newWebConfig.svcStopPending'), 'warning', 5000)
-  } else {
-    toast(t('newWebConfig.svcStopFail'), 'error')
-  }
+  const state = serviceStatusMap.value.get(name)
+  if (ok) finishServiceProgress('newConfig.svcProgressStopDone')
+  else if (state === 'stopping') failServiceProgress('newConfig.svcProgressStopPending')
+  else failServiceProgress('newConfig.svcProgressStopFailed')
   await refreshWebList()
 }
 
@@ -861,13 +938,14 @@ const handleUninstallService = async () => {
     t(unknown ? 'newWebConfig.cleanupServiceMsg' : 'newWebConfig.uninstallMsg', { name })
   )
   if (!ok) return
+  beginServiceProgress('newConfig.svcProgressUninstallTitle', 'newConfig.svcProgressUninstallStep')
   try {
     const result = await uninstallWebService(
       name,
       unknown || transitioning ? { force: true } : undefined
     )
     if (result) {
-      toast(t('newWebConfig.svcUninstallSuccess'), 'success')
+      finishServiceProgress('newConfig.svcProgressUninstallDone')
       // 卸载已成功：即使随后探测失败，也不能把界面回退成“未知”
       serviceStatusMap.value.set(name, 'notInstalled')
       clearServiceStatusCache('web-config', name)
@@ -877,11 +955,11 @@ const handleUninstallService = async () => {
         item.pid = undefined
       }
     } else {
-      toast(t('newWebConfig.svcUninstallFail'), 'error')
+      failServiceProgress('newConfig.svcProgressUninstallFailed')
       await reloadWebServiceStatus(name)
     }
   } catch {
-    toast(t('newWebConfig.svcUninstallFail'), 'error')
+    failServiceProgress('newConfig.svcProgressUninstallFailed')
   }
 }
 

@@ -54,7 +54,11 @@
           </div>
 
           <!-- 内容区（内容自行管理滚动时可关闭 body 滚动） -->
-          <div class="cd-body" :class="{ 'cd-body-no-scroll': !bodyScroll && !sheetMode }">
+          <div
+            class="cd-body"
+            :class="{ 'cd-body-no-scroll': !bodyScroll && !sheetMode }"
+            v-scroll-fade
+          >
             <slot></slot>
           </div>
 

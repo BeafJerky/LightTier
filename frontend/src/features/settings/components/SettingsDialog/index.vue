@@ -117,7 +117,7 @@
       </div>
 
       <!-- 右侧内容区（唯一纵向滚动容器） -->
-      <div ref="contentRef" class="sd-content">
+      <div ref="contentRef" class="sd-content" v-scroll-fade>
         <GeneralSection v-if="panelTab === 'general'" :single="!!section" />
         <IslandSection v-if="panelTab === 'island'" />
         <CoreSection v-if="panelTab === 'core'" :single="!!section" />

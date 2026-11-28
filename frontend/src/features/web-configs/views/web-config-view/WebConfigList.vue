@@ -25,7 +25,7 @@
         <span>{{ t('newWebConfig.addWebConfig') }}</span>
       </LtButton>
     </div>
-    <div class="nwc-left-scroll lt-loading-host">
+    <div class="nwc-left-scroll lt-loading-host" v-scroll-fade>
       <LoadingOverlay :show="loading" />
       <!-- Android：总览式分组行，触控目标整行可点 -->
       <template v-if="isAndroid">

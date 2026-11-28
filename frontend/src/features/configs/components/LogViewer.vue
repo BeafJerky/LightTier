@@ -35,7 +35,7 @@
     </div>
 
     <!-- 面板主体 -->
-    <div class="lv-panel" ref="panelRef" @scroll="onPanelScroll">
+    <div class="lv-panel" v-scroll-fade ref="panelRef" @scroll="onPanelScroll">
       <div v-if="!isTauri && !isAgent" class="lv-empty">{{ t('newConfig.logDesktopOnly') }}</div>
       <div v-else-if="loading && lines.length === 0" class="lv-empty">{{
         t('newCommon.loading')

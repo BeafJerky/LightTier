@@ -40,7 +40,7 @@
         </LtButton>
       </div>
     </div>
-    <div class="nw-left-scroll lt-loading-host">
+    <div class="nw-left-scroll lt-loading-host" v-scroll-fade>
       <LoadingOverlay :show="easyTierStore.configListLoading" />
       <!-- 重排（启停后运行态优先）与搜索过滤使用 FLIP 过渡，避免卡片瞬移 -->
       <TransitionGroup name="nw-card" tag="div" class="nw-card-list">
@@ -83,6 +83,9 @@
                 <span class="nw-row-state">{{
                   getRunning(item) ? t('newCommon.running') : t('newCommon.stopped')
                 }}</span>
+                <span v-if="getRunningItem(item)?.serviceName" class="nw-svc-badge">{{
+                  t('newConfig.serviceManaged')
+                }}</span>
                 <span v-if="getRunningItem(item)?.pid" class="nw-row-extra"
                   >· PID {{ getRunningItem(item)?.pid }}</span
                 >
@@ -95,6 +98,12 @@
               :variant="getRunning(item) ? 'danger' : 'success-soft'"
               size="lg"
               circle
+              :disabled="!!getRunningItem(item)?.serviceName"
+              :title="
+                getRunningItem(item)?.serviceName
+                  ? t('newConfig.serviceManagedStopBlocked')
+                  : undefined
+              "
               :aria-label="getRunning(item) ? t('newCommon.stop') : t('newCommon.run')"
               @keydown.stop
               @click.stop="getRunning(item) ? stopAction(item) : startAction(item)"
@@ -155,6 +164,9 @@
                 <span class="nw-status-text">{{
                   getRunning(item) ? t('newCommon.running') : t('newCommon.stopped')
                 }}</span>
+                <span v-if="getRunningItem(item)?.serviceName" class="nw-svc-badge">{{
+                  t('newConfig.serviceManaged')
+                }}</span>
               </div>
               <span v-if="getRunningItem(item)?.pid" class="nw-card-pid"
                 >PID {{ getRunningItem(item)?.pid }}</span
@@ -170,6 +182,12 @@
               <LtButton
                 :variant="getRunning(item) ? 'soft' : 'success'"
                 size="compact"
+                :disabled="!!getRunningItem(item)?.serviceName"
+                :title="
+                  getRunningItem(item)?.serviceName
+                    ? t('newConfig.serviceManagedStopBlocked')
+                    : undefined
+                "
                 @click="getRunning(item) ? stopAction(item) : startAction(item)"
                 >{{ getRunning(item) ? t('newCommon.stop') : t('newCommon.run') }}</LtButton
               >

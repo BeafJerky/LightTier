@@ -123,7 +123,7 @@
             {{ t('newCommon.createConfig') }}
           </LtButton>
         </div>
-        <div class="nd-grid lt-loading-host">
+        <div class="nd-grid lt-loading-host" v-scroll-fade>
           <LoadingOverlay :show="easyTierStore.configListLoading" />
           <ConfigCard
             v-for="cfg in displayList"
@@ -254,6 +254,7 @@ const displayList = computed(() => {
     pid: runMap.get(c.configFileName)?.pid,
     // Android：实例虚拟 IP（桌面恒为 undefined）
     virtualIp: runMap.get(c.configFileName)?.virtualIp,
+    serviceName: runMap.get(c.configFileName)?.serviceName,
     // 端口冲突定位：非空时卡片描红闪烁（conflictMap 由启动预检写入）
     conflictPorts: conflictMap.value[c.configFileName] || []
   }))

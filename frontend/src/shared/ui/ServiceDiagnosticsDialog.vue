@@ -527,9 +527,7 @@ watch(
 
 .sd-events {
   display: flex;
-  max-height: 260px;
   padding-right: 4px;
-  overflow: auto;
   flex-direction: column;
   gap: 6px;
 }

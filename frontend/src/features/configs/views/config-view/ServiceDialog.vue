@@ -7,23 +7,29 @@
     <div class="svc-form">
       <div class="svc-field">
         <label class="svc-label">{{ t('newConfig.installMethod') }}</label>
-        <div class="svc-radio-group">
-          <label
+        <div class="svc-radio-group" role="radiogroup" :aria-label="t('newConfig.installMethod')">
+          <button
+            type="button"
             class="svc-radio"
+            role="radio"
+            :aria-checked="form.installMethod === 'nssm'"
             :class="{ active: form.installMethod === 'nssm' }"
             @click="form.installMethod = 'nssm'"
           >
-            <span class="svc-radio-dot"></span>
+            <span class="svc-radio-dot" aria-hidden="true"></span>
             <span>NSSM</span>
-          </label>
-          <label
+          </button>
+          <button
+            type="button"
             class="svc-radio"
+            role="radio"
+            :aria-checked="form.installMethod === 'official'"
             :class="{ active: form.installMethod === 'official' }"
             @click="form.installMethod = 'official'"
           >
-            <span class="svc-radio-dot"></span>
+            <span class="svc-radio-dot" aria-hidden="true"></span>
             <span>{{ t('newConfig.officialCli') }}</span>
-          </label>
+          </button>
         </div>
       </div>
 
@@ -200,9 +206,11 @@ const handleInstall = async () => {
 .svc-radio {
   display: flex;
   padding: 6px 16px;
+  font-family: inherit;
   font-size: 13px;
   color: var(--theme-text-secondary, #7a6e5e);
   cursor: pointer;
+  background: transparent;
   border: 1.5px solid var(--theme-border, #ede4db);
   border-radius: var(--theme-radius-pill, 100px);
   transition: var(--theme-transition-interactive);

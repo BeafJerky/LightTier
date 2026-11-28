@@ -26,6 +26,9 @@ import '@/app/styles/theme.css'
 // 引入自适应层（触屏命中区/按压态、系统减少动效、触屏窄屏字号）
 import '@/app/styles/adaptive.css'
 
+// 滚动边缘渐隐
+import '@/app/styles/scrollFade.css'
+
 // 路由
 import router, { setupRouter } from './router'
 // agent 会话门禁（仅 agent 模式安装，native / mock 不注册）
@@ -39,6 +42,7 @@ import { createApp } from 'vue'
 import App from './App.vue'
 
 import { t } from '@/shared/i18n/t'
+import { scrollFade } from '@/shared/ui/scrollFade'
 
 // 触摸 WebView 会把点按也判定为 focus-visible，导致按钮松手后残留焦点框；
 // 记录最近一次输入模态：指针输入后关闭焦点环，任一按键（含 Esc）恢复键盘模态，
@@ -90,6 +94,9 @@ const setupAll = async () => {
   setupStore(app)
 
   setupRouter(app)
+
+  // 滚动区域边缘渐隐（指令见 shared/ui/scrollFade.ts）
+  app.directive('scroll-fade', scrollFade)
 
   // agent 模式：登录 / 初始化门禁（401 → /login，428 → /setup，受保护路由先探测会话）
   if (mode === 'agent') installAgentAuthGuard(router)

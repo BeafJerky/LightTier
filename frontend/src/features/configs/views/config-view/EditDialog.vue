@@ -4,6 +4,8 @@
     v-model="visible"
     :title="editorDialogMode === 'add' ? t('newEdit.addTitle') : t('newEdit.editTitle')"
     width="800px"
+    height="720px"
+    :body-scroll="false"
     :inline="inline"
     :before-close="handleBeforeClose"
   >
@@ -202,6 +204,7 @@
         v-show="editMode === 'form'"
         id="ed-panel-form"
         class="ed-form-scroll"
+        v-scroll-fade
         role="tabpanel"
         aria-labelledby="ed-tab-form"
       >
@@ -740,7 +743,10 @@ defineExpose({
 }
 
 .ed-body {
-  min-height: 350px;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }
 
 /* inline 全屏页面：编辑区占满剩余高度，底部操作栏由 CreamDialog 固定 */
@@ -782,16 +788,19 @@ defineExpose({
 }
 
 .ed-code-wrap {
-  height: 400px;
+  height: auto;
+  min-height: 0;
   overflow: hidden;
   border: 1.5px solid var(--theme-border, #ede4db);
   border-radius: var(--theme-radius-md, 12px);
+  flex: 1;
 }
 
 .ed-form-scroll {
-  max-height: 400px;
+  min-height: 0;
   padding-right: 4px;
   overflow-y: auto;
+  flex: 1;
 }
 
 .ed-form-scroll::-webkit-scrollbar {

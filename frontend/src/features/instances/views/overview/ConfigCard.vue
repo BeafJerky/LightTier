@@ -16,6 +16,9 @@
             <span class="ndc-status-text">{{
               cfg.running ? t('newCommon.running') : t('newCommon.stopped')
             }}</span>
+            <span v-if="cfg.serviceName" class="ndc-svc-badge">{{
+              t('newConfig.serviceManaged')
+            }}</span>
           </span>
           <span class="ndc-top-right">
             <span v-if="cfg.conflictPorts.length > 0" class="ndc-conflict-badge"
@@ -45,6 +48,8 @@
       <LtButton
         :variant="cfg.running ? 'soft' : 'success'"
         size="compact"
+        :disabled="!!cfg.serviceName"
+        :title="cfg.serviceName ? t('newConfig.serviceManagedStopBlocked') : undefined"
         @click="cfg.running ? emit('stop', cfg) : emit('start', cfg)"
         >{{ cfg.running ? t('newCommon.stop') : t('newCommon.run') }}</LtButton
       >

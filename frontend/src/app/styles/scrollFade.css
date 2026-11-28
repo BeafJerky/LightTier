@@ -1,0 +1,36 @@
+/**
+ * 滚动边缘渐隐的浮层样式
+ *
+ * 浮层由 v-scroll-fade 指令创建并定位在滚动容器上方（挂在定位父级，不参与布局）。
+ * 顶部：随下滚 0→40px 渐显；底部：有内容被裁切时常亮，接近底部随滚动渐隐。
+ * 颜色由指令按容器实际底色注入 --lt-fade-color，切主题时自动刷新。
+ */
+.lt-scroll-fade-overlay {
+  position: absolute;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lt-scroll-fade-band {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: var(--lt-fade-size, 40px);
+  opacity: 0;
+}
+
+/* 首次出现（如列表挂载后自动滚到当前项）淡入，之后逐帧跟随滚动 */
+.lt-scroll-fade-overlay.lt-scroll-fade-entering .lt-scroll-fade-band {
+  transition: opacity 160ms var(--theme-ease-out, ease-out);
+}
+
+.lt-scroll-fade-top {
+  top: 0;
+  background: linear-gradient(to bottom, var(--lt-fade-color, transparent), transparent);
+}
+
+.lt-scroll-fade-bottom {
+  bottom: 0;
+  background: linear-gradient(to top, var(--lt-fade-color, transparent), transparent);
+}

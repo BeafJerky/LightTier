@@ -300,6 +300,7 @@
         <!-- 页面内容 -->
         <main
           class="nl-content"
+          v-scroll-fade
           :class="{
             'nl-content-android': isAndroidPlatform,
             'nl-content-full': isAndroidPlatform && isFullBleed,

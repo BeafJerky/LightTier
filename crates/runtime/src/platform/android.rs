@@ -40,6 +40,7 @@ pub async fn scan_instances(
                     .virtual_ipv4
                     .as_deref()
                     .map(|ip| ip.split('/').next().unwrap_or(ip).to_string()),
+                service_name: None,
             })
         })
         .collect())

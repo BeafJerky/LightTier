@@ -85,11 +85,30 @@ async fn run_program(program: &Path, args: &[&str], timeout: Duration) -> Result
 
 #[cfg(windows)]
 async fn scan_process_output(timeout: Duration) -> Result<String, String> {
-    // 强制 PowerShell 输出 UTF-8，避免中文路径按 GBK 解码出错
-    let script = "$OutputEncoding=[Console]::OutputEncoding=[Text.Encoding]::UTF8; \
-        Get-CimInstance -ClassName Win32_Process -Filter \"CommandLine LIKE '%easytier-core%'\" | \
-        Select-Object @{N='commandLine';E={$_.CommandLine}}, @{N='pid';E={$_.ProcessId}} | \
-        ConvertTo-Json -Compress";
+    // 强制 PowerShell 输出 UTF-8，避免中文路径按 GBK 解码出错。
+    // serviceName 通过“运行中服务 PID → 进程祖先链”匹配：NSSM 的宿主进程是 nssm.exe，
+    // 原生 SCM 服务则直接以 easytier-core.exe 为服务进程。
+    let script = r#"
+$OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
+$servicePids = @{}
+Get-CimInstance -ClassName Win32_Service -Filter "State='Running'" | ForEach-Object {
+    if ($_.ProcessId) { $servicePids[[string]$_.ProcessId] = $_.Name }
+}
+$parents = @{}
+Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId | ForEach-Object {
+    $parents[[string]$_.ProcessId] = [string]$_.ParentProcessId
+}
+Get-CimInstance -ClassName Win32_Process -Filter "CommandLine LIKE '%easytier-core%'" | ForEach-Object {
+    $corePid = [uint32]$_.ProcessId
+    $cursor = [string]$corePid
+    $serviceName = $null
+    for ($i = 0; $i -lt 8 -and $cursor -and $cursor -ne '0'; $i++) {
+        if ($servicePids.ContainsKey($cursor)) { $serviceName = $servicePids[$cursor]; break }
+        $cursor = $parents[$cursor]
+    }
+    [pscustomobject]@{ commandLine = $_.CommandLine; pid = $corePid; serviceName = $serviceName }
+} | ConvertTo-Json -Compress
+"#;
     run_program(
         Path::new("powershell"),
         &[
@@ -140,7 +159,11 @@ fn parse_scan_output(raw: &str, catalog: &[String]) -> Vec<RunningInstance> {
         .filter_map(|row| {
             let command_line = row.get("commandLine")?.as_str()?.to_string();
             let pid = row.get("pid")?.as_u64()? as u32;
-            build_instance(&command_line, pid, catalog)
+            let service_name = row
+                .get("serviceName")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            build_instance(&command_line, pid, service_name, catalog)
         })
         .collect()
 }
@@ -152,12 +175,17 @@ fn parse_scan_output(raw: &str, catalog: &[String]) -> Vec<RunningInstance> {
             let line = line.trim();
             let (pid, command_line) = line.split_once(char::is_whitespace)?;
             let pid = pid.trim().parse::<u32>().ok()?;
-            build_instance(command_line.trim(), pid, catalog)
+            build_instance(command_line.trim(), pid, None, catalog)
         })
         .collect()
 }
 
-fn build_instance(command_line: &str, pid: u32, catalog: &[String]) -> Option<RunningInstance> {
+fn build_instance(
+    command_line: &str,
+    pid: u32,
+    service_name: Option<String>,
+    catalog: &[String],
+) -> Option<RunningInstance> {
     let config_file_name = catalog
         .iter()
         .find(|name| command_line.contains(&format!("{name}.toml")))
@@ -169,6 +197,7 @@ fn build_instance(command_line: &str, pid: u32, catalog: &[String]) -> Option<Ru
         rpc_portal: extract_flag(command_line, "--rpc-portal"),
         instance_id: None,
         virtual_ip: None,
+        service_name,
     })
 }
 
@@ -259,5 +288,24 @@ mod tests {
         std::fs::write(dir.join(executable_name()), b"not the kernel").unwrap();
         assert!(resolve_cli(Some(dir.clone())).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn parses_service_managed_instance() {
+        let raw = r#"[{"commandLine":"easytier-core --config-file C:\\configs\\a.toml","pid":123,"serviceName":"easytier-a"}]"#;
+        let list = parse_scan_output(raw, &["a".to_string()]);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].pid, 123);
+        assert_eq!(list[0].service_name.as_deref(), Some("easytier-a"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn normal_instance_has_no_service_name() {
+        let raw = r#"[{"commandLine":"easytier-core --config-file C:\\configs\\a.toml","pid":124}]"#;
+        let list = parse_scan_output(raw, &["a".to_string()]);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].service_name, None);
     }
 }

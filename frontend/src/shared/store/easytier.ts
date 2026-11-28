@@ -41,7 +41,11 @@ export const useEasyTierStore = defineStore(
       // 清空 PID 后，停止操作会按配置名重新扫描定位真实进程。
       afterHydrate: (ctx) => {
         const store = ctx.store as unknown as { runningList: RunningItem[] }
-        store.runningList = (store.runningList || []).map((item) => ({ ...item, pid: undefined }))
+        store.runningList = (store.runningList || []).map((item) => ({
+          ...item,
+          pid: undefined,
+          serviceName: undefined
+        }))
       }
     }
   }
