@@ -168,6 +168,18 @@
             }}</LtButton>
           </template>
           <LtButton
+            v-if="serviceManager === 'nssm' && serviceStatus !== 'notInstalled'"
+            variant="secondary"
+            size="sm"
+            :disabled="
+              serviceStatus === 'starting' ||
+              serviceStatus === 'stopping' ||
+              serviceStatus === 'unknown'
+            "
+            @click="emit('migrateService')"
+            >{{ t('newConfig.migrateToOfficial') }}</LtButton
+          >
+          <LtButton
             v-if="serviceStatus && serviceStatus !== 'notInstalled'"
             variant="ghost"
             size="sm"
@@ -211,10 +223,12 @@ const props = withDefaults(
     config: FormWebData
     isAndroid: boolean
     serviceStatus: string
+    /** 服务管理器：nssm 时提供“改用官方 CLI”迁移入口 */
+    serviceManager?: string
     /** 是否具备本机 Windows 服务能力；agent 由服务端托管进程，无此能力 */
     serviceSupported?: boolean
   }>(),
-  { serviceSupported: true }
+  { serviceSupported: true, serviceManager: '' }
 )
 
 const emit = defineEmits<{
@@ -229,6 +243,7 @@ const emit = defineEmits<{
   stopService: []
   uninstallService: []
   recheckService: []
+  migrateService: []
   diagnostics: []
 }>()
 

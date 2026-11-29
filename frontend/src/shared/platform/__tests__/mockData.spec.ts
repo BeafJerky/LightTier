@@ -5,8 +5,14 @@ const shell = vi.hoisted(() => ({
   detectServiceInstallMethod: vi.fn(),
   checkServiceOnWindows: vi.fn(),
   checkServiceWithOfficialCli: vi.fn(),
+  installServiceOnWindows: vi.fn(),
+  installServiceWithOfficialCli: vi.fn(),
   uninstallServiceOnWindows: vi.fn(),
-  uninstallServiceWithOfficialCli: vi.fn()
+  uninstallServiceWithOfficialCli: vi.fn(),
+  startServiceOnWindows: vi.fn(),
+  startServiceWithOfficialCli: vi.fn(),
+  stopServiceOnWindows: vi.fn(),
+  stopServiceWithOfficialCli: vi.fn()
 }))
 
 const files = vi.hoisted(() => ({
@@ -27,8 +33,14 @@ beforeEach(() => {
   vi.clearAllMocks()
   runtime.isTauri.mockReturnValue(true)
   shell.detectServiceInstallMethod.mockResolvedValue('none')
+  shell.installServiceOnWindows.mockResolvedValue(true)
+  shell.installServiceWithOfficialCli.mockResolvedValue(true)
   shell.uninstallServiceOnWindows.mockResolvedValue(true)
   shell.uninstallServiceWithOfficialCli.mockResolvedValue(true)
+  shell.startServiceOnWindows.mockResolvedValue(true)
+  shell.startServiceWithOfficialCli.mockResolvedValue(true)
+  shell.stopServiceOnWindows.mockResolvedValue(true)
+  shell.stopServiceWithOfficialCli.mockResolvedValue(true)
   files.exists.mockResolvedValue(true)
   files.read.mockResolvedValue('[]')
 })
@@ -122,5 +134,75 @@ describe('useMockData 服务状态与卸载分发', () => {
     expect(shell.uninstallServiceOnWindows).toHaveBeenCalledWith('easytierweb-home', {
       force: true
     })
+  })
+})
+
+describe('Web 服务安装与启停按管理器分发', () => {
+  it('默认用官方 CLI 安装，核心参数透传 --config-server', async () => {
+    const api = useMockData()
+
+    await expect(
+      api.installWebService('home', '--config-server http://h:8080/u', {
+        coreArgs: ['--config-server', 'http://h:8080/u'],
+        displayName: 'Web home',
+        enableAutostart: false,
+        coreVersion: 'v2.7.1'
+      })
+    ).resolves.toBe(true)
+
+    expect(shell.installServiceWithOfficialCli).toHaveBeenCalledWith(
+      'easytierweb-home',
+      '',
+      'home',
+      {
+        description: undefined,
+        displayName: 'Web home',
+        disableAutostart: true,
+        coreVersion: 'v2.7.1',
+        coreArgs: ['--config-server', 'http://h:8080/u']
+      }
+    )
+    expect(shell.installServiceOnWindows).not.toHaveBeenCalled()
+  })
+
+  it('显式选择 NSSM 时使用启动参数串与自定义账户', async () => {
+    const api = useMockData()
+
+    await expect(
+      api.installWebService('home', '--config-server http://h:8080/u', {
+        installMethod: 'nssm',
+        username: 'svc',
+        password: 'pwd',
+        displayName: 'Web home'
+      })
+    ).resolves.toBe(true)
+
+    expect(shell.installServiceOnWindows).toHaveBeenCalledWith(
+      'easytierweb-home',
+      '--config-server http://h:8080/u',
+      { username: 'svc', password: 'pwd', displayName: 'Web home', description: undefined }
+    )
+    expect(shell.installServiceWithOfficialCli).not.toHaveBeenCalled()
+  })
+
+  it('启动/停止/卸载按检测到的管理器分发', async () => {
+    const api = useMockData()
+
+    shell.detectServiceInstallMethod.mockResolvedValue('official')
+    await expect(api.startWebService('home')).resolves.toBe(true)
+    await expect(api.stopWebService('home')).resolves.toBe(true)
+    await expect(api.uninstallWebService('home')).resolves.toBe(true)
+    expect(shell.startServiceWithOfficialCli).toHaveBeenCalledWith('easytierweb-home')
+    expect(shell.stopServiceWithOfficialCli).toHaveBeenCalledWith('easytierweb-home')
+    expect(shell.uninstallServiceWithOfficialCli).toHaveBeenCalledWith('easytierweb-home', {})
+
+    vi.clearAllMocks()
+    shell.detectServiceInstallMethod.mockResolvedValue('nssm')
+    await expect(api.startWebService('home')).resolves.toBe(true)
+    await expect(api.stopWebService('home')).resolves.toBe(true)
+    await expect(api.uninstallWebService('home')).resolves.toBe(true)
+    expect(shell.startServiceOnWindows).toHaveBeenCalledWith('easytierweb-home')
+    expect(shell.stopServiceOnWindows).toHaveBeenCalledWith('easytierweb-home')
+    expect(shell.uninstallServiceOnWindows).toHaveBeenCalledWith('easytierweb-home', {})
   })
 })

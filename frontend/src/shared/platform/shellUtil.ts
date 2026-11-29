@@ -1038,6 +1038,11 @@ export const installServiceWithOfficialCli = async (
     disableAutostart?: boolean
     /** 当前内核版本；缺省时现场执行 easytier-cli -V 探测 */
     coreVersion?: string | null
+    /**
+     * 直接指定内核启动参数，提供时不再读取 TOML（Web 配置的 --config-server 等）。
+     * 参数按数组逐项传递。
+     */
+    coreArgs?: string[]
   } = {}
 ): Promise<boolean> => {
   return new Promise(async (resolve) => {
@@ -1072,7 +1077,11 @@ export const installServiceWithOfficialCli = async (
       const configFile = configFileName.endsWith('.toml')
         ? configFileName
         : `${configFileName}.toml`
-      const coreArgs = await buildCoreArgsList(configFile, configPath)
+      // Web 配置没有 TOML：调用方直接给出 --config-server 等核心参数
+      const coreArgs =
+        options.coreArgs && options.coreArgs.length > 0
+          ? options.coreArgs
+          : await buildCoreArgsList(configFile, configPath)
 
       // 核心参数传递方式随版本变化：
       // - v2.4.5 ~ v2.6.4：`--` 之后的位置参数（trailing_var_arg）

@@ -12,6 +12,7 @@ import { resolveServiceStatuses, clearServiceStatusCache } from '@/shared/lib/se
 import { useRunningListSync } from '@/shared/composables/useRunningListSync'
 import { useConfigCompatCheck } from '@/shared/composables/useConfigCompatCheck'
 import * as coreApi from '@/shared/platform/coreApi'
+import * as systemOps from '@/shared/platform/systemOps'
 import { isTauri } from '@tauri-apps/api/core'
 
 interface UseConfigServicesOptions {
@@ -37,6 +38,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
   const diagnosticsVisible = ref(false)
   const diagnosticsServiceName = ref('')
   const serviceStatusMap = ref<Map<string, string>>(new Map())
+  const serviceManagerMap = ref<Map<string, 'nssm' | 'official' | 'none' | 'unknown'>>(new Map())
   // 冲突切换进度弹窗：停手动实例 → 启动服务 → 等待运行
   const serviceSwitch = reactive({
     visible: false,
@@ -74,11 +76,36 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     serviceSwitch.running = false
   }
 
+  const showServiceProgressError = (titleKey: string, errorKey: string) => {
+    serviceSwitch.title = t(titleKey)
+    serviceSwitch.step = ''
+    serviceSwitch.error = t(errorKey)
+    serviceSwitch.running = false
+    serviceSwitch.visible = true
+  }
+
   const currentServiceStatus = computed(() => {
     if (!selectedConfig.value) return ''
     // 未返回结果前保持空串（UI 显示“检测中”），不能默认成“未安装”误导用户去重复安装
     return serviceStatusMap.value.get(selectedConfig.value.configFileName) || ''
   })
+
+  const currentServiceManager = computed(() => {
+    if (!selectedConfig.value) return ''
+    return serviceManagerMap.value.get(selectedConfig.value.configFileName) || ''
+  })
+
+  const detectServiceManager = async (
+    configName: string
+  ): Promise<'nssm' | 'official' | 'none' | 'unknown'> => {
+    if (!isTauri()) return 'none'
+    try {
+      const { detectServiceInstallMethod } = await import('@/shared/platform/shellUtil')
+      return await detectServiceInstallMethod(PREFIX_SVC + configName)
+    } catch {
+      return 'unknown'
+    }
+  }
 
   // 将 useMockData 返回的原始状态 key 映射为国际化字符串
   const mapServiceStatus = (key: string): string => {
@@ -121,6 +148,8 @@ export function useConfigServices(options: UseConfigServicesOptions) {
       applyServiceStatus,
       { force }
     )
+    const manager = await detectServiceManager(configFileName)
+    serviceManagerMap.value.set(configFileName, manager)
   }
 
   // 手动重新检测：忽略 TTL 缓存，用于“未知/启动中/停止中”状态恢复
@@ -185,6 +214,10 @@ export function useConfigServices(options: UseConfigServicesOptions) {
       })
       await loadServiceStatus(configName, true)
       if (ok) {
+        serviceManagerMap.value.set(
+          configName,
+          serviceOptions.installMethod === 'official' ? 'official' : 'nssm'
+        )
         finishServiceProgress('newConfig.svcProgressInstallDone')
       } else {
         failServiceProgress('newConfig.svcProgressInstallFailed')
@@ -373,6 +406,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
         // 卸载成功后立即落定，避免状态查询仍失败时回退成“未知”
         applyServiceStatus(configName, 'notInstalled')
         clearServiceStatusCache(SERVICE_STATUS_SCOPE, configName)
+        serviceManagerMap.value.set(configName, 'none')
         finishServiceProgress('newConfig.svcProgressUninstallDone')
         await updateRunningList({ force: true })
       } else {
@@ -384,6 +418,101 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     }
   }
 
+  // 存量 NSSM 服务迁移到官方 CLI 原生 SCM
+  const handleMigrateToOfficial = async () => {
+    if (!selectedConfig.value) return
+    const configName = selectedConfig.value.configFileName
+    const serviceName = PREFIX_SVC + configName
+    const manager = await detectServiceManager(configName)
+    if (manager !== 'nssm') {
+      showServiceProgressError('newConfig.migrateTitle', 'newConfig.migrateFailed')
+      return
+    }
+    const status = currentServiceStatus.value
+    if (status === 'starting' || status === 'stopping' || status === 'unknown') {
+      showServiceProgressError('newConfig.migrateTitle', 'newConfig.migrateBusy')
+      return
+    }
+
+    const readNssm = async (key: string): Promise<string> => {
+      try {
+        const result = await systemOps.runNssmCommand(['get', serviceName, key])
+        return typeof result === 'string' ? result.trim() : ''
+      } catch {
+        return ''
+      }
+    }
+    const [displayName, description, startMode, objectName] = await Promise.all([
+      readNssm('DisplayName'),
+      readNssm('Description'),
+      readNssm('Start'),
+      readNssm('ObjectName')
+    ])
+    if (objectName && !objectName.toLowerCase().includes('localsystem')) {
+      showServiceProgressError('newConfig.migrateTitle', 'newConfig.migrateCustomAccount')
+      return
+    }
+
+    const wasRunning = status === 'running' || status === 'paused'
+    const enableAutostart = startMode ? startMode.toUpperCase().includes('AUTO') : true
+    const confirmed = await options.confirm(t('newConfig.migrateTitle'), t('newConfig.migrateMsg'))
+    if (!confirmed) return
+
+    beginServiceProgress('newConfig.migrateTitle', 'newConfig.migrateStopping')
+    if (wasRunning) {
+      const stopped = await stopService(configName).catch(() => false)
+      await loadServiceStatus(configName, true)
+      if (!stopped || currentServiceStatus.value === 'stopping') {
+        failServiceProgress('newConfig.migrateStopStuck')
+        return
+      }
+    }
+
+    serviceSwitch.step = t('newConfig.migrateUninstalling')
+    const uninstalled = await uninstallService(configName).catch(() => false)
+    if (!uninstalled) {
+      failServiceProgress('newConfig.migrateFailed')
+      await loadServiceStatus(configName, true)
+      return
+    }
+    serviceManagerMap.value.set(configName, 'none')
+
+    serviceSwitch.step = t('newConfig.migrateInstalling')
+    const installed = await installService(configName, {
+      installMethod: 'official',
+      displayName: displayName || undefined,
+      description: description || undefined,
+      enableAutostart,
+      username: '',
+      password: '',
+      coreVersion: easyTierStore.detectedCoreVersion
+    }).catch(() => false)
+    if (!installed) {
+      failServiceProgress('newConfig.migrateFailed')
+      await loadServiceStatus(configName, true)
+      return
+    }
+    serviceManagerMap.value.set(configName, 'official')
+    await loadServiceStatus(configName, true)
+
+    if (wasRunning) {
+      serviceSwitch.step = t('newConfig.migrateStarting')
+      let started = await startService(configName).catch(() => false)
+      await loadServiceStatus(configName, true)
+      if (!started && currentServiceStatus.value === 'starting') {
+        started = await waitServiceRunning(configName)
+      }
+      if (started) started = await waitServiceKernel(configName)
+      if (!started) {
+        failServiceProgress('newConfig.migrateFailed')
+        await updateRunningList({ force: true })
+        return
+      }
+    }
+    finishServiceProgress('newConfig.migrateDone')
+    await updateRunningList({ force: true })
+  }
+
   return {
     svcDialogVisible,
     svcConfigName,
@@ -391,6 +520,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     diagnosticsServiceName,
     serviceStatusMap,
     currentServiceStatus,
+    currentServiceManager,
     serviceSwitch,
     mapServiceStatus,
     loadServiceStatus,
@@ -401,6 +531,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     handleServiceInstalled,
     handleStartService,
     handleStopService,
-    handleUninstallService
+    handleUninstallService,
+    handleMigrateToOfficial
   }
 }

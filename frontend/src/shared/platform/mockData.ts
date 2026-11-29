@@ -15,6 +15,22 @@ import { clearServiceInstallMethod, saveServiceInstallMethod } from './serviceIn
 /** 服务安装参数：表单字段 + 当前内核版本（官方 CLI 分支据此适配参数格式） */
 type ServiceInstallOptions = ServiceInstallConfig & { coreVersion?: string | null }
 
+/**
+ * Web 配置服务安装参数。
+ * 官方 CLI 分支没有 TOML，内核参数由 coreArgs 直接给出（--config-server <url>）；
+ * NSSM 分支沿用 args 启动参数串，并支持自定义运行账户。
+ */
+type WebServiceInstallOptions = {
+  installMethod?: 'nssm' | 'official'
+  coreArgs?: string[]
+  displayName?: string
+  description?: string
+  enableAutostart?: boolean
+  username?: string
+  password?: string
+  coreVersion?: string | null
+}
+
 // ===== Mock 持久化（浏览器预览刷新后保留配置与恢复结果） =====
 const MOCK_TOML_FILES_KEY = 'lighttier.mock.tomlFiles'
 const MOCK_TOML_CONTENT_KEY = 'lighttier.mock.tomlContent'
@@ -676,19 +692,37 @@ export const useMockData = () => {
 
   const getInstallWebService = () => {
     if (isMock) return mockInstallService
-    return async (configFileName: string, args: string, options?: any) => {
+    return async (
+      configFileName: string,
+      args: string,
+      options?: WebServiceInstallOptions
+    ): Promise<boolean> => {
       const { PREFIX_SVC_WEB } = await import('@/shared/constants/easytier')
-      const { installServiceOnWindows } = await import('@/shared/platform/shellUtil')
       const serviceName = PREFIX_SVC_WEB + configFileName
-      // Web 服务只有 NSSM 实现（官方 CLI 的 service install 面向 TOML 配置，不支持 --config-server）
-      const installOptions = {
-        username: options?.username,
-        password: options?.password,
-        displayName: options?.displayName,
-        description: options?.description
+      // 默认官方 CLI（与桌面配置服务一致）；NSSM 仅在显式选择或需要自定义运行账户时使用
+      const installMethod: 'nssm' | 'official' =
+        options?.installMethod === 'nssm' ? 'nssm' : 'official'
+      let ok: boolean
+      if (installMethod === 'official') {
+        const { installServiceWithOfficialCli } = await import('@/shared/platform/shellUtil')
+        ok = await installServiceWithOfficialCli(serviceName, '', configFileName, {
+          description: options?.description,
+          displayName: options?.displayName,
+          disableAutostart: options?.enableAutostart === false,
+          coreVersion: options?.coreVersion,
+          // Web 配置没有 TOML：核心参数就是 --config-server <url>
+          coreArgs: options?.coreArgs
+        })
+      } else {
+        const { installServiceOnWindows } = await import('@/shared/platform/shellUtil')
+        ok = (await installServiceOnWindows(serviceName, args, {
+          username: options?.username,
+          password: options?.password,
+          displayName: options?.displayName,
+          description: options?.description
+        })) as boolean
       }
-      const ok = (await installServiceOnWindows(serviceName, args, installOptions)) as boolean
-      if (ok) saveServiceInstallMethod(serviceName, 'nssm')
+      if (ok) saveServiceInstallMethod(serviceName, installMethod)
       return ok
     }
   }
@@ -697,9 +731,21 @@ export const useMockData = () => {
     if (isMock) return mockUninstallService
     return async (configFileName: string, options: { force?: boolean } = {}) => {
       const { PREFIX_SVC_WEB } = await import('@/shared/constants/easytier')
-      const { uninstallServiceOnWindows } = await import('@/shared/platform/shellUtil')
+      const {
+        detectServiceInstallMethod,
+        uninstallServiceOnWindows,
+        uninstallServiceWithOfficialCli
+      } = await import('@/shared/platform/shellUtil')
       const serviceName = PREFIX_SVC_WEB + configFileName
-      const ok = await uninstallServiceOnWindows(serviceName, options)
+      const method = await detectServiceInstallMethod(serviceName)
+      let ok = false
+      if (method === 'official') ok = await uninstallServiceWithOfficialCli(serviceName, options)
+      else if (method === 'nssm') ok = await uninstallServiceOnWindows(serviceName, options)
+      else if (options.force) {
+        // 状态未知：两条受信路径都尝试，成功后清掉安装记录，避免下次继续判为 unknown
+        ok = await uninstallServiceOnWindows(serviceName, options)
+        if (!ok) ok = await uninstallServiceWithOfficialCli(serviceName, options)
+      }
       if (ok) clearServiceInstallMethod(serviceName)
       return ok as boolean
     }
@@ -709,8 +755,13 @@ export const useMockData = () => {
     if (isMock) return mockStartService
     return async (configFileName: string) => {
       const { PREFIX_SVC_WEB } = await import('@/shared/constants/easytier')
-      const { startServiceOnWindows } = await import('@/shared/platform/shellUtil')
-      return startServiceOnWindows(PREFIX_SVC_WEB + configFileName) as Promise<boolean>
+      const { detectServiceInstallMethod, startServiceOnWindows, startServiceWithOfficialCli } =
+        await import('@/shared/platform/shellUtil')
+      const serviceName = PREFIX_SVC_WEB + configFileName
+      const method = await detectServiceInstallMethod(serviceName)
+      if (method === 'official') return startServiceWithOfficialCli(serviceName)
+      if (method === 'nssm') return startServiceOnWindows(serviceName)
+      return false
     }
   }
 
@@ -718,8 +769,13 @@ export const useMockData = () => {
     if (isMock) return mockStopService
     return async (configFileName: string) => {
       const { PREFIX_SVC_WEB } = await import('@/shared/constants/easytier')
-      const { stopServiceOnWindows } = await import('@/shared/platform/shellUtil')
-      return stopServiceOnWindows(PREFIX_SVC_WEB + configFileName) as Promise<boolean>
+      const { detectServiceInstallMethod, stopServiceOnWindows, stopServiceWithOfficialCli } =
+        await import('@/shared/platform/shellUtil')
+      const serviceName = PREFIX_SVC_WEB + configFileName
+      const method = await detectServiceInstallMethod(serviceName)
+      if (method === 'official') return stopServiceWithOfficialCli(serviceName)
+      if (method === 'nssm') return stopServiceOnWindows(serviceName)
+      return false
     }
   }
 

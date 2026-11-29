@@ -1151,6 +1151,8 @@ mod tests {
                 args(["set", "easytier-a", "AppRotateFiles", "1"]),
                 args(["set", "easytier-a", "AppRotateOnline", "1"]),
                 args(["set", "easytier-a", "AppRotateBytes", "1048576"]),
+                // 旧实验版本可能把 AppStopMethodSkip 持久化到服务上，诊断设置需清零
+                args(["set", "easytier-a", "AppStopMethodSkip", "0"]),
             ]
         );
     }
@@ -1198,6 +1200,7 @@ mod tests {
             rotate_files: "1".into(),
             rotate_online: "1".into(),
             rotate_bytes: "1048576".into(),
+            stop_method_skip: "0".into(),
         };
         assert!(config_issues(expected_app, expected_dir, expected_stdio, &actual).is_empty());
 
@@ -1207,10 +1210,18 @@ mod tests {
         mismatched.directory = "C:/Windows".into();
         mismatched.stdout = "C:/other/stdio.log".into();
         mismatched.rotate_files = "0".into();
+        mismatched.stop_method_skip = "15".into();
         let issues = config_issues(expected_app, expected_dir, expected_stdio, &mismatched);
         assert_eq!(
             issues,
-            vec!["application", "parameters", "directory", "stdio", "rotate"]
+            vec![
+                "application",
+                "parameters",
+                "directory",
+                "stdio",
+                "rotate",
+                "stop"
+            ]
         );
     }
 
@@ -1826,6 +1837,8 @@ struct ServiceConfigSnapshot {
     rotate_files: String,
     rotate_online: String,
     rotate_bytes: String,
+    /// 旧实验版本可能持久化的停止方式跳过位；非空且非 0 视为配置异常。
+    stop_method_skip: String,
 }
 
 fn config_issues(
@@ -1851,6 +1864,10 @@ fn config_issues(
     {
         issues.push("rotate");
     }
+    let skip = actual.stop_method_skip.trim();
+    if !skip.is_empty() && skip != "0" {
+        issues.push("stop");
+    }
     issues
 }
 
@@ -1863,6 +1880,7 @@ const DIAGNOSTIC_READ_KEYS: &[&str] = &[
     "AppRotateOnline",
     "AppRotateBytes",
     "AppEnvironmentExtra",
+    "AppStopMethodSkip",
 ];
 
 fn should_set_console_level(current_environment: &str) -> bool {
@@ -1908,6 +1926,7 @@ pub(crate) fn check_config_at(
     let rotate_files = read("AppRotateFiles");
     let rotate_online = read("AppRotateOnline");
     let rotate_bytes = read("AppRotateBytes");
+    let stop_method_skip = read("AppStopMethodSkip");
     let expected_stdio = PathBuf::from(service_log_paths(root, service, &parameters).stdio);
     let actual = ServiceConfigSnapshot {
         application,
@@ -1917,6 +1936,7 @@ pub(crate) fn check_config_at(
         rotate_files,
         rotate_online,
         rotate_bytes,
+        stop_method_skip,
     };
     let issues = config_issues(launcher, &root.join("resource"), &expected_stdio, &actual);
     Ok(ServiceConfigStatus {
@@ -2190,6 +2210,14 @@ fn diagnostic_set_steps(service: &str, stdio_path: &Path) -> Vec<Vec<String>> {
             service.into(),
             "AppRotateBytes".into(),
             "1048576".into(),
+        ],
+        // 清零旧实验版本遗留的停止方式跳过；残留值会让 NSSM 跳过可用的
+        // 停止途径，表现为服务长期 STOP_PENDING 且只能强制卸载。
+        vec![
+            "set".into(),
+            service.into(),
+            "AppStopMethodSkip".into(),
+            "0".into(),
         ],
     ]
 }

@@ -52,7 +52,8 @@ vi.mock('@/shared/ui/useCreamToast', () => ({
 }))
 vi.mock('@/shared/ui', () => ({
   LtButton: { template: '<button><slot /></button>' },
-  LtInput: { template: '<input />' }
+  LtInput: { template: '<input />' },
+  LtSwitch: { template: '<button role="switch" />' }
 }))
 vi.mock('@/shared/ui/CreamDialog.vue', () => ({
   default: { template: '<section><slot /><slot name="footer" /></section>' }

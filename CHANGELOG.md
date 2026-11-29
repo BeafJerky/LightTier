@@ -1,8 +1,8 @@
 # Changelog
 
-## 2.17.3 (2026-11-29)
+## 2.17.4 (2026-11-29)
 
-> Issue #1 服务治理收口：服务托管识别、冲突自动切换、全操作进度弹窗，新安装默认官方 CLI 原生 SCM；滚动渐隐、单滚动容器与主题三分组。
+> Issue #1 服务治理收口：服务托管识别、冲突自动切换、全操作进度弹窗，新安装默认官方 CLI 原生 SCM；实例与 Web 服务支持迁移到官方 CLI；滚动渐隐、单滚动容器与主题三分组。
 
 ### 新增
 
@@ -10,6 +10,8 @@
 - 服务托管识别：runtime 通过“运行中服务 PID → 进程祖先链”标记 NSSM 与原生 SCM 托管的内核；配置列表/详情/总览/监控显示“服务托管”，实例入口禁止停止
 - 冲突处理：启动服务前实时检测同配置手动实例，确认后自动停止并显示切换进度；服务运行/启动/停止中禁止再从实例入口启动同配置
 - 新安装默认使用官方 CLI 原生 SCM；NSSM 保留为可选方式，已有用户设置不变
+- 存量服务迁移：NSSM 服务可在详情页“改用官方 CLI”，保留显示名/描述/开机自启并恢复原运行状态；自定义运行账户会中止迁移并提示
+- Web 配置服务支持官方 CLI：安装时可选择 NSSM/官方 CLI，官方方式以 `--config-server <url>` 作为核心参数注册原生 SCM；启停/卸载按实际管理器分发，存量 NSSM Web 服务同样可迁移
 - 滚动边缘渐隐：同底色浮层随滚动连续渐显/渐隐，flex/grid 滚动区不占位；弹窗内容、日志、表单、主题列表等统一接入
 - 主题三分组：默认主题（奶油/暗色）→ 风格化主题 → 颜色主题，桌面/Android/Mock 一致；分组标题不再吸顶
 
@@ -19,6 +21,7 @@
 - 服务卡 StopPending 时进度弹窗直接说明原因并建议改用官方 CLI；卸载仍卡住时需管理员结束 nssm.exe
 - 官方 CLI 安装强制要求 `--disable-autostart true` 导致默认自启安装失败；改为显式 true/false 均可
 - start/stop 不再输出 NSSM 丢失为 `?` 的本地化消息；失败引导至服务诊断
+- 服务诊断可识别非零的 NSSM `AppStopMethodSkip`（旧实验版本遗留），并提示修复；诊断设置与“修复配置”会显式清零，避免旧服务长期卡在停止中
 - 编辑、主题弹窗改为单滚动容器，页脚/标签栏固定；服务诊断事件区并入整块滚动
 - 配置页右栏滚动恢复，打开弹窗不再把整页滚走
 - 桌面端屏蔽 WebView2 默认右键菜单（输入框/编辑器保留）
@@ -27,8 +30,10 @@
 ### 验证
 
 - Rust：`cargo test -p lighttier-desktop` 127 通过、`cargo test -p lighttier-runtime` 13 通过、`cargo check -p lighttier` 通过
-- 前端：`pnpm ts:check`、`pnpm test`（85 文件 / 836 例）、`pnpm build` 通过
-- 实机：NSSM 冲突切换/托管标记/停止 pending 提示；官方 CLI 原生 SCM 安装、启动、停止（直接 Stopped、无宿主残留）、卸载全部通过
+- 前端：`pnpm ts:check`、`pnpm test`（85 文件 / 840 例）、`pnpm build` 通过
+- 实机：NSSM 冲突切换/托管标记/停止 pending 提示；官方 CLI 原生 SCM 安装、启动、停止（直接 Stopped、无宿主残留）、卸载全部通过；NSSM→官方 CLI 迁移实测（PathName 改为 easytier-core.exe、保留 StartMode Auto、迁移入口消失）
+- 实机（Web，管理员，内核 v2.6.4）：官方 CLI 以 `-- --config-server <url>` 安装后 ImagePath 含该参数、StartMode AUTO；启动 Running（内核命令行为同一参数）、停止 Stopped、卸载服务消失；同名 NSSM 服务（保留显示名/描述/手动启动）迁移等价流程通过并清理
+- 实机（Web 页面链路）：安装弹窗安装方式切换（官方/NSSM）、官方安装→启动→停止→卸载、NSSM 安装后“改用官方 CLI”迁移（迁移后 PathName 为 core、StartMode 保持 Auto）、迁移后启动/停止/卸载均通过
 
 ## 2.17.2 (2026-11-28)
 

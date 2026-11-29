@@ -104,6 +104,7 @@ export function useConfigList(options: UseConfigListOptions) {
     diagnosticsVisible,
     diagnosticsServiceName,
     currentServiceStatus,
+    currentServiceManager,
     serviceSwitch,
     mapServiceStatus,
     refreshServiceStatus,
@@ -113,7 +114,8 @@ export function useConfigList(options: UseConfigListOptions) {
     handleServiceInstalled,
     handleStartService,
     handleStopService,
-    handleUninstallService
+    handleUninstallService,
+    handleMigrateToOfficial
   } = useConfigServices({ selectedConfig, confirm: options.confirm, isAndroidPlatform })
 
   // 配置名列表（用于新增时查重）
@@ -735,6 +737,7 @@ export function useConfigList(options: UseConfigListOptions) {
     toggleExitRoute,
     openRouteCheck,
     currentServiceStatus,
+    currentServiceManager,
     serviceSwitch,
     refreshServiceStatus,
     openServiceDialog,
@@ -745,6 +748,7 @@ export function useConfigList(options: UseConfigListOptions) {
     handleStartService,
     handleStopService,
     handleUninstallService,
+    handleMigrateToOfficial,
     editVisible,
     editConfigName,
     editTomlContent,

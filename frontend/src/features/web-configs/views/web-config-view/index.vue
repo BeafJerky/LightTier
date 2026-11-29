@@ -25,6 +25,7 @@
       :config="selectedConfig"
       :is-android="isAndroidPlatform"
       :service-status="currentServiceStatus"
+      :service-manager="currentServiceManager"
       :service-supported="webServiceSupported"
       @back="closeWebDetail"
       @edit="openEdit"
@@ -37,6 +38,7 @@
       @stop-service="handleStopService"
       @uninstall-service="handleUninstallService"
       @recheck-service="handleRecheckService"
+      @migrate-service="handleMigrateToOfficial"
       @diagnostics="openServiceDiagnostics"
     />
 
@@ -72,6 +74,37 @@
   >
     <div class="nwc-svc-form">
       <div class="nwc-svc-field">
+        <label class="wcf-label">{{ t('newConfig.installMethod') }}</label>
+        <div
+          class="nwc-svc-radio-group"
+          role="radiogroup"
+          :aria-label="t('newConfig.installMethod')"
+        >
+          <button
+            type="button"
+            class="nwc-svc-radio"
+            role="radio"
+            :aria-checked="svcForm.installMethod === 'nssm'"
+            :class="{ active: svcForm.installMethod === 'nssm' }"
+            @click="svcForm.installMethod = 'nssm'"
+          >
+            <span class="nwc-svc-radio-dot" aria-hidden="true"></span>
+            <span>NSSM</span>
+          </button>
+          <button
+            type="button"
+            class="nwc-svc-radio"
+            role="radio"
+            :aria-checked="svcForm.installMethod === 'official'"
+            :class="{ active: svcForm.installMethod === 'official' }"
+            @click="svcForm.installMethod = 'official'"
+          >
+            <span class="nwc-svc-radio-dot" aria-hidden="true"></span>
+            <span>{{ t('newWebConfig.officialCli') }}</span>
+          </button>
+        </div>
+      </div>
+      <div class="nwc-svc-field">
         <label class="wcf-label">{{ t('newWebConfig.displayName') }}</label>
         <LtInput
           v-model="svcForm.displayName"
@@ -89,23 +122,32 @@
           :aria-label="t('newWebConfig.svcDesc')"
         />
       </div>
-      <div class="nwc-svc-field">
-        <label class="wcf-label">{{ t('newWebConfig.runUser') }}</label>
-        <LtInput
-          v-model="svcForm.username"
-          variant="outline"
-          :placeholder="t('newWebConfig.runUserPlaceholder')"
-          :aria-label="t('newWebConfig.runUser')"
-        />
-      </div>
-      <div class="nwc-svc-field" v-if="svcForm.username">
-        <label class="wcf-label">{{ t('newWebConfig.userPassword') }}</label>
-        <LtInput
-          v-model="svcForm.password"
-          type="password"
-          variant="outline"
-          :placeholder="t('newWebConfig.passwordPlaceholder')"
-          :aria-label="t('newWebConfig.userPassword')"
+      <template v-if="svcForm.installMethod === 'nssm'">
+        <div class="nwc-svc-field">
+          <label class="wcf-label">{{ t('newWebConfig.runUser') }}</label>
+          <LtInput
+            v-model="svcForm.username"
+            variant="outline"
+            :placeholder="t('newWebConfig.runUserPlaceholder')"
+            :aria-label="t('newWebConfig.runUser')"
+          />
+        </div>
+        <div class="nwc-svc-field" v-if="svcForm.username">
+          <label class="wcf-label">{{ t('newWebConfig.userPassword') }}</label>
+          <LtInput
+            v-model="svcForm.password"
+            type="password"
+            variant="outline"
+            :placeholder="t('newWebConfig.passwordPlaceholder')"
+            :aria-label="t('newWebConfig.userPassword')"
+          />
+        </div>
+      </template>
+      <div v-else class="nwc-svc-field nwc-svc-field-row">
+        <label class="wcf-label">{{ t('newSettings.defaultAutostart') }}</label>
+        <LtSwitch
+          v-model="svcForm.enableAutostart"
+          :aria-label="t('newSettings.defaultAutostart')"
         />
       </div>
     </div>
@@ -177,8 +219,10 @@ import { useWideLandscape } from '@/shared/composables/useWideLandscape'
 import CreamDialog from '@/shared/ui/CreamDialog.vue'
 import ServiceDiagnosticsDialog from '@/shared/ui/ServiceDiagnosticsDialog.vue'
 import ServiceProgressDialog from '@/shared/ui/ServiceProgressDialog.vue'
-import { LtButton, LtInput } from '@/shared/ui'
+import { LtButton, LtInput, LtSwitch } from '@/shared/ui'
 import { PREFIX_SVC_WEB } from '@/shared/constants/easytier'
+import * as systemOps from '@/shared/platform/systemOps'
+import { isTauri } from '@tauri-apps/api/core'
 import WebConfigForm from './WebConfigForm.vue'
 import WebConfigList from './WebConfigList.vue'
 import WebConfigDetail from './WebConfigDetail.vue'
@@ -288,17 +332,60 @@ const failServiceProgress = (errorKey: string) => {
   serviceSwitch.running = false
 }
 
+const showServiceProgressError = (titleKey: string, errorKey: string) => {
+  serviceSwitch.title = t(titleKey)
+  serviceSwitch.step = ''
+  serviceSwitch.error = t(errorKey)
+  serviceSwitch.running = false
+  serviceSwitch.visible = true
+}
+
 const svcForm = ref({
+  installMethod: 'official' as 'nssm' | 'official',
   username: '',
   password: '',
   displayName: '',
-  description: ''
+  description: '',
+  enableAutostart: true
 })
 const currentServiceStatus = computed(() => {
   if (!selectedConfig.value) return ''
   // 未检测到结果时保持空串（显示“检测中”），不能默认成“未安装”误导用户
   return serviceStatusMap.value.get(selectedConfig.value.configFileName) || ''
 })
+
+// 服务管理器：NSSM 服务提供“改用官方 CLI”迁移入口
+const serviceManagerMap = ref<Map<string, 'nssm' | 'official' | 'none' | 'unknown'>>(new Map())
+const currentServiceManager = computed(() => {
+  if (!selectedConfig.value) return ''
+  return serviceManagerMap.value.get(selectedConfig.value.configFileName) || ''
+})
+
+const detectServiceManager = async (
+  configFileName: string
+): Promise<'nssm' | 'official' | 'none' | 'unknown'> => {
+  if (!isTauri()) return 'none'
+  try {
+    const { detectServiceInstallMethod } = await import('@/shared/platform/shellUtil')
+    return await detectServiceInstallMethod(PREFIX_SVC_WEB + configFileName)
+  } catch {
+    return 'unknown'
+  }
+}
+
+const loadServiceManager = async (configFileName: string) => {
+  const manager = await detectServiceManager(configFileName)
+  serviceManagerMap.value.set(configFileName, manager)
+}
+
+// 选中详情时加载服务管理器（迁移按钮与官方/NSSM 分支依赖）
+watch(
+  () => selectedConfig.value?.configFileName,
+  (name) => {
+    if (name) void loadServiceManager(name)
+  },
+  { immediate: true }
+)
 
 // 单条服务状态重检：等待结果后再提示，避免 refreshWebList 的后台检测造成 Toast 判据滞后
 const reloadWebServiceStatus = async (name: string, force = true) => {
@@ -320,6 +407,7 @@ const reloadWebServiceStatus = async (name: string, force = true) => {
     },
     { force }
   )
+  await loadServiceManager(name)
 }
 
 // 确认弹窗
@@ -795,10 +883,13 @@ const openConsoleUrl = async () => {
 const openServiceDialog = () => {
   if (!selectedConfig.value) return
   svcForm.value = {
+    // 安装方式与开机自启取设置页默认值，避免每次手动改
+    installMethod: easyTierStore.defaultServiceInstallMethod ?? 'official',
     username: '',
     password: '',
     displayName: t('newWebConfig.svcDefaultWebName', { name: selectedConfig.value.configFileName }),
-    description: t('newWebConfig.svcDefaultWebDesc', { name: selectedConfig.value.configFileName })
+    description: t('newWebConfig.svcDefaultWebDesc', { name: selectedConfig.value.configFileName }),
+    enableAutostart: easyTierStore.defaultEnableAutostart ?? true
   }
   svcDialogVisible.value = true
 }
@@ -821,17 +912,27 @@ const handleServiceInstalled = async () => {
   }
   svcInstalling.value = true
   try {
-    const args = `--config-server ${formatWebConfigServerUrl(cfg)}`
+    const url = formatWebConfigServerUrl(cfg)
+    const installMethod = svcForm.value.installMethod
     beginServiceProgress('newConfig.svcProgressInstallTitle', 'newConfig.svcProgressInstallStep')
-    const ok = await installWebService(cfg.configFileName, args, {
+    const ok = await installWebService(cfg.configFileName, `--config-server ${url}`, {
+      installMethod,
+      // 官方 CLI 没有 TOML：核心参数逐项传给 service install
+      coreArgs: ['--config-server', url],
+      enableAutostart: svcForm.value.enableAutostart,
       username: svcForm.value.username || undefined,
       password: svcForm.value.password || undefined,
       displayName: svcForm.value.displayName.trim() || undefined,
-      description: svcForm.value.description.trim() || undefined
+      description: svcForm.value.description.trim() || undefined,
+      coreVersion: easyTierStore.detectedCoreVersion
     })
     svcDialogVisible.value = false
-    if (ok) finishServiceProgress('newConfig.svcProgressInstallDone')
-    else failServiceProgress('newConfig.svcProgressInstallFailed')
+    if (ok) {
+      serviceManagerMap.value.set(cfg.configFileName, installMethod)
+      finishServiceProgress('newConfig.svcProgressInstallDone')
+    } else {
+      failServiceProgress('newConfig.svcProgressInstallFailed')
+    }
     await refreshWebList({ forceServiceStatus: true })
   } catch {
     failServiceProgress('newConfig.svcProgressInstallFailed')
@@ -873,7 +974,7 @@ const handleStartService = async () => {
     beginServiceProgress('newConfig.svcProgressStartTitle', 'newConfig.svcProgressStarting')
   }
 
-  let ok = false
+  let ok: boolean
   try {
     ok = await startWebService(name)
   } catch {
@@ -903,7 +1004,7 @@ const handleStopService = async () => {
   if (!selectedConfig.value) return
   const name = selectedConfig.value.configFileName
   beginServiceProgress('newConfig.svcProgressStopTitle', 'newConfig.svcProgressStopStep')
-  let ok = false
+  let ok: boolean
   try {
     ok = await stopWebService(name)
   } catch {
@@ -949,6 +1050,7 @@ const handleUninstallService = async () => {
       // 卸载已成功：即使随后探测失败，也不能把界面回退成“未知”
       serviceStatusMap.value.set(name, 'notInstalled')
       clearServiceStatusCache('web-config', name)
+      serviceManagerMap.value.set(name, 'none')
       const item = webConfigList.value.find((c) => c.configFileName === name)
       if (item && item.status === 'runningService') {
         item.status = 'notRunning'
@@ -961,6 +1063,113 @@ const handleUninstallService = async () => {
   } catch {
     failServiceProgress('newConfig.svcProgressUninstallFailed')
   }
+}
+
+// 存量 NSSM 服务迁移到官方 CLI 原生 SCM
+const handleMigrateToOfficial = async () => {
+  if (!selectedConfig.value) return
+  const cfg = selectedConfig.value
+  const configFileName = cfg.configFileName
+  const serviceName = PREFIX_SVC_WEB + configFileName
+  const manager = await detectServiceManager(configFileName)
+  if (manager !== 'nssm') {
+    showServiceProgressError('newConfig.migrateTitle', 'newConfig.migrateFailed')
+    return
+  }
+  const status = currentServiceStatus.value
+  if (status === 'starting' || status === 'stopping' || status === 'unknown') {
+    showServiceProgressError('newConfig.migrateTitle', 'newConfig.migrateBusy')
+    return
+  }
+
+  const readNssm = async (key: string): Promise<string> => {
+    try {
+      const result = await systemOps.runNssmCommand(['get', serviceName, key])
+      return typeof result === 'string' ? result.trim() : ''
+    } catch {
+      return ''
+    }
+  }
+  const [displayName, description, startMode, objectName] = await Promise.all([
+    readNssm('DisplayName'),
+    readNssm('Description'),
+    readNssm('Start'),
+    readNssm('ObjectName')
+  ])
+  if (objectName && !objectName.toLowerCase().includes('localsystem')) {
+    showServiceProgressError('newConfig.migrateTitle', 'newConfig.migrateCustomAccount')
+    return
+  }
+
+  const wasRunning = status === 'running' || status === 'paused'
+  const enableAutostart = startMode ? startMode.toUpperCase().includes('AUTO') : true
+  const confirmed = await showConfirm(t('newConfig.migrateTitle'), t('newConfig.migrateMsg'))
+  if (!confirmed) return
+
+  beginServiceProgress('newConfig.migrateTitle', 'newConfig.migrateStopping')
+  if (wasRunning) {
+    const stopped = await stopWebService(configFileName).catch(() => false)
+    await reloadWebServiceStatus(configFileName)
+    if (!stopped || currentServiceStatus.value === 'stopping') {
+      failServiceProgress('newConfig.migrateStopStuck')
+      return
+    }
+  }
+
+  serviceSwitch.step = t('newConfig.migrateUninstalling')
+  const uninstalled = await uninstallWebService(configFileName).catch(() => false)
+  if (!uninstalled) {
+    failServiceProgress('newConfig.migrateFailed')
+    await reloadWebServiceStatus(configFileName)
+    return
+  }
+  serviceManagerMap.value.set(configFileName, 'none')
+
+  serviceSwitch.step = t('newConfig.migrateInstalling')
+  const url = formatWebConfigServerUrl(cfg)
+  const installed = await installWebService(configFileName, `--config-server ${url}`, {
+    installMethod: 'official',
+    coreArgs: ['--config-server', url],
+    enableAutostart,
+    username: '',
+    password: '',
+    displayName: displayName || undefined,
+    description: description || undefined,
+    coreVersion: easyTierStore.detectedCoreVersion
+  }).catch(() => false)
+  if (!installed) {
+    failServiceProgress('newConfig.migrateFailed')
+    await reloadWebServiceStatus(configFileName)
+    return
+  }
+  serviceManagerMap.value.set(configFileName, 'official')
+  await reloadWebServiceStatus(configFileName)
+
+  if (wasRunning) {
+    serviceSwitch.step = t('newConfig.migrateStarting')
+    let started = await startWebService(configFileName).catch(() => false)
+    await reloadWebServiceStatus(configFileName)
+    if (!started && currentServiceStatus.value === 'starting') {
+      const deadline = Date.now() + 20000
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+        await reloadWebServiceStatus(configFileName)
+        const state: string = currentServiceStatus.value
+        if (state === 'running') {
+          started = true
+          break
+        }
+        if (state !== 'starting' && state !== 'stopping') break
+      }
+    }
+    if (!started) {
+      failServiceProgress('newConfig.migrateFailed')
+      await refreshWebList({ forceServiceStatus: true })
+      return
+    }
+  }
+  finishServiceProgress('newConfig.migrateDone')
+  await refreshWebList({ forceServiceStatus: true })
 }
 
 // ===== 生命周期 =====

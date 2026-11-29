@@ -289,6 +289,21 @@ export default {
     svcProgressUninstallStep: 'Stopping and deleting the service…',
     svcProgressUninstallDone: 'Service uninstalled',
     svcProgressUninstallFailed: 'Service uninstallation failed; check logs',
+    migrateToOfficial: 'Switch to Official CLI',
+    migrateTitle: 'Migrate to Official CLI',
+    migrateMsg:
+      'The current NSSM service will be stopped and uninstalled, then reinstalled with the official CLI under the same name. The service will be briefly unavailable. Continue?',
+    migrateCustomAccount:
+      'This service uses a custom run account, which the official CLI does not support. Migration is aborted; change it back to LocalSystem or reinstall manually.',
+    migrateBusy: 'The service is starting/stopping/unknown; recheck or clean it before migrating',
+    migrateStopping: 'Stopping the NSSM service…',
+    migrateUninstalling: 'Uninstalling the NSSM service…',
+    migrateInstalling: 'Installing the official CLI service…',
+    migrateStarting: 'Starting the official CLI service…',
+    migrateDone: 'Migrated to the official CLI',
+    migrateFailed: 'Migration failed; check service diagnostics or logs',
+    migrateStopStuck:
+      'NSSM is stuck stopping; migration aborted. End nssm.exe or reboot before migrating',
     svcStartPending: 'The service is still starting; recheck later',
     svcStopSuccess: 'Service stopped',
     svcStopFail: 'Service stop failed',
@@ -313,6 +328,7 @@ export default {
         directory: 'Working directory does not match the resource directory',
         stdio: 'Service output logging is not enabled',
         rotate: 'Log rotation settings are missing',
+        stop: 'Stop methods are skipped (left by an older build); the service may get stuck stopping',
         configUnreadable: 'Cannot read service configuration'
       },
       repair: 'Repair configuration',

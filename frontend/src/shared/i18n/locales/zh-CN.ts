@@ -280,6 +280,20 @@ export default {
     svcProgressUninstallStep: '正在停止并删除服务…',
     svcProgressUninstallDone: '服务已卸载',
     svcProgressUninstallFailed: '服务卸载失败，请查看日志',
+    migrateToOfficial: '改用官方 CLI',
+    migrateTitle: '迁移到官方 CLI',
+    migrateMsg:
+      '将停止并卸载当前 NSSM 服务，再用官方 CLI 安装同名服务；迁移期间服务短暂不可用。是否继续？',
+    migrateCustomAccount:
+      '当前服务使用自定义运行账户，官方 CLI 不支持该账户，迁移将中止。请先改回 LocalSystem 或手动重装。',
+    migrateBusy: '服务处于启动/停止/未知状态，请先重新检测或清理后再迁移',
+    migrateStopping: '正在停止 NSSM 服务…',
+    migrateUninstalling: '正在卸载 NSSM 服务…',
+    migrateInstalling: '正在安装官方 CLI 服务…',
+    migrateStarting: '正在启动官方 CLI 服务…',
+    migrateDone: '已迁移到官方 CLI',
+    migrateFailed: '迁移失败，请查看服务诊断或日志',
+    migrateStopStuck: 'NSSM 停止卡住，迁移已中止；请先结束 nssm.exe 或重启后再迁移',
     svcStartPending: '服务仍在启动，请稍后重新检测',
     svcStopSuccess: '服务已停止',
     svcStopFail: '服务停止失败',
@@ -304,6 +318,7 @@ export default {
         directory: '工作目录与资源目录不一致',
         stdio: '服务输出日志未启用',
         rotate: '日志轮转设置缺失',
+        stop: '停止方式被跳过（旧版本遗留），可能导致服务卡在停止中',
         configUnreadable: '无法读取服务配置'
       },
       repair: '修复配置',

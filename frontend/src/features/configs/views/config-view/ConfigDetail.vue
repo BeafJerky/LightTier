@@ -329,6 +329,18 @@
               }}</LtButton>
             </template>
             <LtButton
+              v-if="currentServiceManager === 'nssm' && currentServiceStatus !== 'notInstalled'"
+              variant="secondary"
+              size="sm"
+              :disabled="
+                currentServiceStatus === 'starting' ||
+                currentServiceStatus === 'stopping' ||
+                currentServiceStatus === 'unknown'
+              "
+              @click="handleMigrateToOfficial"
+              >{{ t('newConfig.migrateToOfficial') }}</LtButton
+            >
+            <LtButton
               v-if="currentServiceStatus && currentServiceStatus !== 'notInstalled'"
               variant="ghost"
               size="sm"
@@ -445,6 +457,7 @@ const {
   toggleExitRoute,
   openRouteCheck,
   currentServiceStatus,
+  currentServiceManager,
   mapServiceStatus,
   refreshServiceStatus,
   openServiceDialog,
@@ -453,7 +466,8 @@ const {
   openServiceDiagnostics,
   handleStartService,
   handleStopService,
-  handleUninstallService
+  handleUninstallService,
+  handleMigrateToOfficial
 } = injectRequired(CONFIG_LIST_KEY, 'ConfigDetail')
 </script>
 

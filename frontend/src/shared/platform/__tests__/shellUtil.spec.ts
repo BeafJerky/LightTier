@@ -270,6 +270,24 @@ describe('官方 CLI 服务安装参数按内核版本适配', () => {
     await expect(install('v2.6.4')).resolves.toBe(false)
     expect(mocks.create).toHaveBeenCalledTimes(1)
   })
+
+  it('显式 coreArgs（Web --config-server）直接透传，不再读取 TOML', async () => {
+    mocks.execute.mockResolvedValue({ code: 0, stdout: 'success', stderr: '' })
+    fileMocks.readFileContent.mockClear()
+
+    await expect(
+      installServiceWithOfficialCli('easytierweb-home', '', 'home', {
+        coreVersion: 'v2.7.1',
+        coreArgs: ['--config-server', 'http://192.168.1.10:8080/admin']
+      })
+    ).resolves.toBe(true)
+
+    const args = mocks.create.mock.calls[0][1] as string[]
+    const coreIdx = args.indexOf('--core-args')
+    expect(coreIdx).toBeGreaterThan(0)
+    expect(args.slice(coreIdx + 1)).toEqual(['--config-server', 'http://192.168.1.10:8080/admin'])
+    expect(fileMocks.readFileContent).not.toHaveBeenCalled()
+  })
 })
 
 describe('内核日志目录（F-07 回归）', () => {
