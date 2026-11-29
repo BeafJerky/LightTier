@@ -139,9 +139,13 @@
             <LtButton variant="ghost" size="sm" @click="emit('uninstallService')">{{
               t('newConfig.uninstall')
             }}</LtButton>
-            <LtButton variant="danger" size="sm" @click="emit('forceCleanup')">{{
-              t('newConfig.forceCleanup')
-            }}</LtButton>
+            <LtButton
+              v-if="serviceManager === 'nssm' || serviceManager === 'unknown'"
+              variant="danger"
+              size="sm"
+              @click="emit('forceCleanup')"
+              >{{ t('newConfig.forceCleanup') }}</LtButton
+            >
           </template>
           <template v-else-if="serviceStatus === 'starting' || serviceStatus === 'stopping'">
             <LtButton variant="secondary" size="sm" @click="emit('recheckService')">{{
@@ -150,9 +154,13 @@
             <LtButton variant="ghost" size="sm" @click="emit('uninstallService')">{{
               t('newConfig.uninstall')
             }}</LtButton>
-            <LtButton variant="danger" size="sm" @click="emit('forceCleanup')">{{
-              t('newConfig.forceCleanup')
-            }}</LtButton>
+            <LtButton
+              v-if="serviceManager === 'nssm' || serviceManager === 'unknown'"
+              variant="danger"
+              size="sm"
+              @click="emit('forceCleanup')"
+              >{{ t('newConfig.forceCleanup') }}</LtButton
+            >
           </template>
           <template v-else-if="serviceStatus">
             <LtButton
