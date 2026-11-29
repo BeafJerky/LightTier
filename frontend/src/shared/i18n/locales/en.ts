@@ -304,6 +304,14 @@ export default {
     migrateFailed: 'Migration failed; check service diagnostics or logs',
     migrateStopStuck:
       'NSSM is stuck stopping; migration aborted. End nssm.exe or reboot before migrating',
+    forceCleanup: 'Force Cleanup',
+    forceCleanupTitle: 'Force Cleanup Service',
+    forceCleanupMsg:
+      'The unresponsive NSSM host will be ended so SCM can finish stopping or deleting the service. If the service is already marked for deletion it will disappear; no other service is touched. Continue?',
+    forceCleanupStep: 'Ending the unresponsive NSSM host…',
+    forceCleanupDone: 'Force cleanup completed',
+    forceCleanupFailed: 'Force cleanup failed; check service logs',
+    autoForceCleanupStep: 'The NSSM host is unresponsive; ending it automatically…',
     svcStartPending: 'The service is still starting; recheck later',
     svcStopSuccess: 'Service stopped',
     svcStopFail: 'Service stop failed',
@@ -979,6 +987,9 @@ export default {
     defaultServiceMethodDesc: 'Method used when installing Windows service',
     defaultAutostart: 'Official CLI service autostart',
     defaultAutostartDesc: 'Default autostart when installing a service via the official CLI',
+    autoForceCleanupStuck: 'Clean up stuck services automatically',
+    autoForceCleanupStuckDesc:
+      'When a stop times out and the service stays in Stop Pending, end the unresponsive nssm.exe host automatically; the service installation is kept',
     minimizeOnStart: 'Minimize to tray on startup',
     minimizeOnStartDesc: 'Hide the main window on launch and keep only the tray entry',
     agentAutoRunHint:

@@ -245,6 +245,7 @@ const collectPreferencesPayload = async (
       updateStableOnly: store.updateStableOnly,
       defaultServiceInstallMethod: store.defaultServiceInstallMethod,
       defaultEnableAutostart: store.defaultEnableAutostart,
+      autoForceCleanupStuckService: store.autoForceCleanupStuckService,
       autoRunNetworkSetting: store.autoRunNetworkSetting,
       autoRunConfigName: store.autoRunConfigName,
       islandSettings: {

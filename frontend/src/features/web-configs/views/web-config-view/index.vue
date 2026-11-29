@@ -38,6 +38,7 @@
       @stop-service="handleStopService"
       @uninstall-service="handleUninstallService"
       @recheck-service="handleRecheckService"
+      @force-cleanup="handleForceCleanup"
       @migrate-service="handleMigrateToOfficial"
       @diagnostics="openServiceDiagnostics"
     />
@@ -258,7 +259,8 @@ const {
   installWebService,
   uninstallWebService,
   startWebService,
-  stopWebService
+  stopWebService,
+  forceCleanupWebService
 } = useMockData()
 
 const loading = ref(false)
@@ -941,6 +943,40 @@ const handleServiceInstalled = async () => {
   }
 }
 
+const forceCleanupWebAndRefresh = async (name: string) => {
+  const result = await forceCleanupWebService(name).catch(() => null)
+  await reloadWebServiceStatus(name)
+  if (result?.removed) {
+    serviceStatusMap.value.set(name, 'notInstalled')
+  }
+  return result
+}
+
+const forceCleanupDone = (result: { removed: boolean; state: string } | null): boolean =>
+  !!result && (result.removed || result.state === 'stopped' || result.state === 'missing')
+
+const handleForceCleanup = async () => {
+  if (!selectedConfig.value) return
+  const name = selectedConfig.value.configFileName
+  const confirmed = await showConfirm(
+    t('newConfig.forceCleanupTitle'),
+    t('newConfig.forceCleanupMsg')
+  )
+  if (!confirmed) return
+  beginServiceProgress('newConfig.forceCleanupTitle', 'newConfig.forceCleanupStep')
+  const result = await forceCleanupWebAndRefresh(name)
+  if (forceCleanupDone(result)) {
+    if (result?.removed) {
+      clearServiceStatusCache('web-config', name)
+      serviceManagerMap.value.set(name, 'none')
+    }
+    finishServiceProgress('newConfig.forceCleanupDone')
+  } else {
+    failServiceProgress('newConfig.forceCleanupFailed')
+  }
+  await refreshWebList()
+}
+
 // 启动 Windows 服务
 const handleStartService = async () => {
   if (!selectedConfig.value) return
@@ -1012,6 +1048,17 @@ const handleStopService = async () => {
   }
   await reloadWebServiceStatus(name)
   const state = serviceStatusMap.value.get(name)
+  if (!ok && state === 'stopping' && easyTierStore.autoForceCleanupStuckService) {
+    serviceSwitch.step = t('newConfig.autoForceCleanupStep')
+    const result = await forceCleanupWebAndRefresh(name)
+    if (forceCleanupDone(result)) {
+      if (result?.removed) {
+        clearServiceStatusCache('web-config', name)
+        serviceManagerMap.value.set(name, 'none')
+      }
+      ok = true
+    }
+  }
   if (ok) finishServiceProgress('newConfig.svcProgressStopDone')
   else if (state === 'stopping') failServiceProgress('newConfig.svcProgressStopPending')
   else failServiceProgress('newConfig.svcProgressStopFailed')
@@ -1057,6 +1104,22 @@ const handleUninstallService = async () => {
         item.pid = undefined
       }
     } else {
+      const stuck = serviceStatusMap.value.get(name)
+      if (
+        easyTierStore.autoForceCleanupStuckService &&
+        (stuck === 'stopping' || stuck === 'starting' || stuck === 'unknown')
+      ) {
+        serviceSwitch.step = t('newConfig.autoForceCleanupStep')
+        const cleaned = await forceCleanupWebAndRefresh(name)
+        if (forceCleanupDone(cleaned)) {
+          serviceStatusMap.value.set(name, 'notInstalled')
+          clearServiceStatusCache('web-config', name)
+          serviceManagerMap.value.set(name, 'none')
+          finishServiceProgress('newConfig.svcProgressUninstallDone')
+          await refreshWebList()
+          return
+        }
+      }
       failServiceProgress('newConfig.svcProgressUninstallFailed')
       await reloadWebServiceStatus(name)
     }

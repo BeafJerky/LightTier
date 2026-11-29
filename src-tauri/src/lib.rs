@@ -53,6 +53,7 @@ pub fn run() {
             commands::sysops::sysops_nssm_run,
             commands::sysops::sysops_service_query,
             commands::sysops::sysops_service_apply_diagnostics,
+            commands::sysops::sysops_force_cleanup_service,
             commands::sysops::sysops_service_diagnose,
             commands::sysops::sysops_service_repair,
             commands::sysops::sysops_service_export_diagnosis,

@@ -115,6 +115,7 @@ export function useConfigList(options: UseConfigListOptions) {
     handleStartService,
     handleStopService,
     handleUninstallService,
+    handleForceCleanup,
     handleMigrateToOfficial
   } = useConfigServices({ selectedConfig, confirm: options.confirm, isAndroidPlatform })
 
@@ -748,6 +749,7 @@ export function useConfigList(options: UseConfigListOptions) {
     handleStartService,
     handleStopService,
     handleUninstallService,
+    handleForceCleanup,
     handleMigrateToOfficial,
     editVisible,
     editConfigName,

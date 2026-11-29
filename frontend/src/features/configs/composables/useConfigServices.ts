@@ -28,8 +28,14 @@ export function useConfigServices(options: UseConfigServicesOptions) {
   const { selectedConfig, isAndroidPlatform } = options
   const easyTierStore = useEasyTierStore()
   const { t } = useI18n()
-  const { checkService, installService, uninstallService, startService, stopService } =
-    useMockData()
+  const {
+    checkService,
+    installService,
+    uninstallService,
+    startService,
+    stopService,
+    forceCleanupService
+  } = useMockData()
   const { updateRunningList } = useRunningListSync()
   const { getCompatIssues } = useConfigCompatCheck()
 
@@ -356,6 +362,40 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     await updateRunningList({ force: true })
   }
 
+  // 强制结束无响应的 NSSM 宿主并刷新状态；返回清理结果
+  const forceCleanupAndRefresh = async (configName: string) => {
+    const result = await forceCleanupService(configName).catch(() => null)
+    await loadServiceStatus(configName, true)
+    if (result?.removed) applyServiceStatus(configName, 'notInstalled')
+    return result
+  }
+
+  const forceCleanupDone = (result: { removed: boolean; state: string } | null): boolean =>
+    !!result && (result.removed || result.state === 'stopped' || result.state === 'missing')
+
+  // 手动强制清理：结束卡住的 NSSM 宿主，让 SCM 完成停止/删除
+  const handleForceCleanup = async () => {
+    if (!selectedConfig.value) return
+    const configName = selectedConfig.value.configFileName
+    const confirmed = await options.confirm(
+      t('newConfig.forceCleanupTitle'),
+      t('newConfig.forceCleanupMsg')
+    )
+    if (!confirmed) return
+    beginServiceProgress('newConfig.forceCleanupTitle', 'newConfig.forceCleanupStep')
+    const result = await forceCleanupAndRefresh(configName)
+    if (forceCleanupDone(result)) {
+      if (result?.removed) {
+        clearServiceStatusCache(SERVICE_STATUS_SCOPE, configName)
+        serviceManagerMap.value.set(configName, 'none')
+      }
+      finishServiceProgress('newConfig.forceCleanupDone')
+    } else {
+      failServiceProgress('newConfig.forceCleanupFailed')
+    }
+    await updateRunningList({ force: true })
+  }
+
   // 停止 Windows 服务（停止后提示内核已断开）
   const handleStopService = async () => {
     if (!selectedConfig.value) return
@@ -368,10 +408,26 @@ export function useConfigServices(options: UseConfigServicesOptions) {
       ok = false
     }
     await loadServiceStatus(configName, true)
+    if (!ok && currentServiceStatus.value === 'stopping') {
+      if (easyTierStore.autoForceCleanupStuckService) {
+        serviceSwitch.step = t('newConfig.autoForceCleanupStep')
+        const result = await forceCleanupAndRefresh(configName)
+        if (forceCleanupDone(result)) {
+          if (result?.removed) {
+            clearServiceStatusCache(SERVICE_STATUS_SCOPE, configName)
+            serviceManagerMap.value.set(configName, 'none')
+          }
+          ok = true
+        }
+      }
+      if (!ok) {
+        failServiceProgress('newConfig.svcProgressStopPending')
+        await updateRunningList({ force: true })
+        return
+      }
+    }
     if (ok) {
       finishServiceProgress('newConfig.svcProgressStopDone')
-    } else if (currentServiceStatus.value === 'stopping') {
-      failServiceProgress('newConfig.svcProgressStopPending')
     } else {
       failServiceProgress('newConfig.svcProgressStopFailed')
     }
@@ -410,6 +466,24 @@ export function useConfigServices(options: UseConfigServicesOptions) {
         finishServiceProgress('newConfig.svcProgressUninstallDone')
         await updateRunningList({ force: true })
       } else {
+        // 卸载卡住：服务通常已被标记删除，仅剩无响应的 NSSM 宿主
+        if (
+          easyTierStore.autoForceCleanupStuckService &&
+          (currentServiceStatus.value === 'stopping' ||
+            currentServiceStatus.value === 'starting' ||
+            currentServiceStatus.value === 'unknown')
+        ) {
+          serviceSwitch.step = t('newConfig.autoForceCleanupStep')
+          const cleaned = await forceCleanupAndRefresh(configName)
+          if (forceCleanupDone(cleaned)) {
+            applyServiceStatus(configName, 'notInstalled')
+            clearServiceStatusCache(SERVICE_STATUS_SCOPE, configName)
+            serviceManagerMap.value.set(configName, 'none')
+            finishServiceProgress('newConfig.svcProgressUninstallDone')
+            await updateRunningList({ force: true })
+            return
+          }
+        }
         failServiceProgress('newConfig.svcProgressUninstallFailed')
         await loadServiceStatus(configName, true)
       }
@@ -532,6 +606,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     handleStartService,
     handleStopService,
     handleUninstallService,
+    handleForceCleanup,
     handleMigrateToOfficial
   }
 }

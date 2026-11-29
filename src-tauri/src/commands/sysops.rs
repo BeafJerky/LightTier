@@ -4,7 +4,9 @@
 //! 所有参数在 `lighttier-desktop::sysops` 内校验后按固定模板执行。
 
 use lighttier_desktop::sysops::exec::CommandResult;
-use lighttier_desktop::sysops::nssm::{ServiceConfigStatus, ServiceLogPaths, ServiceQueryResult};
+use lighttier_desktop::sysops::nssm::{
+    ForceCleanupResult, ServiceConfigStatus, ServiceLogPaths, ServiceQueryResult,
+};
 use lighttier_desktop::sysops::service_diag::ServiceDiagnosis;
 use lighttier_desktop::sysops::{adapter, process::ProcessInfo, route::RouteRow};
 
@@ -97,6 +99,14 @@ pub fn sysops_service_diagnose(
     max_events: Option<u32>,
 ) -> Result<ServiceDiagnosis, String> {
     lighttier_desktop::sysops::service_diag::diagnose(&app, &service_name, max_events)
+}
+
+#[tauri::command]
+pub fn sysops_force_cleanup_service(
+    app: tauri::AppHandle,
+    service_name: String,
+) -> Result<ForceCleanupResult, String> {
+    lighttier_desktop::sysops::nssm::force_cleanup_service(&app, &service_name)
 }
 
 #[tauri::command]

@@ -108,6 +108,22 @@
       />
     </label>
 
+    <label
+      v-if="isDesktopRuntime"
+      class="sd-row"
+      @click="store.autoForceCleanupStuckService = !store.autoForceCleanupStuckService"
+    >
+      <div class="sd-row-info">
+        <span class="sd-row-title">{{ t('newSettings.autoForceCleanupStuck') }}</span>
+        <span class="sd-row-desc">{{ t('newSettings.autoForceCleanupStuckDesc') }}</span>
+      </div>
+      <LtSwitch
+        v-model="store.autoForceCleanupStuckService"
+        :aria-label="t('newSettings.autoForceCleanupStuck')"
+        @click.stop
+      />
+    </label>
+
     <!-- agent：服务端运行时设置（noTun / 日志级别） -->
     <template v-if="isAgentMode">
       <label

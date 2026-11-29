@@ -779,6 +779,35 @@ export const useMockData = () => {
     }
   }
 
+  const mockForceCleanupService = async (_configFileName: string) => {
+    mockServiceMap.value.delete(_configFileName)
+    return { killed: true, removed: true, state: 'missing' as const }
+  }
+
+  const getForceCleanupService = () => {
+    if (isMock) return mockForceCleanupService
+    return async (configFileName: string) => {
+      const { PREFIX_SVC } = await import('@/shared/constants/easytier')
+      const { forceCleanupService } = await import('@/shared/platform/systemOps')
+      const serviceName = PREFIX_SVC + configFileName
+      const result = await forceCleanupService(serviceName)
+      if (result.removed || result.state === 'missing') clearServiceInstallMethod(serviceName)
+      return result
+    }
+  }
+
+  const getForceCleanupWebService = () => {
+    if (isMock) return mockForceCleanupService
+    return async (configFileName: string) => {
+      const { PREFIX_SVC_WEB } = await import('@/shared/constants/easytier')
+      const { forceCleanupService } = await import('@/shared/platform/systemOps')
+      const serviceName = PREFIX_SVC_WEB + configFileName
+      const result = await forceCleanupService(serviceName)
+      if (result.removed || result.state === 'missing') clearServiceInstallMethod(serviceName)
+      return result
+    }
+  }
+
   return {
     isMock,
     mockRunningMap,
@@ -797,6 +826,7 @@ export const useMockData = () => {
     uninstallService: getUninstallService(),
     startService: getStartService(),
     stopService: getStopService(),
+    forceCleanupService: getForceCleanupService(),
     // Web 配置专属
     readWebConfigList: getReadWebConfigList(),
     writeWebConfigList: getWriteWebConfigList(),
@@ -806,6 +836,7 @@ export const useMockData = () => {
     installWebService: getInstallWebService(),
     uninstallWebService: getUninstallWebService(),
     startWebService: getStartWebService(),
-    stopWebService: getStopWebService()
+    stopWebService: getStopWebService(),
+    forceCleanupWebService: getForceCleanupWebService()
   }
 }

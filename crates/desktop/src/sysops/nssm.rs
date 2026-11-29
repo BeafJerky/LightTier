@@ -2045,6 +2045,144 @@ pub(crate) fn query_service_at(root: &Path, service: &str) -> Result<ServiceQuer
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForceCleanupResult {
+    /// 是否终止了服务宿主进程。
+    pub killed: bool,
+    /// 服务是否已从 SCM 删除。
+    pub removed: bool,
+    /// 强制清理后的 SCM 状态（missing/stopped/stopping/...）。
+    pub state: String,
+}
+
+const SERVICE_PROCESS_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+$name = $env:LT_SERVICE_NAME
+$service = Get-CimInstance Win32_Service -Filter ("Name='" + $name + "'") -ErrorAction SilentlyContinue
+if (-not $service) {
+  '{"state":"missing","pid":0,"path":""}'
+  exit 0
+}
+[pscustomobject]@{
+  state = $service.State
+  pid = $service.ProcessId
+  path = $service.PathName
+} | ConvertTo-Json -Compress
+"#;
+
+struct ServiceProcessInfo {
+    state: String,
+    pid: u32,
+    path: String,
+}
+
+fn read_service_process(service: &str) -> Result<ServiceProcessInfo, String> {
+    validate_service_name(service)?;
+    let mut command = Command::new("powershell.exe");
+    super::exec::hide_console(&mut command);
+    let output = command
+        .args(["-NoProfile", "-NonInteractive", "-Command", SERVICE_PROCESS_SCRIPT])
+        .env("LT_SERVICE_NAME", service)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|error| format!("查询服务宿主失败: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "查询服务宿主失败: {}",
+            super::decode_native(&output.stderr).trim()
+        ));
+    }
+    let parsed: serde_json::Value = serde_json::from_str(
+        super::decode_native(&output.stdout).trim().trim_start_matches('\u{feff}'),
+    )
+    .map_err(|error| format!("解析服务宿主信息失败: {error}"))?;
+    Ok(ServiceProcessInfo {
+        state: parsed
+            .get("state")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("unknown")
+            .to_string(),
+        pid: parsed
+            .get("pid")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or_default() as u32,
+        path: parsed
+            .get("path")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+    })
+}
+
+/// 强制结束无响应的 NSSM 宿主，让 SCM 完成停止/删除。
+///
+/// 仅允许清理由 LightTier 内置 NSSM 托管的服务：先确认服务 ImagePath 为
+/// `nssm.exe`，再终止其宿主进程；不删除服务本身（删除由卸载流程完成）。
+pub fn force_cleanup_service(
+    app: &tauri::AppHandle,
+    service: &str,
+) -> Result<ForceCleanupResult, String> {
+    force_cleanup_service_at(&resource_root(app)?, service)
+}
+
+pub(crate) fn force_cleanup_service_at(
+    root: &Path,
+    service: &str,
+) -> Result<ForceCleanupResult, String> {
+    let info = read_service_process(service)?;
+    if info.state.eq_ignore_ascii_case("missing") {
+        return Ok(ForceCleanupResult {
+            killed: false,
+            removed: true,
+            state: "missing".into(),
+        });
+    }
+    if !info.path.to_ascii_lowercase().contains("nssm.exe") {
+        return Err("该服务不是 NSSM 托管，拒绝强制清理".into());
+    }
+    let mut killed = false;
+    if info.pid > 0 {
+        super::process::kill_process(info.pid)?;
+        killed = true;
+        log::warn!(
+            target: "lighttier::service",
+            "强制结束服务宿主 service={service} pid={} state={}",
+            info.pid,
+            info.state
+        );
+    }
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        std::thread::sleep(Duration::from_millis(250));
+        let status = query_service_at(root, service)?;
+        match status.state.as_str() {
+            "missing" => {
+                return Ok(ForceCleanupResult {
+                    killed,
+                    removed: true,
+                    state: "missing".into(),
+                })
+            }
+            "stopped" | "paused" | "running" => {
+                return Ok(ForceCleanupResult {
+                    killed,
+                    removed: false,
+                    state: status.state,
+                })
+            }
+            _ => {}
+        }
+        if Instant::now() >= deadline {
+            return Ok(ForceCleanupResult {
+                killed,
+                removed: false,
+                state: status.state,
+            });
+        }
+    }
+}
+
 pub fn apply_diagnostics(app: &tauri::AppHandle, service: &str) -> Result<ServiceLogPaths, String> {
     apply_diagnostics_at(&resource_root(app)?, service)
 }

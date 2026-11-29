@@ -55,6 +55,12 @@ export interface ServiceQueryResult {
   raw: CommandResult
 }
 
+export interface ForceCleanupResult {
+  killed: boolean
+  removed: boolean
+  state: ServiceState
+}
+
 export interface ServiceLogPaths {
   stdio: string
   bootstrap: string | null
@@ -164,6 +170,10 @@ export const queryService = (serviceName: string): Promise<ServiceQueryResult> =
 /** 为服务应用诊断设置（AppStdout/AppStderr/轮转）；路径由 Rust 侧计算 */
 export const applyServiceDiagnostics = (serviceName: string): Promise<ServiceLogPaths> =>
   call<ServiceLogPaths>('sysops_service_apply_diagnostics', { serviceName })
+
+/** 强制结束无响应的 NSSM 宿主（仅限 LightTier 内置 NSSM 托管服务） */
+export const forceCleanupService = (serviceName: string): Promise<ForceCleanupResult> =>
+  call<ForceCleanupResult>('sysops_force_cleanup_service', { serviceName })
 
 /** 读取 NSSM 事件日志并做业务判定（崩溃循环/节流/异常退出等） */
 export const diagnoseService = (

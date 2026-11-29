@@ -412,6 +412,7 @@ export interface PreferencesPayload {
     updateStableOnly?: boolean
     defaultServiceInstallMethod?: 'nssm' | 'official'
     defaultEnableAutostart?: boolean
+    autoForceCleanupStuckService?: boolean
     autoRunNetworkSetting?: boolean
     autoRunConfigName?: string
     islandSettings?: IslandSettings
@@ -451,6 +452,7 @@ export const sanitizePreferencesPayload = (value: string): PreferencesPayload | 
       'p2pNotifySetting',
       'updateStableOnly',
       'defaultEnableAutostart',
+      'autoForceCleanupStuckService',
       'autoRunNetworkSetting'
     ] as const
     for (const key of booleans) {

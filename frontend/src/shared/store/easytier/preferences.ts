@@ -25,6 +25,8 @@ export function createPreferencesDomain() {
   const defaultServiceInstallMethod = ref<'nssm' | 'official'>('official')
   // 默认开机自启动
   const defaultEnableAutostart = ref(true)
+  // 服务卡在停止中时自动结束无响应的 NSSM 宿主（不删除服务）
+  const autoForceCleanupStuckService = ref(false)
 
   const setRefreshInterval = (val: number) => {
     refreshInterval.value = val
@@ -41,6 +43,7 @@ export function createPreferencesDomain() {
     updateStableOnly,
     defaultServiceInstallMethod,
     defaultEnableAutostart,
+    autoForceCleanupStuckService,
     setRefreshInterval
   }
 }

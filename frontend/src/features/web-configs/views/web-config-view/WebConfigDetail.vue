@@ -139,6 +139,9 @@
             <LtButton variant="ghost" size="sm" @click="emit('uninstallService')">{{
               t('newConfig.uninstall')
             }}</LtButton>
+            <LtButton variant="danger" size="sm" @click="emit('forceCleanup')">{{
+              t('newConfig.forceCleanup')
+            }}</LtButton>
           </template>
           <template v-else-if="serviceStatus === 'starting' || serviceStatus === 'stopping'">
             <LtButton variant="secondary" size="sm" @click="emit('recheckService')">{{
@@ -146,6 +149,9 @@
             }}</LtButton>
             <LtButton variant="ghost" size="sm" @click="emit('uninstallService')">{{
               t('newConfig.uninstall')
+            }}</LtButton>
+            <LtButton variant="danger" size="sm" @click="emit('forceCleanup')">{{
+              t('newConfig.forceCleanup')
             }}</LtButton>
           </template>
           <template v-else-if="serviceStatus">
@@ -243,6 +249,7 @@ const emit = defineEmits<{
   stopService: []
   uninstallService: []
   recheckService: []
+  forceCleanup: []
   migrateService: []
   diagnostics: []
 }>()
