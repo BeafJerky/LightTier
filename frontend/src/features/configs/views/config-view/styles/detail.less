@@ -28,19 +28,23 @@
 
 .nw-detail-title-row {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--theme-space-3);
-  flex-wrap: wrap;
-  min-width: 0;
+  flex-wrap: nowrap;
+  flex: 1;
 }
 
 .nw-detail-title {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-family: var(--theme-font-display);
   font-size: 16px;
   font-weight: 600;
   color: var(--theme-text-primary);
-  overflow-wrap: break-word;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nw-badge {
@@ -349,8 +353,13 @@
 }
 
 /* 服务托管标记：与运行状态并列，提示只能从服务管理停止 */
+/* 与服务托管统一：小标签固定在标题行右侧 */
 .nw-badge-service {
+  padding: 1px 6px;
+  margin-left: auto;
+  font-size: 10.5px;
+  line-height: 1.5;
   color: var(--theme-text-secondary);
   background: var(--theme-bg-tag);
-  border-color: var(--theme-border-light);
+  border: 1px solid var(--theme-border-light);
 }

@@ -23,7 +23,9 @@
             </svg>
             {{ t('newCommon.back') }}
           </LtButton>
-          <h3 class="nw-detail-title">{{ selectedConfig?.configFileName }}</h3>
+          <h3 class="nw-detail-title" :title="selectedConfig?.configFileName">{{
+            selectedConfig?.configFileName
+          }}</h3>
           <span class="nw-badge" :class="selectedRunning ? 'on' : 'off'">
             {{ selectedRunning ? '● ' + t('newCommon.running') : '○ ' + t('newCommon.stopped') }}
           </span>
@@ -389,7 +391,9 @@
             </svg>
             {{ t('newCommon.back') }}
           </LtButton>
-          <h3 class="nw-detail-title">{{ selectedConfig.configFileName }}</h3>
+          <h3 class="nw-detail-title" :title="selectedConfig.configFileName">{{
+            selectedConfig.configFileName
+          }}</h3>
         </div>
       </div>
       <div v-if="detailState === 'loading'" class="nw-empty" aria-live="polite">

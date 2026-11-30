@@ -101,6 +101,14 @@
   gap: var(--theme-space-1);
 }
 
+/* 右侧元信息：服务托管 + PID */
+.nmc-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .nmc-dot {
   width: 7px;
   height: 7px;
@@ -880,7 +888,6 @@
 /* 服务托管标记：运行中的内核由 Windows 服务拉起 */
 .nmc-svc-badge {
   padding: 1px 6px;
-  margin-left: 2px;
   font-size: 10.5px;
   line-height: 1.5;
   color: var(--theme-text-secondary);

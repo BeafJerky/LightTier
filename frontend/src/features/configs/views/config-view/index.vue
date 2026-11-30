@@ -330,6 +330,7 @@ onMounted(() => {
 
 .nw-root.nw-android :deep(.nw-detail-title-row) {
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .nw-root.nw-android :deep(.nw-detail-title) {

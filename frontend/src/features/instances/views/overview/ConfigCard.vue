@@ -16,11 +16,11 @@
             <span class="ndc-status-text">{{
               cfg.running ? t('newCommon.running') : t('newCommon.stopped')
             }}</span>
+          </span>
+          <span class="ndc-top-right">
             <span v-if="cfg.serviceName" class="ndc-svc-badge">{{
               t('newConfig.serviceManaged')
             }}</span>
-          </span>
-          <span class="ndc-top-right">
             <span v-if="cfg.conflictPorts.length > 0" class="ndc-conflict-badge"
               >⚠ {{ cfg.conflictPorts.join(', ') }}</span
             >

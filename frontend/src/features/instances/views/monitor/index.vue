@@ -29,11 +29,13 @@
               <span class="nmc-status-text">{{
                 item.running ? t('newCommon.running') : t('newCommon.stopped')
               }}</span>
+            </div>
+            <span class="nmc-meta">
               <span v-if="item.serviceName" class="nmc-svc-badge">{{
                 t('newConfig.serviceManaged')
               }}</span>
-            </div>
-            <span v-if="item.pid" class="nmc-pid">PID {{ item.pid }}</span>
+              <span v-if="item.pid" class="nmc-pid">PID {{ item.pid }}</span>
+            </span>
           </div>
           <div class="nmc-name">{{ item.configFileName }}</div>
         </div>

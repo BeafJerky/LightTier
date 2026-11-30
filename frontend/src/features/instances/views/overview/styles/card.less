@@ -25,6 +25,7 @@
   min-height: 0;
   padding: 0;
   text-align: left;
+  flex-shrink: 0;
 }
 
 .ndc-main :deep(.n-button__content) {
@@ -43,12 +44,17 @@
   margin-bottom: var(--theme-space-2);
   align-items: center;
   justify-content: space-between;
+  gap: var(--theme-space-2);
+  flex-shrink: 0;
 }
 
 .ndc-top-right {
   display: flex;
+  min-width: 0;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--theme-space-2);
+  flex-shrink: 0;
 }
 
 .ndc-conflict-badge {
@@ -87,6 +93,8 @@
   border-radius: var(--theme-radius-pill);
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ndc-status.on {
@@ -120,6 +128,19 @@
   white-space: nowrap;
 }
 
+/* 服务托管标记：运行中的内核由 Windows 服务拉起（子组件内部元素用自身 scoped 样式） */
+.ndc-svc-badge {
+  padding: 1px 6px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--theme-text-secondary);
+  background: var(--theme-bg-tag);
+  border: 1px solid var(--theme-border-light);
+  border-radius: var(--theme-radius-pill);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .ndc-chev {
   color: var(--theme-text-muted);
   opacity: 0.4;
@@ -138,9 +159,11 @@
   font-family: var(--theme-font-display);
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--theme-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ndc-summary {

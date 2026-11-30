@@ -83,9 +83,6 @@
                 <span class="nw-row-state">{{
                   getRunning(item) ? t('newCommon.running') : t('newCommon.stopped')
                 }}</span>
-                <span v-if="getRunningItem(item)?.serviceName" class="nw-svc-badge">{{
-                  t('newConfig.serviceManaged')
-                }}</span>
                 <span v-if="getRunningItem(item)?.pid" class="nw-row-extra"
                   >· PID {{ getRunningItem(item)?.pid }}</span
                 >
@@ -93,6 +90,9 @@
                   >· {{ getRunningItem(item)?.virtualIp }}</span
                 >
               </span>
+            </span>
+            <span v-if="getRunningItem(item)?.serviceName" class="nw-row-meta">
+              <span class="nw-svc-badge">{{ t('newConfig.serviceManaged') }}</span>
             </span>
             <LtButton
               :variant="getRunning(item) ? 'danger' : 'success-soft'"
@@ -164,16 +164,18 @@
                 <span class="nw-status-text">{{
                   getRunning(item) ? t('newCommon.running') : t('newCommon.stopped')
                 }}</span>
+              </div>
+              <div class="nw-card-meta">
                 <span v-if="getRunningItem(item)?.serviceName" class="nw-svc-badge">{{
                   t('newConfig.serviceManaged')
                 }}</span>
+                <span v-if="getRunningItem(item)?.pid" class="nw-card-pid"
+                  >PID {{ getRunningItem(item)?.pid }}</span
+                >
+                <span v-else-if="getRunningItem(item)?.virtualIp" class="nw-card-pid"
+                  >IP {{ getRunningItem(item)?.virtualIp }}</span
+                >
               </div>
-              <span v-if="getRunningItem(item)?.pid" class="nw-card-pid"
-                >PID {{ getRunningItem(item)?.pid }}</span
-              >
-              <span v-else-if="getRunningItem(item)?.virtualIp" class="nw-card-pid"
-                >IP {{ getRunningItem(item)?.virtualIp }}</span
-              >
             </div>
             <div class="nw-card-name">{{ item.configFileName }}</div>
             <div class="nw-card-sub">{{ item.fileName }}</div>
