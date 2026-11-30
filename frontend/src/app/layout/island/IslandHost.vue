@@ -628,7 +628,7 @@ onBeforeUnmount(() => {
 }
 
 .island-root[data-motion='reduced'] .island-face,
-.island-root[data-motion='reduced'] .island-face-eye {
+.island-root[data-motion='reduced'] :deep(.island-face-eye) {
   animation: none;
 }
 

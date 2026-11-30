@@ -182,8 +182,8 @@ onMounted(() => {
     display: none;
   }
 
-  /* 清单态隐藏空占位面板 */
-  .nw-root:not(.nw-detail-open) .nw-right {
+  /* 清单态隐藏空占位面板（ConfigDetail 多根，需 :deep 才能命中其 .nw-right） */
+  .nw-root:not(.nw-detail-open) :deep(.nw-right) {
     display: none;
   }
 
@@ -285,8 +285,8 @@ onMounted(() => {
   font-size: 11.5px;
 }
 
-/* --- 详情页 --- */
-.nw-root.nw-android .nw-right {
+/* --- 详情页（ConfigDetail 多根，须 :deep 命中） --- */
+.nw-root.nw-android :deep(.nw-right) {
   display: none;
   padding: 0;
   overflow: visible;
@@ -299,7 +299,7 @@ onMounted(() => {
   display: none;
 }
 
-.nw-root.nw-android.nw-detail-open .nw-right {
+.nw-root.nw-android.nw-detail-open :deep(.nw-right) {
   display: block;
 }
 
@@ -515,7 +515,7 @@ onMounted(() => {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .nw-root.nw-android.nw-list-empty .nw-right {
+  .nw-root.nw-android.nw-list-empty :deep(.nw-right) {
     display: none;
   }
 
@@ -534,7 +534,7 @@ onMounted(() => {
     flex: 1;
   }
 
-  .nw-root.nw-android .nw-right {
+  .nw-root.nw-android :deep(.nw-right) {
     display: block;
     min-height: 0;
     padding: var(--theme-space-4);
