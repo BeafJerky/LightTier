@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.18.0 (2026-11-30)
+
+> 飞牛官方统一网关接入：应用可从 fnOS 入口经 `/app/lighttier`（登录态校验 + Unix Socket 转发）访问，同时保留直连端口；另含空态统一、agent 检查更新与服务/数据链路加固。
+
+### 新增
+
+- fnOS 统一网关：`app/ui/config` 声明 `gatewayPrefix=/app/lighttier` + `gatewaySocket=app.sock`，`manifest` 置 `os_min_version=1.1.3100`；agent 在 `${TRIM_APPDEST}/app.sock` 监听并反代（剥前缀、Host/Origin/Referer 归一、无尾斜杠 308 跳转）；直连 17800 保留以兼容旧版 fnOS
+- 相对基址：前端资源与 API 走相对路径，同一构建支持根 `/` 与任意子路径前缀
+- 空态统一 `LtEmptyState`：列表为空时整块占满、右侧不再重复占位（配置 / Web 配置 / 概览 / 监控）
+- agent 检查更新：先查询官方 Release 版本，仅在有新版本时提供前往 Release 入口
+- 管理密码表单改三行；窄屏抽屉/遮罩顶部偏移按端计算
+
+### 修复
+
+- 服务强制清理精确校验内置 NSSM 路径并在结束前复核 PID 映像；迁移失败明确原服务已移除；删除官方 CLI 原生 SCM 回滚死代码
+- agent：审计/事件日志轮转、NSSM per-service 串行锁、CLI 重置密码按文件 mtime 热重载、状态目录/敏感文件 0700/0600、启动前核验内核哈希、删除包门禁覆盖 web-config、改密要求当前密码
+- 强制清理失败透传原因；agent 监控缓存随 catalog 收缩清理
+
+### 验证
+
+- 前端：`pnpm ts:check`、`pnpm test`（85 文件 / 842 例）、ESLint 通过
+- Rust：desktop 单测、agent 167 lib + 66 集成；clippy(desktop) 0
+- fnOS 真机：统一网关入口（桌面 / 标签页）经 `/app/lighttier/` 打开正常，直连端口正常
+
 ## 2.17.5 (2026-11-29)
 
 > NSSM 宿主停止卡死兜底：过渡态提供“强制清理”，可选在超时后自动结束无响应的 nssm.exe 宿主。
