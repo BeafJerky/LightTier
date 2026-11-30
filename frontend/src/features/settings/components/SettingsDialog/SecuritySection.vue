@@ -17,7 +17,7 @@
       </div>
 
       <div class="sd-lock-form">
-        <div class="sd-lock-fields">
+        <div class="sd-lock-fields sd-lock-fields--stack">
           <div class="sd-lock-field">
             <label class="sd-lock-label" for="sd-agent-pwd-old">{{
               t('newSettings.agentOldPassword')
@@ -358,6 +358,11 @@ const {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--theme-space-3);
+}
+
+/* agent 管理密码：当前/新/确认 三字段各占一行 */
+.sd-lock-fields--stack {
+  grid-template-columns: 1fr;
 }
 
 .sd-lock-field {
