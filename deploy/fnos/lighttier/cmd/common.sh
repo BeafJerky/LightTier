@@ -16,12 +16,37 @@ compose_file() {
 }
 
 image_ref() {
-    sed -n 's/^[[:space:]]*image:[[:space:]]*//p' "$(compose_file)" | head -n 1
+    local f
+    f=$(compose_file)
+    [ -f "$f" ] || return 0
+    sed -n 's/^[[:space:]]*image:[[:space:]]*//p' "$f" | head -n 1
 }
 
 ensure_data_dir() {
     mkdir -p "${TRIM_PKGVAR}/data" || return 1
     chmod 755 "${TRIM_PKGVAR}/data" 2>/dev/null || true
+    # 容器以 root 写入 /data，宿主机上这些文件属 root；钩子以包用户运行，
+    # 没有 ACL 时卸载“删除数据”只能删掉顶层。默认 ACL 让新子目录/文件继承
+    # 包用户的 rwx，卸载时 rm -rf 不再依赖镜像或应用目录是否还在。
+    if command -v setfacl >/dev/null 2>&1; then
+        setfacl -d -m "u:${TRIM_USERNAME:-lighttier}:rwx" "${TRIM_PKGVAR}/data" 2>/dev/null || true
+    fi
+}
+
+# 把历史版本留下的 root 属主文件收回给包用户。仅在安装/升级时调用：
+# 那时镜像一定存在，且之后新建的文件由默认 ACL 覆盖。
+normalize_data_owner() {
+    local image uid gid
+    image=$(image_ref)
+    [ -n "$image" ] || return 0
+    docker image inspect "$image" >/dev/null 2>&1 || return 0
+    uid=$(id -u)
+    gid=$(id -g)
+    log "归一化数据目录属主：${uid}:${gid}"
+    docker run --rm --network none --read-only --tmpfs /tmp \
+        -v "${TRIM_PKGVAR}/data:/data" \
+        --entrypoint /bin/sh "$image" \
+        -c "chown -R ${uid}:${gid} /data" >> "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>&1 || true
 }
 
 # 无 TUN 的主机必须整行摘掉 devices 与 cap_add，否则 dockerd 拒绝创建容器。

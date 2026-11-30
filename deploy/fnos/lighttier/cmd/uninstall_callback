@@ -7,14 +7,28 @@ docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
 if [ "${wizard_delete_data:-false}" = "true" ]; then
     data_dir="${TRIM_PKGVAR}/data"
     case "$data_dir" in
-        */@appdata/*/data)
-            rm -rf "$data_dir"
-            log "已删除数据目录：$data_dir"
-            ;;
+        */@appdata/*/data) ;;
         *)
             log "拒绝删除非常规路径：$data_dir"
+            exit 0
             ;;
     esac
+    # 应用中心会在回调前删除应用目录与镜像，这里不能依赖 docker。
+    # 容器 root 写入的文件靠 data 目录的默认 ACL 仍可被包用户删除；
+    # 旧版本遗留的 root 属主文件已在升级钩子里收回给包用户。
+    rm -rf "$data_dir" 2>/dev/null || true
+    if [ -e "$data_dir" ]; then
+        log "部分数据未能删除，请在终端清理：$data_dir"
+    else
+        log "已删除数据目录"
+        # 应用中心只清理应用目录，@appdata 下的空壳会留下；仅在已空时移除。
+        pkgvar="${data_dir%/data}"
+        case "$pkgvar" in
+            */@appdata/*)
+                rmdir "$pkgvar" 2>/dev/null && log "已清理空的应用数据目录：$pkgvar"
+                ;;
+        esac
+    fi
 else
     log "已保留数据目录：${TRIM_PKGVAR}/data"
 fi

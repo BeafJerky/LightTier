@@ -75,6 +75,19 @@
       </div>
     </div>
 
+    <!-- agent 模式没有应用内更新能力：保留检查更新入口，至少引流到 Release 页 -->
+    <div v-if="capabilities && !capabilities.update" class="sd-row">
+      <div class="sd-row-info">
+        <span class="sd-row-title">{{ t('newSettings.checkUpdate') }}</span>
+        <span class="sd-row-desc">{{ t('newSettings.agentUpdateDesc') }}</span>
+      </div>
+      <div class="sd-btn-group">
+        <LtButton type="button" variant="ghost" @click="handleOpenManagerReleases">
+          {{ t('newSettings.goRelease') }}
+        </LtButton>
+      </div>
+    </div>
+
     <!-- 应用内更新：按加速源下载安装包到应用目录（resource/update），下载完一键拉起安装器 -->
     <div v-if="canInAppUpdate && updateSupported" class="sd-row">
       <div class="sd-row-info">

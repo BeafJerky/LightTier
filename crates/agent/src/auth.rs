@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
@@ -19,6 +19,8 @@ const SLIDING_SECS: i64 = 7 * 86_400;
 const ABSOLUTE_SECS: i64 = 30 * 86_400;
 const MAX_ATTEMPTS: u32 = 5;
 const ATTEMPT_WINDOW_SECS: i64 = 60;
+/// 外部改写检测的最小间隔（毫秒），避免每个鉴权请求都 stat 磁盘。
+const RELOAD_THROTTLE_MS: u64 = 1000;
 
 #[derive(Debug, Clone)]
 pub struct SessionInfo {
@@ -51,6 +53,24 @@ struct AuthInner {
     password_hash: Option<String>,
     setup_token: Option<String>,
     sessions: HashMap<String, SessionRecord>,
+}
+
+/// auth.json / sessions.json 的 (mtime_nanos, 长度) 签名，用于检测外部改写。
+#[derive(Clone, PartialEq, Eq)]
+struct FileStamp {
+    auth: Option<(u128, u64)>,
+    sessions: Option<(u128, u64)>,
+}
+
+fn file_stamp_of(path: &Path) -> Option<(u128, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    Some((mtime, meta.len()))
 }
 
 #[derive(Debug, Default)]
@@ -100,6 +120,10 @@ pub struct AuthStore {
     sessions_path: PathBuf,
     setup_token_path: PathBuf,
     cookie_secure: bool,
+    /// 最近一次观察到的 auth/sessions 文件签名，用于外部改写检测。
+    last_sig: Mutex<Option<FileStamp>>,
+    /// 外部改写检测的节流时间点。
+    last_check: Mutex<Option<std::time::Instant>>,
 }
 
 impl AuthStore {
@@ -127,6 +151,11 @@ impl AuthStore {
             setup_token = Some(token);
         }
 
+        let initial_sig = FileStamp {
+            auth: file_stamp_of(&auth_path),
+            sessions: file_stamp_of(&sessions_path),
+        };
+
         Ok(Self {
             inner: RwLock::new(AuthInner {
                 password_hash: auth_file.password_hash,
@@ -139,6 +168,8 @@ impl AuthStore {
             sessions_path,
             setup_token_path,
             cookie_secure: cfg.cookie_secure,
+            last_sig: Mutex::new(Some(initial_sig)),
+            last_check: Mutex::new(None),
         })
     }
 
@@ -200,6 +231,8 @@ impl AuthStore {
     }
 
     pub async fn login_at(&self, ip: &str, password: &str, now: i64) -> Result<String, ApiError> {
+        // 外部 CLI 可能刚改写了密码/会话，先按 mtime 重载
+        self.maybe_reload_from_disk().await;
         // Reserve the attempt slot before the (slow) Argon2 check so that N
         // concurrent requests cannot all pass `allowed` and then verify.
         {
@@ -232,6 +265,8 @@ impl AuthStore {
     }
 
     pub async fn validate_at(&self, raw: &str, now: i64) -> Option<SessionInfo> {
+        // 外部 CLI 可能刚清空了会话，先按 mtime 重载再校验
+        self.maybe_reload_from_disk().await;
         let key = sha256_hex(raw.as_bytes());
         let _persist = self.persist.lock().await;
         let mut inner = self.inner.write().await;
@@ -346,6 +381,56 @@ impl AuthStore {
         storage::write_json_atomic(&self.sessions_path, &SessionsFile::default()).await?;
         let _ = tokio::fs::remove_file(&self.setup_token_path).await;
         Ok(())
+    }
+
+    /// 检测磁盘上 auth/sessions 被外部改写（如 CLI reset-password）后重载，
+    /// 使密码重置与清会话对运行中的服务立即生效。
+    async fn reload_if_changed(&self) {
+        let stamp = FileStamp {
+            auth: file_stamp_of(&self.auth_path),
+            sessions: file_stamp_of(&self.sessions_path),
+        };
+        // 与所有写盘路径共用 persist 锁：避免读到 change_password/reset
+        // 两步写盘之间的中间态，也避免覆盖并发写入。
+        let _persist = self.persist.lock().await;
+        let mut last = self.last_sig.lock().await;
+        if last.as_ref() == Some(&stamp) {
+            return;
+        }
+        // 读失败（临时 IO 错误/半写）不覆盖内存，保留上一份已知状态。
+        let auth: AuthFile = match storage::read_json_or_default(&self.auth_path).await {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        let sessions: SessionsFile = match storage::read_json_or_default(&self.sessions_path).await {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        let mut inner = self.inner.write().await;
+        inner.password_hash = auth.password_hash;
+        // 外部已设置密码则初始化令牌失效
+        if inner.password_hash.is_some() {
+            inner.setup_token = None;
+        }
+        inner.sessions = sessions.sessions;
+        drop(inner);
+        *last = Some(stamp);
+    }
+
+    /// 节流版外部改写检测：最多每 `RELOAD_THROTTLE_MS` 检查一次文件签名。
+    pub async fn maybe_reload_from_disk(&self) {
+        {
+            let mut last = self.last_check.lock().await;
+            let now = std::time::Instant::now();
+            if let Some(prev) = *last {
+                if now.duration_since(prev) < std::time::Duration::from_millis(RELOAD_THROTTLE_MS)
+                {
+                    return;
+                }
+            }
+            *last = Some(now);
+        }
+        self.reload_if_changed().await;
     }
 }
 
@@ -597,6 +682,44 @@ mod tests {
             .login_at("2.2.2.2", "reset-password-ok", now + 3)
             .await
             .is_ok());
+    }
+
+    #[tokio::test]
+    async fn external_reset_on_disk_is_reloaded_into_running_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AuthStore::load(&test_cfg(dir.path())).await.unwrap();
+        let token = store.setup_token().await.unwrap();
+        let now = 1_700_000_000;
+        let session = store
+            .setup(&token, "old-password-1", now)
+            .await
+            .unwrap();
+
+        // 模拟另一进程（CLI reset-password）改写磁盘：新密码 + 清空会话
+        let cli = AuthStore::load(&test_cfg(dir.path())).await.unwrap();
+        cli.reset_password("new-password-2").await.unwrap();
+
+        // 运行中的服务按 mtime 重载，使重置立即生效
+        store.reload_if_changed().await;
+
+        assert!(
+            store.validate_at(&session, now + 1).await.is_none(),
+            "旧会话应失效"
+        );
+        assert!(
+            matches!(
+                store.login_at("1.1.1.1", "old-password-1", now + 2).await,
+                Err(ApiError::AuthInvalid)
+            ),
+            "旧密码应失效"
+        );
+        assert!(
+            store
+                .login_at("1.1.1.1", "new-password-2", now + 3)
+                .await
+                .is_ok(),
+            "新密码应可用"
+        );
     }
 
     #[tokio::test]

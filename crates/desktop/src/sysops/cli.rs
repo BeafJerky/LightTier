@@ -107,71 +107,6 @@ mod tests {
         assert_eq!(service_core_path(&args), Some(Path::new(core)));
     }
 
-    #[test]
-    fn builds_post_install_reconfiguration_in_safe_order() {
-        let install = args([
-            "service",
-            "-n",
-            "easytier-a",
-            "install",
-            "--description",
-            "desc",
-            "--disable-autostart",
-            "true",
-            "--core-path",
-            "C:/res/resource/core/easytier-core.exe",
-            "--service-work-dir",
-            "C:/res/resource",
-            "--core-args",
-            "--config-file",
-            "C:\\Program Files\\LightTier\\config\\a.toml",
-            "--name",
-            "node \"quoted\"",
-        ]);
-        let launcher = Path::new("C:/Program Files/LightTier/lighttier.exe");
-        assert_eq!(
-            reconfigure_steps(&install, launcher).unwrap(),
-            vec![
-                args([
-                    "set",
-                    "easytier-a",
-                    "Application",
-                    "C:/Program Files/LightTier/lighttier.exe"
-                ]),
-                args([
-                    "set",
-                    "easytier-a",
-                    "AppParameters",
-                    "--lighttier-service-core --config-file \"C:\\Program Files\\LightTier\\config\\a.toml\" --name \"node \\\"quoted\\\"\""
-                ]),
-                args(["set", "easytier-a", "AppDirectory", "C:/res/resource"]),
-            ]
-        );
-    }
-
-    #[test]
-    fn reconfiguration_rejects_non_install_or_incomplete_arguments() {
-        assert!(reconfigure_steps(
-            &args(["service", "-n", "easytier-a", "status"]),
-            Path::new("C:/LightTier/lighttier.exe")
-        )
-        .is_err());
-        assert!(reconfigure_steps(
-            &args([
-                "service",
-                "-n",
-                "easytier-a",
-                "install",
-                "--disable-autostart",
-                "true",
-                "--core-args",
-                "--config-file",
-                "a.toml",
-            ]),
-            Path::new("C:/LightTier/lighttier.exe")
-        )
-        .is_err());
-    }
 
     #[test]
     fn service_install_requires_explicit_autostart_value() {
@@ -207,291 +142,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn reconfiguration_fails_closed_and_stops_at_the_first_failure() {
-        let steps = vec![
-            args(["set", "easytier-a", "Application", "launcher.exe"]),
-            args(["set", "easytier-a", "AppParameters", "parameters"]),
-            args(["set", "easytier-a", "AppDirectory", "C:/res/resource"]),
-        ];
-        for failure_code in [Some(7), None] {
-            let mut called = Vec::new();
-            let error = run_reconfiguration(&steps, |step| {
-                called.push(step.to_vec());
-                Ok(CommandResult {
-                    code: failure_code,
-                    stdout: String::new(),
-                    stderr: "rejected".into(),
-                })
-            })
-            .unwrap_err();
-            assert!(error.contains("SCM"), "{error}");
-            assert_eq!(called, steps[..1]);
-        }
-
-        let mut called = Vec::new();
-        let error = run_reconfiguration(&steps, |step| {
-            called.push(step.to_vec());
-            if called.len() == 2 {
-                Err("spawn failed".into())
-            } else {
-                Ok(CommandResult {
-                    code: Some(0),
-                    stdout: String::new(),
-                    stderr: String::new(),
-                })
-            }
-        })
-        .unwrap_err();
-        assert!(error.contains("spawn failed"), "{error}");
-        assert_eq!(called, steps[..2]);
-    }
-
-    #[test]
-    fn reconfiguration_failure_identifies_residual_service_and_recovery() {
-        let steps = vec![args(["set", "easytier-a", "Application", "launcher.exe"])];
-        let error = run_reconfiguration(&steps, |_| {
-            Ok(CommandResult {
-                code: Some(5),
-                stdout: String::new(),
-                stderr: "denied".into(),
-            })
-        })
-        .unwrap_err();
-        assert!(error.contains("easytier-a"), "{error}");
-        assert!(error.contains("services.msc"), "{error}");
-    }
-
-    #[test]
-    fn install_reconfiguration_restores_existing_service_snapshot_on_failure() {
-        let steps = vec![
-            args(["set", "easytier-a", "Application", "new-launcher.exe"]),
-            args([
-                "set",
-                "easytier-a",
-                "AppParameters",
-                "--lighttier-service-core --new",
-            ]),
-            args(["set", "easytier-a", "AppDirectory", "C:/new"]),
-        ];
-        let snapshot = ServiceSnapshot::Existing(vec![
-            ("Application".into(), "C:/old/core.exe".into()),
-            ("AppParameters".into(), "--config-file old.toml  ".into()),
-            ("AppDirectory".into(), "C:/old".into()),
-        ]);
-        let state = std::cell::RefCell::new(std::collections::HashMap::from([
-            ("Application".to_string(), "C:/old/core.exe".to_string()),
-            (
-                "AppParameters".to_string(),
-                "--config-file old.toml  ".to_string(),
-            ),
-            ("AppDirectory".to_string(), "C:/old".to_string()),
-        ]));
-        let mut forward_calls = 0;
-        let error = run_install_reconfiguration(
-            &steps,
-            &snapshot,
-            |step| {
-                forward_calls += 1;
-                if forward_calls == 2 {
-                    Ok(CommandResult {
-                        code: Some(5),
-                        stdout: String::new(),
-                        stderr: "denied".into(),
-                    })
-                } else {
-                    state.borrow_mut().insert(step[2].clone(), step[3].clone());
-                    Ok(CommandResult {
-                        code: Some(0),
-                        stdout: String::new(),
-                        stderr: String::new(),
-                    })
-                }
-            },
-            |step| {
-                state.borrow_mut().insert(step[2].clone(), step[3].clone());
-                Ok(CommandResult {
-                    code: Some(0),
-                    stdout: String::new(),
-                    stderr: String::new(),
-                })
-            },
-            |key| {
-                Ok(CommandResult {
-                    code: Some(0),
-                    stdout: state.borrow().get(key).cloned().unwrap_or_default(),
-                    stderr: String::new(),
-                })
-            },
-        )
-        .unwrap_err();
-        assert!(error.contains("已恢复重配置前快照"), "{error}");
-        assert_eq!(state.borrow()["Application"], "C:/old/core.exe");
-        assert_eq!(state.borrow()["AppParameters"], "--config-file old.toml  ");
-        assert_eq!(state.borrow()["AppDirectory"], "C:/old");
-    }
-
-    #[test]
-    fn install_reconfiguration_removes_new_service_after_failure() {
-        let steps = vec![args(["set", "easytier-a", "Application", "launcher.exe"])];
-        let exists = std::cell::Cell::new(true);
-        let error = run_install_reconfiguration(
-            &steps,
-            &ServiceSnapshot::Missing,
-            |_| {
-                Ok(CommandResult {
-                    code: Some(5),
-                    stdout: String::new(),
-                    stderr: "denied".into(),
-                })
-            },
-            |step| {
-                if step[0] == "remove" {
-                    exists.set(false);
-                }
-                Ok(CommandResult {
-                    code: Some(0),
-                    stdout: String::new(),
-                    stderr: String::new(),
-                })
-            },
-            |_| {
-                Ok(CommandResult {
-                    code: if exists.get() { Some(0) } else { Some(3) },
-                    stdout: if exists.get() {
-                        "launcher.exe".into()
-                    } else {
-                        String::new()
-                    },
-                    stderr: String::new(),
-                })
-            },
-        )
-        .unwrap_err();
-        assert!(!exists.get());
-        assert!(error.contains("已删除新建服务"), "{error}");
-    }
-
-    #[test]
-    fn install_reconfiguration_reports_residual_service_when_restore_fails() {
-        let steps = vec![args(["set", "easytier-a", "Application", "launcher.exe"])];
-        let snapshot = ServiceSnapshot::Existing(vec![
-            ("Application".into(), "C:/old/core.exe".into()),
-            ("AppParameters".into(), String::new()),
-            ("AppDirectory".into(), "C:/old".into()),
-        ]);
-        let error = run_install_reconfiguration(
-            &steps,
-            &snapshot,
-            |_| {
-                Ok(CommandResult {
-                    code: Some(5),
-                    stdout: String::new(),
-                    stderr: "denied".into(),
-                })
-            },
-            |_| Err("restore denied".into()),
-            |_| {
-                Ok(CommandResult {
-                    code: Some(0),
-                    stdout: "launcher.exe".into(),
-                    stderr: String::new(),
-                })
-            },
-        )
-        .unwrap_err();
-        assert!(error.contains("easytier-a"), "{error}");
-        assert!(error.contains("可能残留"), "{error}");
-        assert!(error.contains("services.msc"), "{error}");
-        assert!(error.contains("restore denied"), "{error}");
-    }
-
-    #[test]
-    fn service_snapshot_distinguishes_missing_from_unreadable_and_keeps_empty_parameters() {
-        let values = std::collections::HashMap::from([
-            ("Application".to_string(), "C:/old/core.exe".to_string()),
-            ("AppParameters".to_string(), String::new()),
-            ("AppDirectory".to_string(), "C:/old".to_string()),
-        ]);
-        let snapshot = capture_service_snapshot("easytier-a", |key| {
-            Ok(CommandResult {
-                code: Some(0),
-                stdout: values.get(key).cloned().unwrap_or_default(),
-                stderr: String::new(),
-            })
-        })
-        .unwrap();
-        assert_eq!(
-            snapshot,
-            ServiceSnapshot::Existing(vec![
-                ("Application".into(), "C:/old/core.exe".into()),
-                ("AppParameters".into(), String::new()),
-                ("AppDirectory".into(), "C:/old".into()),
-            ])
-        );
-        assert_eq!(
-            capture_service_snapshot("easytier-a", |_| Ok(CommandResult {
-                code: Some(3),
-                stdout: String::new(),
-                stderr: "Can not open service".into(),
-            }))
-            .unwrap(),
-            ServiceSnapshot::Missing
-        );
-        assert!(
-            capture_service_snapshot("easytier-a", |_| Ok(CommandResult {
-                code: Some(5),
-                stdout: String::new(),
-                stderr: "access denied".into(),
-            }))
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn reconfiguration_succeeds_only_after_every_step_returns_zero() {
-        let steps = vec![args([
-            "set",
-            "easytier-a",
-            "AppDirectory",
-            "C:/res/resource",
-        ])];
-        assert!(run_reconfiguration(&steps, |_| {
-            Ok(CommandResult {
-                code: Some(0),
-                stdout: String::new(),
-                stderr: String::new(),
-            })
-        })
-        .is_ok());
-    }
-
-    #[test]
-    fn detects_named_service_install_for_post_install_reconfiguration() {
-        let install = args([
-            "service",
-            "-n",
-            "easytier-a",
-            "install",
-            "--disable-autostart",
-            "true",
-            "--core-path",
-            "C:/res/resource/core/easytier-core.exe",
-            "--service-work-dir",
-            "C:/res/resource",
-            "--core-args",
-            "--config-file",
-            "a.toml",
-        ]);
-        assert!(is_service_install(&install));
-        assert!(!is_service_install(&args([
-            "service",
-            "-n",
-            "easytier-a",
-            "status"
-        ])));
-        assert!(!is_service_install(&args(["service", "install"])));
-    }
 
     #[test]
     fn install_requires_a_name_core_path_and_workdir_before_cli_execution() {
@@ -633,165 +283,12 @@ pub fn run(app: &tauri::AppHandle, args: Vec<String>) -> Result<CommandResult, S
     result
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum ServiceSnapshot {
-    Missing,
-    Existing(Vec<(&'static str, String)>),
-}
-
-fn capture_service_snapshot(
-    service_name: &str,
-    mut read: impl FnMut(&str) -> Result<CommandResult, String>,
-) -> Result<ServiceSnapshot, String> {
-    validate_service_name(service_name)?;
-    let application = read("Application")?;
-    // 只有 NSSM 明确的服务不存在码才代表新建；权限/执行失败不能触发删除。
-    if application.code == Some(3) {
-        return Ok(ServiceSnapshot::Missing);
-    }
-    require_scm_success(&application, "get", "Application")?;
-    let mut values = vec![(
-        "Application",
-        validate_snapshot_value("Application", &application.stdout)?,
-    )];
-    for key in ["AppParameters", "AppDirectory"] {
-        let result = read(key)?;
-        require_scm_success(&result, "get", key)?;
-        values.push((key, validate_snapshot_value(key, &result.stdout)?));
-    }
-    Ok(ServiceSnapshot::Existing(values))
-}
-
-fn validate_snapshot_value(key: &str, value: &str) -> Result<String, String> {
-    if value.len() > 8192
-        || (key != "AppParameters" && value.is_empty())
-        || value
-            .chars()
-            .any(|ch| ch == '\0' || ch == '\n' || ch == '\r')
-    {
-        return Err(format!("服务快照 {key} 值为空、过长或含有非法字符"));
-    }
-    Ok(value.to_string())
-}
-
-fn require_scm_success(result: &CommandResult, action: &str, key: &str) -> Result<(), String> {
-    if result.code == Some(0) {
-        return Ok(());
-    }
-    let diagnostic = [result.stderr.trim(), result.stdout.trim()]
-        .into_iter()
-        .filter(|value| !value.is_empty())
-        .collect::<Vec<_>>()
-        .join("; ");
-    Err(format!(
-        "SCM {action} {key} 失败（退出码 {:?}）: {diagnostic}",
-        result.code
-    ))
-}
-
-fn run_install_reconfiguration(
-    steps: &[Vec<String>],
-    snapshot: &ServiceSnapshot,
-    mut run: impl FnMut(Vec<String>) -> Result<CommandResult, String>,
-    mut restore: impl FnMut(Vec<String>) -> Result<CommandResult, String>,
-    mut read: impl FnMut(&str) -> Result<CommandResult, String>,
-) -> Result<(), String> {
-    if let Err(error) = run_reconfiguration(steps, &mut run) {
-        let service_name = steps
-            .first()
-            .and_then(|step| step.get(1))
-            .map(String::as_str)
-            .unwrap_or_default();
-        let recovery = recover_service_snapshot(snapshot, service_name, &mut restore, &mut read)
-            .map_err(|recovery_error| {
-                format!(
-                    "服务 {service_name} 可能残留，自动恢复失败: {recovery_error}；请通过 services.msc 检查并手动恢复 Application/AppParameters/AppDirectory，或删除该服务"
-                )
-            })?;
-        return Err(format!("{error}; {recovery}"));
-    }
-    Ok(())
-}
-
-fn recover_service_snapshot(
-    snapshot: &ServiceSnapshot,
-    service_name: &str,
-    restore: &mut impl FnMut(Vec<String>) -> Result<CommandResult, String>,
-    read: &mut impl FnMut(&str) -> Result<CommandResult, String>,
-) -> Result<String, String> {
-    match snapshot {
-        ServiceSnapshot::Missing => {
-            let removed = restore(vec!["remove".into(), service_name.into(), "confirm".into()])?;
-            require_scm_success(&removed, "remove", service_name)?;
-            let check = read("Application")?;
-            if check.code == Some(3) {
-                Ok("已删除新建服务".into())
-            } else {
-                Err("删除后仍能读取新建服务".into())
-            }
-        }
-        ServiceSnapshot::Existing(values) => {
-            for (key, value) in values.iter().rev() {
-                let result = restore(vec![
-                    "set".into(),
-                    service_name.into(),
-                    (*key).into(),
-                    value.clone(),
-                ])?;
-                require_scm_success(&result, "restore", key)?;
-            }
-            for (key, value) in values {
-                let current = read(key)?;
-                require_scm_success(&current, "verify", key)?;
-                if current.stdout != *value {
-                    return Err(format!("恢复后 {key} 与快照不一致"));
-                }
-            }
-            Ok("已恢复重配置前快照".into())
-        }
-    }
-}
-
-fn run_reconfiguration(
-    steps: &[Vec<String>],
-    mut run: impl FnMut(Vec<String>) -> Result<CommandResult, String>,
-) -> Result<(), String> {
-    let service_name = steps
-        .first()
-        .and_then(|step| step.get(1))
-        .map(String::as_str)
-        .unwrap_or_default();
-    let residual = format!("；服务 {service_name} 可能残留，请通过 services.msc 检查并恢复或删除");
-    for step in steps {
-        let key = step.get(2).cloned().unwrap_or_default();
-        let result = run(step.clone())
-            .map_err(|error| format!("SCM 重配置 {key} 失败: {error}{residual}"))?;
-        if result.code != Some(0) {
-            let diagnostic = [result.stderr.trim(), result.stdout.trim()]
-                .into_iter()
-                .filter(|value| !value.is_empty())
-                .collect::<Vec<_>>()
-                .join("; ");
-            return Err(format!(
-                "SCM 重配置 {key} 失败（退出码 {:?}）: {diagnostic}{residual}",
-                result.code
-            ));
-        }
-    }
-    Ok(())
-}
-
 struct ServiceInstall<'a> {
-    name: &'a str,
     core_path: &'a str,
     work_dir: &'a str,
     core_args: &'a [String],
 }
 
-/// `service [-n <name>] install ...` 的安装后重配置必须覆盖具名形式。
-fn is_service_install(args: &[String]) -> bool {
-    args.first().map(String::as_str) == Some("service") && parse_service_install(args).is_ok()
-}
 
 fn parse_service_install(args: &[String]) -> Result<ServiceInstall<'_>, String> {
     if args.first().map(String::as_str) != Some("service") {
@@ -808,7 +305,7 @@ fn parse_service_install(args: &[String]) -> Result<ServiceInstall<'_>, String> 
     if args.get(index).map(String::as_str) != Some("install") {
         return Err("不是 service install 命令".into());
     }
-    let name = name.ok_or("service install 必须显式指定 -n 服务名")?;
+    name.ok_or("service install 必须显式指定 -n 服务名")?;
     index += 1;
 
     let mut seen = std::collections::HashSet::new();
@@ -856,7 +353,6 @@ fn parse_service_install(args: &[String]) -> Result<ServiceInstall<'_>, String> 
     let core_args = core_args.ok_or("service install 缺少 core 参数")?;
     validate_core_args(core_args)?;
     Ok(ServiceInstall {
-        name,
         core_path: core_path.ok_or("service install 缺少 --core-path")?,
         work_dir: work_dir.ok_or("service install 缺少 --service-work-dir")?,
         core_args,
@@ -867,34 +363,6 @@ fn service_core_path(args: &[String]) -> Option<&Path> {
     parse_service_install(args)
         .ok()
         .map(|install| Path::new(install.core_path))
-}
-
-fn reconfigure_steps(args: &[String], launcher: &Path) -> Result<Vec<Vec<String>>, String> {
-    let install = parse_service_install(args)?;
-    let parameters = std::iter::once(crate::service_launcher::SERVICE_CORE_ARG.to_string())
-        .chain(install.core_args.iter().cloned())
-        .collect::<Vec<_>>();
-    let serialized = serialized_service_parameters(&parameters)?;
-    Ok(vec![
-        vec![
-            "set".into(),
-            install.name.into(),
-            "Application".into(),
-            launcher.to_string_lossy().into_owned(),
-        ],
-        vec![
-            "set".into(),
-            install.name.into(),
-            "AppParameters".into(),
-            serialized,
-        ],
-        vec![
-            "set".into(),
-            install.name.into(),
-            "AppDirectory".into(),
-            install.work_dir.into(),
-        ],
-    ])
 }
 
 fn serialized_service_parameters(args: &[String]) -> Result<String, String> {
@@ -1021,7 +489,18 @@ fn validate_service_name(name: &str) -> Result<(), String> {
     if name.is_empty()
         || name.len() > 200
         || name.chars().any(|ch| {
-            ch == '\0' || ch == '\n' || ch == '\r' || ch == '"' || ch == '/' || ch == '\\'
+            // 服务名会拼入 WQL 过滤器与注册表路径，须同时拒绝引号与通配符
+            ch == '\0'
+                || ch == '\n'
+                || ch == '\r'
+                || ch == '"'
+                || ch == '/'
+                || ch == '\\'
+                || ch == '\''
+                || ch == '*'
+                || ch == '?'
+                || ch == '['
+                || ch == ']'
         })
     {
         return Err("非法的服务名".into());

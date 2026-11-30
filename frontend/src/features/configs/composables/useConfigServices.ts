@@ -562,7 +562,8 @@ export function useConfigServices(options: UseConfigServicesOptions) {
       coreVersion: easyTierStore.detectedCoreVersion
     }).catch(() => false)
     if (!installed) {
-      failServiceProgress('newConfig.migrateFailed')
+      // 官方安装失败时原 NSSM 已在上面卸载，明确告知用户需重新安装
+      failServiceProgress('newConfig.migrateInstallFailedRemoved')
       await loadServiceStatus(configName, true)
       return
     }
@@ -578,7 +579,8 @@ export function useConfigServices(options: UseConfigServicesOptions) {
       }
       if (started) started = await waitServiceKernel(configName)
       if (!started) {
-        failServiceProgress('newConfig.migrateFailed')
+        // 官方服务已装但没起来；原 NSSM 已被移除，提示重试启动或看诊断
+        failServiceProgress('newConfig.migrateStartFailed')
         await updateRunningList({ force: true })
         return
       }

@@ -37,33 +37,36 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 在飞牛「应用中心 → 手动安装」选择 fpk。
 
+终端里执行 `docker` 命令需要 `sudo`，首次会要求输入当前管理员账号的密码（或直接用 root 终端）。这只影响你手动排障：应用自身的安装、启动、停止由生命周期脚本以 `lighttier` 用户完成（已在 `docker` 组），不需要任何密码。
+
 - 向导里填写的管理员密码至少 10 位。填写后安装过程会拉取镜像并用一次性容器执行 `lighttier-agent setup`，装好即可用该密码登录 `http://<NAS>:17800`。
 - 留空则跳过自动初始化，首次打开时按页面提示完成设置。初始化令牌可在设备终端执行：
 
   ```bash
-  docker exec lighttier lighttier-agent print-setup-token
+  sudo docker exec lighttier lighttier-agent print-setup-token
   ```
 
 - 密码只在安装脚本内经 stdin 传给容器，不写入磁盘、不出现在命令行参数或日志中。
 - 忘记密码：
 
   ```bash
-  docker exec -it lighttier lighttier-agent reset-password
+  sudo docker exec -it lighttier lighttier-agent reset-password
   ```
 
 ## 升级 / 配置 / 卸载
 
 - 升级：`${TRIM_PKGVAR}/data` 原样保留，不会重做初始化；TUN 模式与日志设置会重新套用。
 - 配置：应用中心「设置」可改日志级别（info/debug/warn/error）与内核加速前缀（需 `http(s)://`，留空使用官方源），保存后需重启应用生效。
-- 卸载：默认保留数据目录；勾选删除后仅清理 `${TRIM_PKGVAR}/data`。
+- 卸载：默认保留数据目录；勾选删除后清理 `${TRIM_PKGVAR}/data`，并尝试移除已空的 `${TRIM_PKGVAR}`。注意：fnOS 的 `@appdata` 属于 root，包用户通常无权删除其下的空壳目录，因此空壳会保留——这是平台行为，不包含任何应用数据。
 
 ## 故障排查
 
-- **镜像拉取失败**：镜像默认从 `ghcr.1ms.run` 拉取；若该加速站也不可达，用 `-Image ghcr.nju.edu.cn/beafjerky/lighttier-agent:<version>` 重新打包，或在 NAS 上先 `docker pull` 任一可达源后 `docker tag <拉到的镜像> ghcr.1ms.run/beafjerky/lighttier-agent:<version>` 再装。向导里的内核加速前缀只影响内核二进制下载，不影响镜像拉取。
+- **镜像拉取失败**：镜像默认从 `ghcr.1ms.run` 拉取；若该加速站也不可达，用 `-Image ghcr.nju.edu.cn/beafjerky/lighttier-agent:<version>` 重新打包，或在 NAS 上先 `sudo docker pull` 任一可达源后 `sudo docker tag <拉到的镜像> ghcr.1ms.run/beafjerky/lighttier-agent:<version>` 再装。向导里的内核加速前缀只影响内核二进制下载，不影响镜像拉取。
 - **容器起不来（`devices` 相关）**：宿主机没有 `/dev/net/tun` 时，安装脚本应把 compose 中 `devices` 与 `cap_add` 两行改为 `[]`。若手工改过 compose 导致设备行残留，重新安装或在应用目录把两行改成 `[]`。
 - **无 TUN 的宿主机**：容器可以启动，但实例需在配置里关闭 TUN 才能组网。
 - **容器反复重启、日志只有 `Permission denied`**：`${TRIM_PKGVAR}/data` 属主是包用户，容器 root 在 `cap_drop: ALL` 下写不进去。compose 的 `cap_add` 必须保留 `DAC_OVERRIDE`，不要删。
-- **安装时报 `permission denied ... /var/run/docker.sock`**：生命周期脚本要执行 `docker pull/run/inspect`，fpk 因此以 root 运行（`config/privilege` 的 `run-as: root`）。改成包用户后，填了管理员密码的安装会直接失败，`cmd/main status` 也会始终判定为未运行。
+- **安装时报 `permission denied ... /var/run/docker.sock`**：生命周期脚本以包用户（`config/privilege` 的 `run-as: package`）运行，靠 `join-groups: ["docker"]` 获得 socket 访问。设备上的 socket 必须是 `root:docker` 且 `docker` 组存在（`ls -l /var/run/docker.sock`、`getent group docker`）；组名不同时改 `config/privilege` 后重新打包，否则填了管理员密码的安装会失败，`cmd/main status` 也会始终判定为未运行。
+- **卸载勾选“删除数据”后仍有残留**：容器内 agent 以 root 写入 `/data`，宿主机上这些文件属 root。安装/升级时会给数据目录设默认 ACL（包用户 rwx），并把旧版本留下的 root 属主文件收回给包用户，因此卸载时 `rm -rf` 不依赖镜像或应用目录（应用中心会在回调前先删掉它们）。若设备文件系统不支持 ACL 且未升级过，钩子会在日志提示手动清理路径。
 - **端口占用**：Web 端口固定 17800（manifest、ui/config、compose 三处必须一致）；被占用时应用无法访问。
 - **容器内 TUN 实际通网未做真机验证**：安装后请在 fnOS 上单独验证一次实例能否建立连接。
-- 日志：应用日志写入安装日志与 `docker logs lighttier`。
+- 日志：应用日志写入安装日志与 `sudo docker logs lighttier`。终端登录的管理员账号不在 docker 组，docker 命令需要 `sudo`（首次输入当前账号密码，见“安装与初始化”）；应用自身的生命周期脚本以 `lighttier` 用户运行（已在 `docker` 组），不受影响。

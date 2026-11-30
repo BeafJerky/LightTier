@@ -117,7 +117,7 @@ import { useI18n } from 'vue-i18n'
 import { isTauri as isTauriRuntime } from '@tauri-apps/api/core'
 import { join, resourceDir } from '@tauri-apps/api/path'
 import { useEasyTierStore } from '@/shared/store/easytier'
-import { backendCapabilities, backendMode } from '@/shared/platform/backend'
+import { backendMode } from '@/shared/platform/backend'
 import { useCreamToast } from '@/shared/ui/useCreamToast'
 import { openPath } from '@/shared/platform/fileUtil'
 import { CONFIG_PATH } from '@/shared/constants/easytier'
@@ -135,9 +135,10 @@ const { t } = useI18n()
 const { show: toast } = useCreamToast()
 const easyTierStore = useEasyTierStore()
 
-// agent：服务端声明不提供应用内更新 / 本地配置目录时，对应项直接不渲染
+// agent：不提供应用内更新，但保留“检查更新”入口，由外壳改为打开 Release 页；
+// 本地配置目录没有对应物，直接不渲染。
 const isAgentMode = backendMode() === 'agent'
-const showCheckUpdate = !isAgentMode || backendCapabilities().update
+const showCheckUpdate = true
 const showOpenConfigDir = !isAgentMode
 
 const menuOpen = computed({

@@ -442,6 +442,7 @@ import Icon from '@/shared/ui/Icon.vue'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { useIslandStore } from '@/shared/store/island'
 import { backendCapabilities, backendMode } from '@/shared/platform/backend'
+import { MANAGER_REPO_URL } from '@/shared/constants/easytier'
 import { useAgentSessionStore } from '@/shared/store/agentSession'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -644,9 +645,14 @@ const openSettings = () => {
   else settingsDialogVisible.value = true
 }
 
-// 快捷菜单“检查更新”：桌面设置是弹窗，直接定位到关于页并自动检查一次
+// 快捷菜单“检查更新”：agent 没有应用内更新，直接引流到 Release 页；
+// 桌面设置是弹窗，定位到关于页并自动检查一次
 const openCheckUpdate = () => {
   sidebarOpen.value = false
+  if (backendMode() === 'agent') {
+    window.open(MANAGER_REPO_URL, '_blank', 'noopener')
+    return
+  }
   // FAB 层级高于弹窗遮罩，设置已打开时可再次点击：直接切到关于并检查，避免“点了没反应”
   if (settingsDialogVisible.value) {
     settingsDialogRef.value?.focusAboutAndCheck()

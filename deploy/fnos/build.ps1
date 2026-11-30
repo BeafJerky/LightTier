@@ -120,7 +120,8 @@ try {
         Assert ($null -ne (Read-Text (Join-Path $temp $json) | ConvertFrom-Json)) "$json is not valid JSON"
     }
     $privilege = Read-Text (Join-Path $temp "config/privilege") | ConvertFrom-Json
-    Assert ($privilege.defaults.'run-as' -eq "root") "config/privilege run-as must be root: lifecycle scripts call docker"
+    Assert ($privilege.defaults.'run-as' -eq "package") "config/privilege run-as must be package: hooks only need the docker group"
+    Assert (@($privilege.'join-groups') -contains "docker") "config/privilege join-groups must include docker for socket access"
     $wizardInstall = Read-Text (Join-Path $temp "wizard/install")
     Assert ($wizardInstall -match '"field"\s*:\s*"wizard_admin_password"') "wizard/install lacks wizard_admin_password"
     Assert (-not ($wizardInstall -match '"required"\s*:\s*true')) "wizard_admin_password must stay optional"
@@ -156,6 +157,15 @@ try {
     Assert ($common -match 'cap_add: \["DAC_OVERRIDE"\]') "no-TUN fallback must keep DAC_OVERRIDE"
     $installCallback = Read-Text (Join-Path $temp "cmd/install_callback")
     Assert ($installCallback -match 'auto_setup') "install_callback does not run auto_setup"
+    $uninstallCallback = Read-Text (Join-Path $temp "cmd/uninstall_callback")
+    Assert ($uninstallCallback -match '\*/@appdata/\*/data') "uninstall data deletion whitelist missing"
+    Assert ($uninstallCallback -match 'rm -rf "\$data_dir"') "uninstall must delete the data dir directly"
+    Assert ($uninstallCallback -match 'rmdir "\$pkgvar"') "uninstall must remove the empty @appdata shell"
+    Assert ($uninstallCallback -notmatch 'docker run') "uninstall must not depend on the image: appcenter removes it before the callback"
+    Assert ($common -match 'setfacl -d -m') "ensure_data_dir must set a default ACL for the package user"
+    Assert ($common -match 'chown -R ') "normalize_data_owner must reclaim root-owned files on install/upgrade"
+    Assert ($installCallback -match 'normalize_data_owner') "install_callback must normalize data ownership"
+    Assert ((Read-Text (Join-Path $temp "cmd/upgrade_callback")) -match 'normalize_data_owner') "upgrade_callback must normalize data ownership"
     Assert ((Read-Text (Join-Path $temp "cmd/main")) -match 'source .*common\.sh') "cmd/main does not share common.sh"
 
     Add-Type -AssemblyName System.Drawing

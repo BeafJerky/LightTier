@@ -1,7 +1,8 @@
 {
     "defaults": {
-        "run-as": "root"
+        "run-as": "package"
     },
     "username": "lighttier",
-    "groupname": "lighttier"
+    "groupname": "lighttier",
+    "join-groups": ["docker"]
 }

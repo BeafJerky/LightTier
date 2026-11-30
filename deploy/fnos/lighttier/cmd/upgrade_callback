@@ -5,5 +5,6 @@ source "$(dirname "$0")/common.sh"
 ensure_data_dir || { log "无法创建数据目录"; exit 1; }
 apply_tun_mode || exit 1
 apply_settings || exit 1
+normalize_data_owner || true
 
 exit 0

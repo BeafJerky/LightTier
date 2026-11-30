@@ -893,9 +893,6 @@ mod tests {
             "--config-file a.toml  "
         );
         assert_eq!(decode_nssm_stdout(b"\r\n"), "");
-        assert!(validate_raw_service_value("AppParameters", "").is_ok());
-        assert!(validate_raw_service_value("Application", "").is_err());
-        assert!(validate_raw_service_value("ObjectName", "LocalSystem").is_ok());
     }
 
     #[test]
@@ -1297,23 +1294,6 @@ fn read_service_value_at(
     )
 }
 
-/// 回滚必须写回原始参数（包括空字符串和末尾空格），不能经过启动器参数规范化。
-pub(crate) fn restore_service_value(
-    app: &tauri::AppHandle,
-    service_name: &str,
-    key: &str,
-    value: &str,
-) -> Result<CommandResult, String> {
-    validate_snapshot_key(key)?;
-    validate_service_name(service_name)?;
-    validate_raw_service_value(key, value)?;
-    let verified = open_verified_nssm(&resource_root(app)?)?;
-    run_verified_nssm_raw(
-        &verified.path,
-        &["set".into(), service_name.into(), key.into(), value.into()],
-    )
-}
-
 fn validate_snapshot_key(key: &str) -> Result<(), String> {
     if ALLOWED_SET_KEYS.contains(&key) {
         Ok(())
@@ -1478,19 +1458,6 @@ fn decode_snapshot_value(key: &str, output: &str) -> Result<Vec<String>, String>
             .collect()),
         _ => Ok(vec![output.into()]),
     }
-}
-
-fn validate_raw_service_value(key: &str, value: &str) -> Result<(), String> {
-    validate_snapshot_key(key)?;
-    if value.len() > 8192
-        || (key != "AppParameters" && value.is_empty())
-        || value
-            .chars()
-            .any(|ch| ch == '\0' || ch == '\n' || ch == '\r')
-    {
-        return Err(format!("服务回滚 {key} 值无效"));
-    }
-    Ok(())
 }
 
 const UNICODE_READ_KEYS: &[&str] = &[
@@ -2045,6 +2012,56 @@ pub(crate) fn query_service_at(root: &Path, service: &str) -> Result<ServiceQuer
     })
 }
 
+const PROCESS_IMAGE_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+$pidHost = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $env:LT_PID) -ErrorAction SilentlyContinue
+if (-not $pidHost) {
+  '{"exists":false,"path":""}'
+  exit 0
+}
+[pscustomobject]@{ exists = $true; path = $pidHost.ExecutablePath } | ConvertTo-Json -Compress
+"#;
+
+/// 读取指定 PID 的映像路径；进程已退出返回 `None`。用于结束宿主前复核，
+/// 缩小 PID 复用导致的误杀窗口。
+fn read_process_image(pid: u32) -> Result<Option<String>, String> {
+    super::validate_pid(pid)?;
+    let mut command = Command::new("powershell.exe");
+    super::exec::hide_console(&mut command);
+    let output = command
+        .args(["-NoProfile", "-NonInteractive", "-Command", PROCESS_IMAGE_SCRIPT])
+        .env("LT_PID", pid.to_string())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|error| format!("查询宿主进程失败: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "查询宿主进程失败: {}",
+            super::decode_native(&output.stderr).trim()
+        ));
+    }
+    let parsed: serde_json::Value = serde_json::from_str(
+        super::decode_native(&output.stdout)
+            .trim()
+            .trim_start_matches('\u{feff}'),
+    )
+    .map_err(|error| format!("解析宿主进程信息失败: {error}"))?;
+    if !parsed
+        .get("exists")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+    {
+        return Ok(None);
+    }
+    Ok(Some(
+        parsed
+            .get("path")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+    ))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ForceCleanupResult {
@@ -2117,8 +2134,9 @@ fn read_service_process(service: &str) -> Result<ServiceProcessInfo, String> {
 
 /// 强制结束无响应的 NSSM 宿主，让 SCM 完成停止/删除。
 ///
-/// 仅允许清理由 LightTier 内置 NSSM 托管的服务：先确认服务 ImagePath 为
-/// `nssm.exe`，再终止其宿主进程；不删除服务本身（删除由卸载流程完成）。
+/// 仅允许清理由 LightTier 内置 NSSM 托管的服务：服务 ImagePath 必须恰为
+/// 已校验的 `resource/nssm.exe`（逐字比较，不做子串匹配），结束前再复核
+/// 该 PID 的映像路径未被复用；不删除服务本身（删除由卸载流程完成）。
 pub fn force_cleanup_service(
     app: &tauri::AppHandle,
     service: &str,
@@ -2138,19 +2156,30 @@ pub(crate) fn force_cleanup_service_at(
             state: "missing".into(),
         });
     }
-    if !info.path.to_ascii_lowercase().contains("nssm.exe") {
-        return Err("该服务不是 NSSM 托管，拒绝强制清理".into());
+    let verified = open_verified_nssm(root)?;
+    if !image_is_verified_nssm(&info.path, &verified.path) {
+        return Err("该服务不是 LightTier 内置 NSSM 托管，拒绝强制清理".into());
     }
     let mut killed = false;
     if info.pid > 0 {
-        super::process::kill_process(info.pid)?;
-        killed = true;
-        log::warn!(
-            target: "lighttier::service",
-            "强制结束服务宿主 service={service} pid={} state={}",
-            info.pid,
-            info.state
-        );
+        match read_process_image(info.pid)? {
+            // 结束前复核 PID 映像，避免宿主退出后 PID 复用误杀无关进程
+            Some(image) if image_is_verified_nssm(&image, &verified.path) => {
+                super::process::kill_process(info.pid)?;
+                killed = true;
+                log::warn!(
+                    target: "lighttier::service",
+                    "强制结束服务宿主 service={service} pid={} state={}",
+                    info.pid,
+                    info.state
+                );
+            }
+            // 宿主已退出：无需结束，继续等待 SCM 落定
+            None => {}
+            Some(_) => {
+                return Err("服务宿主映像已变化，已拒绝结束；请刷新后重试".into());
+            }
+        }
     }
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
@@ -2929,10 +2958,155 @@ pub(crate) fn validate_service_name(name: &str) -> Result<(), String> {
     if name.is_empty()
         || name.len() > 200
         || name.chars().any(|ch| {
-            ch == '\0' || ch == '\n' || ch == '\r' || ch == '"' || ch == '/' || ch == '\\'
+            // 服务名会拼入 WQL 过滤器与注册表路径，须同时拒绝引号与通配符
+            ch == '\0'
+                || ch == '\n'
+                || ch == '\r'
+                || ch == '"'
+                || ch == '/'
+                || ch == '\\'
+                || ch == '\''
+                || ch == '*'
+                || ch == '?'
+                || ch == '['
+                || ch == ']'
         })
     {
         return Err("非法的服务名".into());
     }
     Ok(())
+}
+
+/// 判断服务 ImagePath / 进程映像是否恰为 LightTier 内置（已校验）NSSM。
+///
+/// 与其他路径校验一致做逐字比较：解析 `"path"` / `path args` 形态的可执行文件
+/// 部分后，与 `verified`（`open_verified_nssm` 返回的 canonical 路径）归一化相等
+/// 才算命中。`mynssm.exe`、`nssm.exe.bak`、他目录同名 NSSM 均返回 `false`，
+/// 不再依赖子串包含。
+pub(crate) fn image_is_verified_nssm(image: &str, verified: &Path) -> bool {
+    let target = super::exec::normalize_path(verified);
+    executable_candidates(image)
+        .iter()
+        .any(|candidate| super::exec::normalize_path(Path::new(candidate)) == target)
+}
+
+/// 从 SCM ImagePath 提取候选可执行文件路径：
+/// - `"C:\...\nssm.exe" -x` → 引号内部分；
+/// - `C:\...\nssm.exe -x`（无引号带参数）→ 整串与首个空格前两段都试。
+///
+/// 归一化后与内置 NSSM 精确比较，覆盖带空格路径与带参数两种形态。
+fn executable_candidates(image: &str) -> Vec<String> {
+    let trimmed = image.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    if let Some(rest) = trimmed.strip_prefix('"') {
+        return match rest.find('"') {
+            Some(end) => vec![rest[..end].to_string()],
+            None => Vec::new(),
+        };
+    }
+    let mut candidates = vec![trimmed.to_string()];
+    if let Some((head, _)) = trimmed.split_once(' ') {
+        candidates.push(head.to_string());
+    }
+    candidates
+}
+
+#[cfg(test)]
+mod force_cleanup_image_tests {
+    use super::*;
+
+    fn verified() -> &'static Path {
+        Path::new("C:/LightTier/resource/nssm.exe")
+    }
+
+    #[test]
+    fn accepts_quoted_and_unquoted_builtin_nssm() {
+        assert!(image_is_verified_nssm(
+            "\"C:\\LightTier\\resource\\nssm.exe\"",
+            verified()
+        ));
+        assert!(image_is_verified_nssm(
+            "C:\\LightTier\\resource\\nssm.exe",
+            verified()
+        ));
+        assert!(image_is_verified_nssm(
+            "C:/LightTier/resource/nssm.exe",
+            verified()
+        ));
+    }
+
+    #[test]
+    fn accepts_verbatim_prefix_and_mixed_case() {
+        assert!(image_is_verified_nssm(
+            "\"\\\\?\\C:\\LightTier\\resource\\nssm.exe\"",
+            verified()
+        ));
+        assert!(image_is_verified_nssm(
+            "\"C:\\LIGHTTIER\\RESOURCE\\NSSM.EXE\"",
+            verified()
+        ));
+    }
+
+    #[test]
+    fn accepts_quoted_and_unquoted_with_arguments() {
+        assert!(image_is_verified_nssm(
+            "\"C:\\LightTier\\resource\\nssm.exe\" --foo",
+            verified()
+        ));
+        assert!(image_is_verified_nssm(
+            "C:\\LightTier\\resource\\nssm.exe --foo",
+            verified()
+        ));
+    }
+
+    #[test]
+    fn rejects_other_locations_even_if_name_matches() {
+        assert!(!image_is_verified_nssm("\"C:\\Tools\\nssm.exe\"", verified()));
+        assert!(!image_is_verified_nssm(
+            "\"D:\\LightTier\\resource\\nssm.exe\"",
+            verified()
+        ));
+    }
+
+    #[test]
+    fn rejects_substring_lookalikes() {
+        assert!(!image_is_verified_nssm(
+            "\"C:\\LightTier\\resource\\mynssm.exe\"",
+            verified()
+        ));
+        assert!(!image_is_verified_nssm(
+            "\"C:\\LightTier\\resource\\nssm.exe.bak\"",
+            verified()
+        ));
+    }
+
+    #[test]
+    fn rejects_empty_and_suffixed_paths() {
+        assert!(!image_is_verified_nssm("", verified()));
+        assert!(!image_is_verified_nssm(
+            "\"C:\\LightTier\\resource\\nssm.exe.old\\x\"",
+            verified()
+        ));
+    }
+}
+
+#[cfg(test)]
+mod service_name_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_query_and_wildcard_metacharacters() {
+        // 服务名会拼入 WQL 过滤器与注册表路径：拒绝引号、通配符与方括号，
+        // 避免 `x' OR Name='y` 之类的 WQL 注入与注册表通配。
+        for bad in ["a'b", "a*b", "a?b", "a[b", "a]b", "x' OR Name='y"] {
+            assert!(
+                validate_service_name(bad).is_err(),
+                "should reject {bad:?}"
+            );
+        }
+        assert!(validate_service_name("easytier-family-lan").is_ok());
+        assert!(validate_service_name("easytier-web-192.168.1.1").is_ok());
+    }
 }

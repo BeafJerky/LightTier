@@ -302,6 +302,10 @@ export default {
     migrateStarting: 'Starting the official CLI service…',
     migrateDone: 'Migrated to the official CLI',
     migrateFailed: 'Migration failed; check service diagnostics or logs',
+    migrateInstallFailedRemoved:
+      'Official CLI service install failed and the previous NSSM service was removed; please reinstall the service',
+    migrateStartFailed:
+      'Official service installed but failed to start; the previous NSSM service was removed, retry starting it or check diagnostics',
     migrateStopStuck:
       'NSSM is stuck stopping; migration aborted. End nssm.exe or reboot before migrating',
     forceCleanup: 'Force Cleanup',
@@ -1196,6 +1200,9 @@ export default {
     updateAvailable: 'New version {version} available',
     goDownload: 'Go to download',
     checkUpdateFail: 'Update check failed. Check your network connection',
+    agentUpdateDesc:
+      'Container deployment: updates ship with the image. See the release page for new versions and app-center packages.',
+    goRelease: 'Open releases',
     inAppUpdate: 'Update in app',
     downloadUpdate: 'Download update',
     updateSavePath: 'The installer will be saved to {path}',
