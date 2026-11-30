@@ -27,6 +27,8 @@ pub struct CliQuery {
     core_override: Option<PathBuf>,
     timeout: Duration,
     cache: RwLock<HashMap<(String, String), CacheEntry>>,
+    /// 上一次通过哈希校验的 CLI (path, mtime, 长度)，避免每次查询都重算哈希。
+    verified: RwLock<Option<(PathBuf, std::time::SystemTime, u64)>>,
 }
 
 impl CliQuery {
@@ -44,7 +46,30 @@ impl CliQuery {
             core_override,
             timeout,
             cache: RwLock::new(HashMap::new()),
+            verified: RwLock::new(None),
         }
+    }
+
+    /// 确保 CLI 二进制与发布清单一致：按 (path, mtime, 长度) 记忆化，仅在文件
+    /// 变化时重算哈希，避免 3s 轮询每次都读整包。清单外版本（override/本地）跳过。
+    async fn ensure_cli_verified(&self, core: &crate::packages::CorePaths) -> Result<(), ApiError> {
+        let Some(cli) = &core.cli else {
+            return Ok(());
+        };
+        let stamp = std::fs::metadata(cli).ok().and_then(|meta| {
+            meta.modified()
+                .ok()
+                .map(|modified| (cli.clone(), modified, meta.len()))
+        });
+        let Some(stamp) = stamp else {
+            return Ok(());
+        };
+        if self.verified.read().await.as_ref() == Some(&stamp) {
+            return Ok(());
+        }
+        crate::packages::verify_cli_hash(core).await?;
+        *self.verified.write().await = Some(stamp);
+        Ok(())
     }
 
     pub async fn query(
@@ -70,6 +95,7 @@ impl CliQuery {
             }
         }
         let core = resolve_core(&self.data_dir, self.core_override.as_deref())?;
+        self.ensure_cli_verified(&core).await?;
         let cli = core.cli.ok_or(ApiError::CoreMissing)?;
         match run_cli(&cli, &portal, subcommand, self.timeout).await {
             Ok(data) => {

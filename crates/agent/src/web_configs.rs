@@ -137,6 +137,23 @@ impl WebConfigs {
         }
     }
 
+    /// 与包删除门禁共享的屏障：web-config 启动持此锁，删除活跃内核版本也持此锁，
+    /// 避免「删除检查通过后 web-config 又用被删版本启动」的竞态。
+    pub async fn exclusive_start(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.start_lock.lock().await
+    }
+
+    /// 是否有任一 web-config 内核进程登记为存活。保守口径（崩溃但未回收的 pid
+    /// 仍算运行），确保删除不会把树从尚未回收的进程下抽走。
+    pub async fn any_running(&self) -> bool {
+        self.state
+            .lock()
+            .await
+            .processes
+            .values()
+            .any(|process| process.pid.is_some())
+    }
+
     fn state_path(&self) -> PathBuf {
         self.data_dir.join("state/web-configs.json")
     }
@@ -251,6 +268,8 @@ impl WebConfigs {
             item
         };
         let core = crate::packages::resolve_in(&self.core_roots)?;
+        // 启动前按发布清单校验内核哈希（仅清单内版本；override/本地版本跳过）
+        crate::packages::verify_core_hash(&core).await?;
         let settings = self.settings.get().await;
         let log_dir = self.log_dir();
         storage::ensure_dir(&log_dir).await?;
@@ -935,6 +954,20 @@ while true; do sleep 0.1; done
         assert_eq!(kept.pid, Some(kept_pid));
         assert_eq!(unsafe { libc::kill(removed_pid as i32, 0) }, -1);
         store.stop("keep").await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn any_running_tracks_web_config_processes() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = install_core(&dir.path().join("core"), ARG_RECORDING_CORE);
+        let data = dir.path().join("data");
+        let (store, _settings) = app(&data, Some(core)).await;
+        store.replace(vec![input("web")]).await.unwrap();
+        assert!(!store.any_running().await);
+        store.start("web").await.unwrap();
+        assert!(store.any_running().await);
+        store.stop("web").await.unwrap();
+        assert!(!store.any_running().await);
     }
 
     #[tokio::test]

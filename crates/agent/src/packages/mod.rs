@@ -457,6 +457,55 @@ pub(crate) fn resolve_in(roots: &[PathBuf]) -> Result<CorePaths, ApiError> {
     best.map(|(_, paths)| paths).ok_or(ApiError::CoreMissing)
 }
 
+/// Verifies `paths.core` against the release manifest when the version is
+/// listed. Unknown versions (operator override / flat builtin / local build)
+/// cannot be pinned to a known digest and are skipped. Called before spawning a
+/// kernel so a post-install rewritten binary is refused.
+pub(crate) async fn verify_core_hash(paths: &CorePaths) -> Result<(), ApiError> {
+    let Some(pkg) = manifest::lookup(&paths.version) else {
+        return Ok(());
+    };
+    verify_file_sha256(&paths.core, pkg.core, "easytier-core").await
+}
+
+/// Same as [`verify_core_hash`] for `easytier-cli`, when the release ships it.
+pub(crate) async fn verify_cli_hash(paths: &CorePaths) -> Result<(), ApiError> {
+    let Some(pkg) = manifest::lookup(&paths.version) else {
+        return Ok(());
+    };
+    match &paths.cli {
+        Some(cli) => verify_file_sha256(cli, pkg.cli, "easytier-cli").await,
+        None => Ok(()),
+    }
+}
+
+async fn verify_file_sha256(path: &Path, expected: &str, label: &str) -> Result<(), ApiError> {
+    let actual = sha256_file(path)
+        .await
+        .map_err(|error| ApiError::Internal(format!("读取 {label} 失败: {error}")))?;
+    if actual != expected {
+        return Err(ApiError::Internal(format!("{label} 哈希校验失败")));
+    }
+    Ok(())
+}
+
+/// Streaming SHA-256 of a file; used to pin the kernel/CLI before exec.
+pub(crate) async fn sha256_file(path: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    use tokio::io::AsyncReadExt;
+    let mut file = tokio::fs::File::open(path).await?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer).await?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
 /// Candidate kernels under one root: the root itself when it directly holds
 /// `easytier-core` (version = directory name), plus every `<version>/` subdir
 /// that does. A missing `easytier-cli` only drops the CLI, never the candidate.
@@ -532,6 +581,30 @@ mod tests {
             write_exec(&dir.join("easytier-cli"), "#!/bin/sh\n");
         }
         dir
+    }
+
+    #[tokio::test]
+    async fn verify_core_hash_rejects_tampered_manifest_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("core");
+        // v2.6.4 is in the manifest; arbitrary bytes must fail the digest check.
+        let vdir = root.join("v2.6.4");
+        std::fs::create_dir_all(&vdir).unwrap();
+        write_exec(&vdir.join("easytier-core"), "#!/bin/sh\n");
+        let resolved = resolve_in(&[root]).unwrap();
+        assert!(verify_core_hash(&resolved).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn verify_core_hash_skips_unknown_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("core");
+        let vdir = root.join("v9.9.9");
+        std::fs::create_dir_all(&vdir).unwrap();
+        write_exec(&vdir.join("easytier-core"), "#!/bin/sh\n");
+        let resolved = resolve_in(&[root]).unwrap();
+        assert!(verify_core_hash(&resolved).await.is_ok());
+        assert!(verify_cli_hash(&resolved).await.is_ok());
     }
 
     #[test]

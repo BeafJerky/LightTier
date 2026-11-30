@@ -263,6 +263,8 @@ impl Supervisor {
         }
         let document = self.configs.get(id).await?;
         let core = crate::packages::resolve_in(&self.core_roots)?;
+        // 启动前按发布清单校验内核哈希（仅清单内版本；override/本地版本跳过）
+        crate::packages::verify_core_hash(&core).await?;
         let parsed = parse_core_config(&document.toml)?;
         let settings = self.settings.get().await;
 
@@ -1101,8 +1103,8 @@ while true; do sleep 0.1; done
         let dir = tempfile::tempdir().unwrap();
         let root_a = dir.path().join("a");
         let root_b = dir.path().join("b");
-        let old = install_core(&root_a, "v2.5.0", ARG_RECORDING_CORE);
-        let new = install_core(&root_b, "v2.6.4", ARG_RECORDING_CORE);
+        let old = install_core(&root_a, "v9.9.8", ARG_RECORDING_CORE);
+        let new = install_core(&root_b, "v9.9.9", ARG_RECORDING_CORE);
         let data = dir.path().join("data");
         let (configs, settings) = store(&data).await;
         configs
@@ -1114,7 +1116,7 @@ while true; do sleep 0.1; done
         let roots = vec![root_a, root_b];
         assert_eq!(
             crate::packages::resolve_in(&roots).unwrap().version,
-            "v2.6.4"
+            "v9.9.9"
         );
         let supervisor = Supervisor::load_with_roots(&data, roots, configs.clone(), settings)
             .await
@@ -1130,6 +1132,26 @@ while true; do sleep 0.1; done
         );
         assert!(!old.join("args.txt").exists());
         supervisor.stop("home").await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn start_refuses_tampered_manifest_core() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("core");
+        // v2.6.4 属发布清单；伪造脚本字节与清单哈希不符，启动应被拒绝。
+        install_core(&root, "v2.6.4", ARG_RECORDING_CORE);
+        let data = dir.path().join("data");
+        let (configs, settings) = store(&data).await;
+        configs
+            .put("home", "rpc_portal = \"127.0.0.1:15933\"\n", None)
+            .await
+            .unwrap();
+        let supervisor = Supervisor::load_with_roots(&data, vec![root], configs, settings)
+            .await
+            .unwrap();
+        let err = supervisor.start("home").await.unwrap_err();
+        // 哈希校验失败以 internal 错误拒绝启动（spawn 前拦截）
+        assert_eq!(err.code(), "internal");
     }
 
     #[tokio::test]

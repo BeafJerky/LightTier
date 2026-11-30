@@ -189,18 +189,30 @@ pub async fn delete(
         let _barrier = state.supervisor.exclusive_start().await;
         // Anything read before the acquisition is stale by now: a start may have
         // registered a running instance while this request waited for the lock.
-        if state.packages.active_version().as_deref() == Some(version.as_str()) {
-            let running = state
+        let active = state.packages.active_version().as_deref() == Some(version.as_str());
+        // web-config 进程同样运行活跃内核：持其 start_lock，避免删除与启动交错。
+        let web_barrier = if active {
+            Some(state.web_configs.exclusive_start().await)
+        } else {
+            None
+        };
+        if active {
+            let mut running = state
                 .supervisor
                 .snapshots()
                 .await?
                 .iter()
                 .any(|instance| instance.running);
+            if !running {
+                running = state.web_configs.any_running().await;
+            }
             if running {
                 return Err(ApiError::InstanceRunning);
             }
         }
         state.packages.remove(&version).await?;
+        // 先放 web 屏障，再放 supervisor 屏障（作用域结束时释放）。
+        drop(web_barrier);
     }
     // The barrier is released before the audit append and the response: holding
     // it across unrelated I/O would stall every instance operation behind a slow
