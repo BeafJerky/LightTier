@@ -185,6 +185,28 @@ curl -s -b /tmp/lt.cookies -H "Origin: $ORIGIN" -H 'Content-Type: application/js
 
 部署到反向代理后请配置：代理透传原始 `Host`（nginx `proxy_set_header Host $http_host;`），或在代理层同时重写 `Origin` 为同名 authority。当前没有可关闭该校验的配置项。
 
+## 子路径托管（如 `/lighttier`）
+
+前端按**相对基址**构建（`VITE_BASE_PATH=./`），`index.html` 与 API 均相对文档解析，因此**同一份镜像**既能根路径访问（`http://host:17800/`），也能挂到子路径（`http://host:5666/lighttier/`，如 fnOS 反代 / FN Connect 路径）。
+
+要求：
+
+- **访问 URL 必须以 `/` 结尾**（`/lighttier/`）。相对资源/接口以文档目录为基准解析；`/lighttier`（无尾斜杠）会解析到上一级，导致 404。
+- 反代**去掉前缀**转发到 agent（agent 自身仍按根路径 `/` 提供），并**保留原始 `Host`**（同源下 `Origin==Host` 自动满足，无需改 Origin）。
+- 外网访问加 TLS 并设 `LT_COOKIE_SECURE=1`。
+
+nginx 示例：
+
+```nginx
+location /lighttier/ {
+    proxy_set_header Host $http_host;      # 保留 Host，满足同源 CSRF 校验
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_pass http://127.0.0.1:17800/;    # 末尾 /，去掉 /lighttier 前缀
+}
+```
+
+`proxy_pass` 行末的 `/` 会剥离 `location` 前缀；缺了它 agent 会收到 `/lighttier/api/...` 而 404。子路径下 API 落在 `/lighttier/api/v1/...`。
+
 ## 仅供开发 / 内网
 
 默认凭据仅供本地测试；除设置 `LT_COOKIE_SECURE=1` 外，会话 cookie 不带 `Secure`。不要把服务直接暴露到 localhost 之外，需要外部访问时应在前置反向代理上启用 TLS。

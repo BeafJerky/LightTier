@@ -89,15 +89,29 @@ const notify = (handler: Handler | null): void => {
   }
 }
 
+/**
+ * 相对基址：让同一份构建在根路径 `/` 与子路径（如 `/lightier/`）下都能工作。
+ * `VITE_BASE_PATH` 为 `./`（pro 构建）时 BASE_URL 即 `./`，请求相对文档解析；
+ * 为 `/`（dev）时保持绝对，行为与改造前完全一致。
+ */
+const API_BASE = import.meta.env.BASE_URL || '/'
+
+const withBase = (path: string): string => {
+  if (!path.startsWith('/')) return path
+  if (API_BASE === '/') return path
+  return `${API_BASE.replace(/\/+$/, '')}${path}`
+}
+
 const buildUrl = (path: string, query?: Record<string, QueryValue>): string => {
-  if (!query) return path
+  const based = withBase(path)
+  if (!query) return based
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
     if (value === null || value === undefined) continue
     params.set(key, String(value))
   }
   const search = params.toString()
-  return search ? `${path}?${search}` : path
+  return search ? `${based}?${search}` : based
 }
 
 const readErrorBody = async (

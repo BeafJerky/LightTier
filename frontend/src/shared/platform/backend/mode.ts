@@ -14,6 +14,12 @@ export type BackendMode = 'native' | 'mock' | 'agent' | 'offline'
 /** agent 模式探测端点：免鉴权，仅返回版本与能力位 */
 export const META_PROBE_PATH = '/api/v1/meta'
 
+/** 按构建基址解析探测地址：pro（`./`）下相对文档，根路径与子路径都可用 */
+const probeUrl = (): string => {
+  const base = import.meta.env.BASE_URL || '/'
+  return base === '/' ? META_PROBE_PATH : `${base.replace(/\/+$/, '')}${META_PROBE_PATH}`
+}
+
 /** 探测超时（毫秒）；导出以便单测锁定 3s 契约 */
 export const META_PROBE_TIMEOUT_MS = 3000
 
@@ -69,7 +75,7 @@ const isMetaPayload = (payload: unknown): boolean => {
  */
 const probeAgent = async (): Promise<boolean> => {
   try {
-    const response = await fetch(META_PROBE_PATH, {
+    const response = await fetch(probeUrl(), {
       method: 'GET',
       credentials: 'same-origin',
       signal: AbortSignal.timeout(META_PROBE_TIMEOUT_MS)
