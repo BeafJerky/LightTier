@@ -1315,8 +1315,9 @@ fn remember_service_snapshot(service_name: &str, key: &str, values: &[String]) {
         .lock()
         .unwrap_or_else(|error| error.into_inner());
     if !snapshots.contains_key(service_name) && snapshots.len() >= 32 {
-        if let Some(oldest) = snapshots.keys().next().cloned() {
-            snapshots.remove(&oldest);
+        // HashMap 无序：淘汰任意一条以限制内存占用（并非严格“最旧”）。
+        if let Some(evicted) = snapshots.keys().next().cloned() {
+            snapshots.remove(&evicted);
         }
     }
     snapshots
