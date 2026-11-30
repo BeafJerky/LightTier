@@ -77,8 +77,10 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     }, remaining)
   }
 
-  const failServiceProgress = (errorKey: string) => {
-    serviceSwitch.error = t(errorKey)
+  const failServiceProgress = (errorKey: string, detail?: string | null) => {
+    const base = t(errorKey)
+    // 透出后端错误明细（如有），避免只剩笼统的“失败”
+    serviceSwitch.error = detail ? `${base}：${detail}` : base
     serviceSwitch.running = false
   }
 
@@ -364,12 +366,18 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     await updateRunningList({ force: true })
   }
 
-  // 强制结束无响应的 NSSM 宿主并刷新状态；返回清理结果
+  // 强制结束无响应的 NSSM 宿主并刷新状态；返回清理结果与错误明细
   const forceCleanupAndRefresh = async (configName: string) => {
-    const result = await forceCleanupService(configName).catch(() => null)
+    let result: Awaited<ReturnType<typeof forceCleanupService>> | null = null
+    let error: string | null = null
+    try {
+      result = await forceCleanupService(configName)
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : String(caught)
+    }
     await loadServiceStatus(configName, true)
     if (result?.removed) applyServiceStatus(configName, 'notInstalled')
-    return result
+    return { result, error }
   }
 
   const forceCleanupDone = (result: { removed: boolean; state: string } | null): boolean =>
@@ -385,7 +393,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     )
     if (!confirmed) return
     beginServiceProgress('newConfig.forceCleanupTitle', 'newConfig.forceCleanupStep')
-    const result = await forceCleanupAndRefresh(configName)
+    const { result, error } = await forceCleanupAndRefresh(configName)
     if (forceCleanupDone(result)) {
       if (result?.removed) {
         clearServiceStatusCache(SERVICE_STATUS_SCOPE, configName)
@@ -393,7 +401,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
       }
       finishServiceProgress('newConfig.forceCleanupDone')
     } else {
-      failServiceProgress('newConfig.forceCleanupFailed')
+      failServiceProgress('newConfig.forceCleanupFailed', error)
     }
     await updateRunningList({ force: true })
   }
@@ -411,11 +419,13 @@ export function useConfigServices(options: UseConfigServicesOptions) {
     }
     await loadServiceStatus(configName, true)
     if (!ok && currentServiceStatus.value === 'stopping') {
+      let cleanupError: string | null = null
       if (easyTierStore.autoForceCleanupStuckService) {
         serviceSwitch.step = t('newConfig.autoForceCleanupStep')
-        const result = await forceCleanupAndRefresh(configName)
-        if (forceCleanupDone(result)) {
-          if (result?.removed) {
+        const cleaned = await forceCleanupAndRefresh(configName)
+        cleanupError = cleaned.error
+        if (forceCleanupDone(cleaned.result)) {
+          if (cleaned.result?.removed) {
             clearServiceStatusCache(SERVICE_STATUS_SCOPE, configName)
             serviceManagerMap.value.set(configName, 'none')
           }
@@ -423,7 +433,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
         }
       }
       if (!ok) {
-        failServiceProgress('newConfig.svcProgressStopPending')
+        failServiceProgress('newConfig.svcProgressStopPending', cleanupError)
         await updateRunningList({ force: true })
         return
       }
@@ -469,6 +479,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
         await updateRunningList({ force: true })
       } else {
         // 卸载卡住：服务通常已被标记删除，仅剩无响应的 NSSM 宿主
+        let cleanupError: string | null = null
         if (
           easyTierStore.autoForceCleanupStuckService &&
           (currentServiceStatus.value === 'stopping' ||
@@ -477,7 +488,8 @@ export function useConfigServices(options: UseConfigServicesOptions) {
         ) {
           serviceSwitch.step = t('newConfig.autoForceCleanupStep')
           const cleaned = await forceCleanupAndRefresh(configName)
-          if (forceCleanupDone(cleaned)) {
+          cleanupError = cleaned.error
+          if (forceCleanupDone(cleaned.result)) {
             applyServiceStatus(configName, 'notInstalled')
             clearServiceStatusCache(SERVICE_STATUS_SCOPE, configName)
             serviceManagerMap.value.set(configName, 'none')
@@ -486,7 +498,7 @@ export function useConfigServices(options: UseConfigServicesOptions) {
             return
           }
         }
-        failServiceProgress('newConfig.svcProgressUninstallFailed')
+        failServiceProgress('newConfig.svcProgressUninstallFailed', cleanupError)
         await loadServiceStatus(configName, true)
       }
     } catch {

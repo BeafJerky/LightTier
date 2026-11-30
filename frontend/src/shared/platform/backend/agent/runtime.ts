@@ -113,6 +113,16 @@ const fallbackSide = (
   return previous ? { ...previous, stale: true, error } : { ...EMPTY_SIDE, stale: true, error }
 }
 
+/** 清理已删除配置的监控缓存，避免模块级 Map 随配置增删无界增长。 */
+const pruneMonitorCaches = (catalog: string[]): void => {
+  const keep = new Set(catalog)
+  for (const cache of [lastNodeValues, lastPeerValues]) {
+    for (const id of [...cache.keys()]) {
+      if (!keep.has(id)) cache.delete(id)
+    }
+  }
+}
+
 const finiteOr = (value: unknown, fallback: number): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback
 
@@ -136,11 +146,14 @@ export const agentRuntime: Backend['runtime'] = {
     const instances = snapshots
       .filter((snapshot) => snapshot.running === true)
       .map(toRuntimeInstance)
+    const catalog = catalogFrom(wire)
+    // catalog 含全部合法配置 id（含已停止）：不在其中的监控缓存已无主，清理掉
+    pruneMonitorCaches(catalog)
     const snapshot: RuntimeSnapshot = {
       revision: ++revisionSeq,
       updatedAt: Date.now(),
       instances,
-      catalog: catalogFrom(wire)
+      catalog
     }
     return snapshot
   },

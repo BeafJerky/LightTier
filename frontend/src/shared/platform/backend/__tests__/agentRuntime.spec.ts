@@ -37,6 +37,44 @@ describe('agentRuntime', () => {
     vi.unstubAllGlobals()
   })
 
+  it('instances：catalog 收缩时清理已删除配置的监控缓存', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        instances: [
+          { id: 'a', running: true, pid: 1 },
+          { id: 'b', running: true, pid: 2 }
+        ],
+        catalog: ['a', 'b']
+      })
+    )
+    await agentRuntime.instances()
+
+    // 为 b 缓存一份监控数据
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        node: { stale: false, data: { ok: true } },
+        peers: { stale: false, data: { ok: true } }
+      })
+    )
+    const b1 = await agentRuntime.monitor('b')
+    expect(b1.node.data).toEqual({ ok: true })
+
+    // catalog 收缩到只剩 a → 应清理 b 的缓存
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        instances: [{ id: 'a', running: true, pid: 1 }],
+        catalog: ['a']
+      })
+    )
+    await agentRuntime.instances()
+
+    // 之后 b 的监控请求失败：缓存已清 → 返回空数据而非陈旧的 {ok:true}
+    fetchMock.mockRejectedValueOnce(new Error('network down'))
+    const b2 = await agentRuntime.monitor('b')
+    expect(b2.node.data).toBeNull()
+    expect(b2.node.stale).toBe(true)
+  })
+
   it('instances：只投影运行中实例，catalog 含运行中与已停止配置', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(200, {
