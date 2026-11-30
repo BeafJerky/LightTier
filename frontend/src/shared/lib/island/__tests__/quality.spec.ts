@@ -18,38 +18,53 @@ describe('classifyQuality', () => {
 })
 
 describe('QualityEpisode', () => {
-  it('连续两次 poor 才进入异常，只触发一次', () => {
+  it('连续两次 poor 且跨度满 10s 才进入异常，只触发一次', () => {
     const episode = new QualityEpisode()
-    expect(episode.push('poor')).toBeNull()
-    expect(episode.push('poor')).toBe('enter')
-    expect(episode.push('poor')).toBeNull()
+    expect(episode.push('poor', 1_000)).toBeNull()
+    expect(episode.push('poor', 11_000)).toBe('enter')
+    expect(episode.push('poor', 21_000)).toBeNull()
     expect(episode.active).toBe(true)
+  })
+
+  it('两次 poor 间隔不足 10s 时继续等待，持续劣化后仍会提示', () => {
+    const episode = new QualityEpisode()
+    expect(episode.push('poor', 1_000)).toBeNull()
+    expect(episode.push('poor', 4_000)).toBeNull()
+    expect(episode.push('poor', 7_000)).toBeNull()
+    expect(episode.push('poor', 11_000)).toBe('enter')
+  })
+
+  it('采样断档超过 15s 后清空连续计数，不沿用断档前的 poor', () => {
+    const episode = new QualityEpisode()
+    expect(episode.push('poor', 1_000)).toBeNull()
+    expect(episode.push('poor', 20_000)).toBeNull()
+    expect(episode.push('poor', 30_000)).toBe('enter')
   })
 
   it('中间夹一次 fair 会重置连续计数', () => {
     const episode = new QualityEpisode()
-    episode.push('poor')
-    episode.push('fair')
-    expect(episode.push('poor')).toBeNull()
+    episode.push('poor', 1_000)
+    episode.push('fair', 5_000)
+    expect(episode.push('poor', 9_000)).toBeNull()
     expect(episode.active).toBe(false)
   })
 
   it('连续两次 good 才恢复', () => {
     const episode = new QualityEpisode()
-    episode.push('poor')
-    episode.push('poor')
-    expect(episode.push('good')).toBeNull()
-    expect(episode.push('good')).toBe('recover')
+    episode.push('poor', 1_000)
+    episode.push('poor', 11_000)
+    expect(episode.push('good', 21_000)).toBeNull()
+    expect(episode.push('good', 31_000)).toBe('recover')
     expect(episode.active).toBe(false)
   })
 
   it('恢复后可以再次进入异常', () => {
     const episode = new QualityEpisode()
-    episode.push('poor')
-    episode.push('poor')
-    episode.push('good')
-    episode.push('good')
-    episode.push('poor')
-    expect(episode.push('poor')).toBe('enter')
+    episode.push('poor', 1_000)
+    episode.push('poor', 11_000)
+    episode.push('good', 21_000)
+    episode.push('good', 31_000)
+    episode.push('poor', 41_000)
+    expect(episode.push('poor', 51_000)).toBe('enter')
   })
 })

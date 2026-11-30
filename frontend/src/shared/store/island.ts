@@ -2,7 +2,12 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { t } from '@/shared/i18n/t'
 import { diffRunningNames, ExpectedStops } from '@/shared/lib/island/health'
-import { classifyQuality, QualityEpisode, type QualitySample } from '@/shared/lib/island/quality'
+import {
+  classifyQuality,
+  QUALITY_STARTUP_GRACE_MS,
+  QualityEpisode,
+  type QualitySample
+} from '@/shared/lib/island/quality'
 import {
   createNotice,
   dismissNotice,
@@ -41,6 +46,8 @@ export const useIslandStore = defineStore(
     let updateGeneration = 0
     const expectedStops = new ExpectedStops()
     const qualityEpisodes = new Map<string, QualityEpisode>()
+    /** 启动宽限截止时间：建链阶段的采样不参与质量判定 */
+    const qualityGraceUntil = new Map<string, number>()
 
     const current = computed(() => queueState.value.current)
     const queueLength = computed(() => queueState.value.queue.length)
@@ -127,12 +134,14 @@ export const useIslandStore = defineStore(
 
       for (const name of diff.started) {
         qualityEpisodes.delete(name)
+        qualityGraceUntil.set(name, Date.now() + QUALITY_STARTUP_GRACE_MS)
         dismissSource(`quality:${name}`)
       }
 
       for (const name of diff.stopped) {
         const expected = expectedStops.consume(name)
         qualityEpisodes.delete(name)
+        qualityGraceUntil.delete(name)
         dismissSource(`quality:${name}`)
         if (expected) continue
         notify({
@@ -158,6 +167,12 @@ export const useIslandStore = defineStore(
     }
 
     function reportQuality(name: string, sample: QualitySample): void {
+      // 刚启动/重启的实例仍在建链，短暂高延迟不代表质量下降
+      const graceUntil = qualityGraceUntil.get(name)
+      if (graceUntil !== undefined) {
+        if (Date.now() < graceUntil) return
+        qualityGraceUntil.delete(name)
+      }
       let episode = qualityEpisodes.get(name)
       if (!episode) {
         episode = new QualityEpisode()
@@ -179,6 +194,7 @@ export const useIslandStore = defineStore(
 
     function forgetQuality(name: string): void {
       qualityEpisodes.delete(name)
+      qualityGraceUntil.delete(name)
     }
 
     function absorbManagerRelease(version: string): void {
@@ -226,6 +242,7 @@ export const useIslandStore = defineStore(
       settings.value = { ...settings.value, enabled: value }
       if (!value) {
         qualityEpisodes.clear()
+        qualityGraceUntil.clear()
         queueState.value = { current: null, queue: [] }
         expanded.value = false
       }

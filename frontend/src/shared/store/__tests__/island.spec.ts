@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useIslandStore } from '@/shared/store/island'
 import { createDefaultIslandSettings } from '@/shared/lib/island/settings'
@@ -23,15 +23,21 @@ const poor: QualitySample = { avgLatencyMs: 180, lossRate: 0, peerCount: 2 }
 
 const reportPoorTwice = (store: ReturnType<typeof useIslandStore>, name = 'home') => {
   store.reportQuality(name, poor)
+  vi.advanceTimersByTime(10_000)
   store.reportQuality(name, poor)
 }
 
 describe('island quality lifecycle', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    vi.useFakeTimers({ now: new Date('2026-11-30T10:00:00Z') })
   })
 
-  it('实例停止时清除质量通知，重新启动后重新累计两次劣化', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('实例停止时清除质量通知，重新启动后度过宽限期再重新累计两次劣化', () => {
     const store = useIslandStore()
     store.markBaseline(['home'])
     reportPoorTwice(store)
@@ -42,7 +48,27 @@ describe('island quality lifecycle', () => {
     expect(store.queueState.queue.some((notice) => notice.type === 'quality')).toBe(false)
 
     store.applyRunningNames(['home'])
+    // 启动宽限期内（30s）的采样不参与判定
     reportPoorTwice(store)
+    expect(store.current?.type).not.toBe('quality')
+
+    vi.advanceTimersByTime(30_000)
+    reportPoorTwice(store)
+    expect(store.current?.type).toBe('quality')
+  })
+
+  it('监控页 3s 采样时，启动瞬时的短暂劣化不提示，持续满 10s 才提示', () => {
+    const store = useIslandStore()
+    store.markBaseline(['home'])
+    for (const _ of [0, 1, 2]) {
+      store.reportQuality('home', poor)
+      vi.advanceTimersByTime(3_000)
+    }
+    store.reportQuality('home', poor) // t=9s：跨度不足 10s
+    expect(store.current).toBeNull()
+
+    vi.advanceTimersByTime(3_000)
+    store.reportQuality('home', poor) // t=12s：持续劣化，提示
     expect(store.current?.type).toBe('quality')
   })
 
