@@ -75,15 +75,35 @@
       </div>
     </div>
 
-    <!-- agent 模式没有应用内更新能力：保留检查更新入口，至少引流到 Release 页 -->
+    <!-- agent 模式无应用内更新：先检查是否确有新版本，再给出 Release 入口 -->
     <div v-if="capabilities && !capabilities.update" class="sd-row">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.checkUpdate') }}</span>
-        <span class="sd-row-desc">{{ t('newSettings.agentUpdateDesc') }}</span>
+        <span class="sd-row-desc">{{
+          latestManagerVersion || updateCheckError ? updateDesc : t('newSettings.agentUpdateDesc')
+        }}</span>
       </div>
       <div class="sd-btn-group">
-        <LtButton type="button" variant="ghost" @click="handleOpenManagerReleases">
-          {{ t('newSettings.goRelease') }}
+        <span
+          v-if="latestManagerVersion && !updateCheckError"
+          class="sd-core-ver-tag"
+          :class="{ 'sd-core-ver-ok': hasManagerUpdate }"
+          >{{ latestManagerVersion }}</span
+        >
+        <LtButton
+          v-if="hasManagerUpdate"
+          type="button"
+          variant="primary"
+          @click="handleOpenManagerReleases"
+          >{{ t('newSettings.goRelease') }}</LtButton
+        >
+        <LtButton
+          type="button"
+          variant="ghost"
+          @click="handleCheckUpdate"
+          :disabled="checkingUpdate"
+        >
+          {{ checkingUpdate ? t('newCommon.checking') : t('newSettings.checkUpdate') }}
         </LtButton>
       </div>
     </div>
