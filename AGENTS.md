@@ -21,9 +21,9 @@ LightTier 是 Vue 3.5 + Tauri 2 的 EasyTier 内核可视化桌面管理器。�
 
 ## 项目结构
 
-`frontend/src/` 按功能切片分层：`app/`（启动、路由、布局、全局资源）→ `features/`（instances、configs、web-configs、settings、themes）→ `entities/`（领域类型与纯规则）+ `shared/`（ui、lib、i18n、constants、composables、platform、store）。依赖单向：feature 之间禁止互相 import；`shared/**` 与 `entities/**` 不得反向依赖 `app/` 或 `features/`（ESLint `no-restricted-imports` 强制）。
+`frontend/src/` 按功能切片分层：`app/`（启动、路由、布局、全局资源）→ `features/`（instances、configs、web-configs、settings、themes、agent、auth）→ `entities/`（领域类型与纯规则）+ `shared/`（ui、lib、i18n、constants、composables、platform、store）。依赖单向：feature 之间禁止互相 import；`shared/**` 与 `entities/**` 不得反向依赖 `app/` 或 `features/`（ESLint `no-restricted-imports` 强制）。
 
-Rust 侧为 Cargo workspace（根清单 `Cargo.toml`）：`src-tauri/` 是 Tauri 应用壳，`src/commands/` 只保留 `#[tauri::command]` 薄包装并在 `lib.rs` 统一注册；实现位于 `crates/core`（lighttier-core：日志/端口/外链）、`crates/desktop`（lighttier-desktop：进程与更新安装，桌面 target）、`crates/android`（lighttier-android：进程内内核 instance/rpc/vpn，Android target）。依赖方向 `src-tauri → crates/*`，crates 之间不互相依赖；新增命令时同步更新 `lib.rs` 注册列表与 capability 声明。
+Rust 侧为 Cargo workspace（根清单 `Cargo.toml`）：`src-tauri/` 是 Tauri 应用壳，`src/commands/` 只保留 `#[tauri::command]` 薄包装并在 `lib.rs` 统一注册；实现位于 `crates/core`（lighttier-core：内核清单校验/哈希、日志/端口/外链）、`crates/desktop`（lighttier-desktop：进程与更新安装，桌面 target）、`crates/runtime`（lighttier-runtime：运行态监控服务）、`crates/android`（lighttier-android：进程内内核 instance/rpc/vpn，Android target）。另有独立 crate `crates/agent`（lighttier-agent：fnOS/Linux Web 配置服务，非 workspace 成员，经 WSL/docker 构建）。依赖方向 `src-tauri → crates/*`，通用能力下沉 `crates/core`；`crates/runtime` 仅在 Android target 引用 `crates/android`，其余 crate 之间不横向依赖。新增命令时同步更新 `lib.rs` 注册列表与 capability 声明。
 
 Tauri CLI 固定读取 `src-tauri`（含 `gen/android`），前端产物入口为 `frontendDist: "../frontend/dist"`，不要改名或外移 `src-tauri`。
 

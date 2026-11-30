@@ -131,12 +131,14 @@ export function useConfigServices(options: UseConfigServicesOptions) {
       case 'unknown':
         return t('newSettings.unknown')
       default:
-        return key
+        // 未知状态归一到“未知”文案，避免把内部 key 直接展示给用户
+        return t('newSettings.unknown')
     }
   }
 
-  const formatCompatIssues = (issues: { code: string; params?: Record<string, any> }[]): string =>
-    issues.map((i) => t(`coreCompat.${i.code}`, i.params || {})).join('\n')
+  const formatCompatIssues = (
+    issues: { code: string; params?: Record<string, unknown> }[]
+  ): string => issues.map((i) => t(`coreCompat.${i.code}`, i.params || {})).join('\n')
 
   const applyServiceStatus = (configFileName: string, status: string) => {
     serviceStatusMap.value.set(configFileName, status)

@@ -560,7 +560,7 @@ pub fn event_category(id: u32) -> &'static str {
         1010 => "launch-failed",
         1011 | 1023 | 1027 => "kill",
         1013 => "app-exit",
-        1014 | 1015 | 1016 => "restart",
+        1014..=1016 => "restart",
         1034 => "throttle",
         1035 => "resume",
         1040 | 1041 => "control",
@@ -718,7 +718,7 @@ fn query_events(service_name: &str, max_events: Option<u32>) -> Result<Vec<Servi
         events.retain(|event| event.data.iter().any(|value| value == service_name));
         events.sort_by_key(|event| {
             event_epoch_ms(&event.time)
-                .map(|time| std::cmp::Reverse(time))
+                .map(std::cmp::Reverse)
                 .unwrap_or(std::cmp::Reverse(0))
         });
         events.truncate(limit as usize);

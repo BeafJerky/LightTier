@@ -1568,9 +1568,8 @@ fn run_verified_nssm_raw(program: &Path, args: &[String]) -> Result<CommandResul
     let mut command = Command::new(program);
     command.args(args);
     super::exec::hide_console(&mut command);
-    let raw = run_with_timeout(command, NSSM_COMMAND_TIMEOUT).map_err(|error| {
+    let raw = run_with_timeout(command, NSSM_COMMAND_TIMEOUT).inspect_err(|error| {
         log_nssm_spawn_failure(args, &std::io::Error::other(error.clone()));
-        error
     })?;
     let result = CommandResult {
         code: raw.code,
@@ -2740,19 +2739,15 @@ fn run_start_sequence(
                 ));
             }
         }
-        return run(start)
-            .map_err(|error| {
-                rollback_migration(
-                    &mut run,
-                    service_name,
-                    &attempted,
-                    format!("SCM start 失败: {error}"),
-                )
-            })
-            .map(|result| {
-                // start 的退出码不是最终成功依据；保留原结果供上层轮询 SCM 状态。
-                result
-            });
+        // start 的退出码不是最终成功依据；保留原结果供上层轮询 SCM 状态。
+        return run(start).map_err(|error| {
+            rollback_migration(
+                &mut run,
+                service_name,
+                &attempted,
+                format!("SCM start 失败: {error}"),
+            )
+        });
     }
     // start 的退出码不是最终成功依据；保留原结果供上层轮询 SCM 状态。
     run(start).map_err(|error| format!("SCM start 失败: {error}"))
