@@ -13,7 +13,7 @@ deploy/fnos/
     ├── ICON.PNG, ICON_256.PNG
     ├── app/
     │   ├── docker/docker-compose.yaml
-    │   └── ui/config         # 应用中心入口（iframe，端口 17800）
+    │   └── ui/config         # 统一网关入口（iframe，/app/lighttier/）
     ├── cmd/                  # common.sh + 9 个生命周期脚本
     ├── config/{privilege,resource}
     └── wizard/{install,config,uninstall}
@@ -52,6 +52,12 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
   ```bash
   sudo docker exec -it lighttier lighttier-agent reset-password
   ```
+
+## 访问入口
+
+- 桌面与应用设置里只注册统一网关入口（`/app/lighttier/`，走 fnOS 登录态，兼容 FN Connect / HTTPS 域名）。
+- 直连 `http://<NAS>:17800` 仍然可用（手工访问、反代、排障），但不再单独注册为桌面图标或设置条目。
+- 统一网关要求 fnOS ≥ 1.1.3100（见 `manifest` 的 `os_min_version`），低于该版本的 fnOS 无法安装本包。
 
 ## 升级 / 配置 / 卸载
 

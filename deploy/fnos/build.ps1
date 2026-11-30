@@ -141,10 +141,14 @@ try {
     Assert ($packedCompose -match 'LT_BIND=0\.0\.0\.0:17800') "compose LT_BIND port != 17800"
 
     $uiConfig = Read-Text (Join-Path $appOut "ui/config") | ConvertFrom-Json
-    $entry = $uiConfig.'.url'.'lighttier.Application'
-    Assert ($entry.port -eq "17800") "ui/config port '$($entry.port)' != 17800"
+    $entry = $uiConfig.'.url'.'lighttier.Gateway'
+    Assert ($entry.gatewayPrefix -eq "/app/lighttier") "ui/config gatewayPrefix '$($entry.gatewayPrefix)' != /app/lighttier"
+    Assert ($entry.gatewaySocket -eq "app.sock") "ui/config gatewaySocket '$($entry.gatewaySocket)' != app.sock"
+    Assert ($entry.url -eq "/app/lighttier/") "ui/config gateway url must end with slash"
     Assert ($entry.type -eq "iframe") "ui/config type must be iframe"
     Assert ($entry.icon -eq "images/icon_{0}.png") "ui/config icon pattern wrong"
+    Assert ($null -eq $uiConfig.'.url'.'lighttier.Application') "ui/config must not declare the direct-port entry"
+    Assert ($packedManifest -match "(?m)^desktop_applaunchname\s*=\s*lighttier\.Gateway\s*$") "desktop_applaunchname must be lighttier.Gateway"
     Assert (Test-Path (Join-Path $appOut "ui/images/icon_64.png")) "ui icon_64 missing"
     Assert (Test-Path (Join-Path $appOut "ui/images/icon_256.png")) "ui icon_256 missing"
 

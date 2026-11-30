@@ -1,14 +1,5 @@
 {
     ".url": {
-        "lighttier.Application": {
-            "title": "LightTier",
-            "icon": "images/icon_{0}.png",
-            "type": "iframe",
-            "protocol": "http",
-            "port": "17800",
-            "url": "/",
-            "allUsers": true
-        },
         "lighttier.Gateway": {
             "title": "LightTier",
             "icon": "images/icon_{0}.png",
