@@ -1126,6 +1126,8 @@ export default {
     agentPasswordDesc: '修改服务端管理密码；成功后所有会话将失效，需用新密码重新登录',
     agentPasswordNewPlaceholder: '输入新密码（至少 {min} 位）',
     agentPasswordRequired: '请输入新密码',
+    agentOldPassword: '当前密码',
+    agentOldPasswordRequired: '请输入当前密码',
     agentPasswordTooShort: '密码至少 {min} 位',
     agentPasswordMismatch: '两次输入的密码不一致',
     agentPasswordSubmit: '修改密码',

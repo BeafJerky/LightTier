@@ -23,6 +23,9 @@ pub struct SetupReq {
 #[derive(Deserialize)]
 pub struct PasswordReq {
     pub password: String,
+    /// 当前密码；改密必须校验，防止会话被劫持后直接改密。
+    #[serde(rename = "oldPassword", default)]
+    pub old_password: String,
 }
 
 pub fn session_from_headers(headers: &HeaderMap) -> Option<String> {
@@ -120,7 +123,9 @@ pub async fn change_password(
     State(state): State<Arc<AppState>>,
     Json(req): Json<PasswordReq>,
 ) -> Result<StatusCode, ApiError> {
-    state.auth.change_password(&req.password).await?;
+    state.auth
+        .change_password(&req.old_password, &req.password)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -98,12 +98,14 @@ export function useSettingsSecurity(confirm: SettingsConfirm) {
 
   // agent：服务端管理密码（与桌面锁屏密码无关）
   const agentPwdVisible = ref(false)
+  const agentOldPwdInput = ref('')
   const agentPwdInput = ref('')
   const agentPwdConfirm = ref('')
   const agentPwdError = ref('')
   const agentPwdBusy = ref(false)
 
   const resetAgentPwdForm = () => {
+    agentOldPwdInput.value = ''
     agentPwdInput.value = ''
     agentPwdConfirm.value = ''
     agentPwdError.value = ''
@@ -120,6 +122,7 @@ export function useSettingsSecurity(confirm: SettingsConfirm) {
 
   const commitAgentPassword = async () => {
     if (agentPwdBusy.value) return
+    const oldPwd = agentOldPwdInput.value
     const pwd = agentPwdInput.value
     if (!pwd) {
       agentPwdError.value = t('newSettings.agentPasswordRequired')
@@ -135,9 +138,13 @@ export function useSettingsSecurity(confirm: SettingsConfirm) {
       agentPwdError.value = t('newSettings.agentPasswordMismatch')
       return
     }
+    if (!oldPwd) {
+      agentPwdError.value = t('newSettings.agentOldPasswordRequired')
+      return
+    }
     agentPwdBusy.value = true
     try {
-      await backendAuth().changePassword(pwd)
+      await backendAuth().changePassword(oldPwd, pwd)
     } catch (error) {
       // 会话已失效（如其它端改密清空了会话）：与成功同样回登录页
       if (isApiError(error) && error.code === 'auth_required') {
@@ -166,6 +173,7 @@ export function useSettingsSecurity(confirm: SettingsConfirm) {
     handleClearLockPassword,
     isAgent,
     agentPwdVisible,
+    agentOldPwdInput,
     agentPwdInput,
     agentPwdConfirm,
     agentPwdError,

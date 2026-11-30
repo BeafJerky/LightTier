@@ -89,6 +89,15 @@ describe('useSettingsSecurity agent 管理密码', () => {
     expect(mocks.changePassword).not.toHaveBeenCalled()
   })
 
+  it('缺当前密码：行内错误且不发请求', async () => {
+    const security = createSecurity()
+    security.agentPwdInput.value = VALID
+    security.agentPwdConfirm.value = VALID
+    await security.commitAgentPassword()
+    expect(security.agentPwdError.value).toBe('newSettings.agentOldPasswordRequired')
+    expect(mocks.changePassword).not.toHaveBeenCalled()
+  })
+
   it('成功：清本地会话并跳转登录页（changed 提示），清空明文，不调登出接口', async () => {
     mocks.session.mockResolvedValue({ authenticated: true })
     const session = useAgentSessionStore()
@@ -97,11 +106,12 @@ describe('useSettingsSecurity agent 管理密码', () => {
 
     mocks.changePassword.mockResolvedValue(undefined)
     const security = createSecurity()
+    security.agentOldPwdInput.value = 'current-secret-pass'
     security.agentPwdInput.value = VALID
     security.agentPwdConfirm.value = VALID
     await security.commitAgentPassword()
 
-    expect(mocks.changePassword).toHaveBeenCalledWith(VALID)
+    expect(mocks.changePassword).toHaveBeenCalledWith('current-secret-pass', VALID)
     expect(session.authenticated).toBe(false)
     expect(mocks.routerReplace).toHaveBeenCalledWith({
       path: '/login',
@@ -119,6 +129,7 @@ describe('useSettingsSecurity agent 管理密码', () => {
 
     mocks.changePassword.mockRejectedValue(apiError('auth_invalid', 401))
     const security = createSecurity()
+    security.agentOldPwdInput.value = 'current-secret-pass'
     security.agentPwdInput.value = VALID
     security.agentPwdConfirm.value = VALID
     await security.commitAgentPassword()
@@ -131,6 +142,7 @@ describe('useSettingsSecurity agent 管理密码', () => {
   it('auth_required：会话失效跳转登录页（expired 提示）', async () => {
     mocks.changePassword.mockRejectedValue(apiError('auth_required', 401))
     const security = createSecurity()
+    security.agentOldPwdInput.value = 'current-secret-pass'
     security.agentPwdInput.value = VALID
     security.agentPwdConfirm.value = VALID
     await security.commitAgentPassword()

@@ -1186,6 +1186,8 @@ export default {
       'Change the server admin password. All sessions are signed out on success; sign in again with the new password.',
     agentPasswordNewPlaceholder: 'New password (at least {min} characters)',
     agentPasswordRequired: 'Enter a new password',
+    agentOldPassword: 'Current password',
+    agentOldPasswordRequired: 'Enter your current password',
     agentPasswordTooShort: 'Password must be at least {min} characters',
     agentPasswordMismatch: 'Passwords do not match',
     agentPasswordSubmit: 'Change password',

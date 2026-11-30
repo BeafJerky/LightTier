@@ -19,6 +19,23 @@
       <div class="sd-lock-form">
         <div class="sd-lock-fields">
           <div class="sd-lock-field">
+            <label class="sd-lock-label" for="sd-agent-pwd-old">{{
+              t('newSettings.agentOldPassword')
+            }}</label>
+            <LtInput
+              v-model="agentOldPwdInput"
+              class="sd-lock-input"
+              variant="filled"
+              input-id="sd-agent-pwd-old"
+              type="password"
+              autocomplete="current-password"
+              :aria-label="t('newSettings.agentOldPassword')"
+              :aria-invalid="!!agentPwdError"
+              @input="agentPwdError = ''"
+              @keyup.enter="commitAgentPassword"
+            />
+          </div>
+          <div class="sd-lock-field">
             <label class="sd-lock-label" for="sd-agent-pwd-new">{{
               t('newSettings.lockPasswordNew')
             }}</label>
@@ -280,6 +297,7 @@ const {
   handleClearLockPassword,
   isAgent,
   agentPwdVisible,
+  agentOldPwdInput,
   agentPwdInput,
   agentPwdConfirm,
   agentPwdError,

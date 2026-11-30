@@ -106,17 +106,22 @@ describe('agentAuth', () => {
     expect(init.method).toBe('POST')
   })
 
-  it('changePassword：POST /api/v1/auth/password，body {password}，204 解析为 undefined', async () => {
+  it('changePassword：POST /api/v1/auth/password，body {oldPassword,password}，204 解析为 undefined', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
 
-    await expect(agentAuth.changePassword('new-secret-pass')).resolves.toBeUndefined()
+    await expect(
+      agentAuth.changePassword('old-secret-pass', 'new-secret-pass')
+    ).resolves.toBeUndefined()
 
     const [url, init] = lastCall()
     expect(url).toBe('/api/v1/auth/password')
     expect(init.method).toBe('POST')
     expect(init.credentials).toBe('same-origin')
     expect(init.headers).toMatchObject({ 'content-type': 'application/json' })
-    expect(JSON.parse(String(init.body))).toEqual({ password: 'new-secret-pass' })
+    expect(JSON.parse(String(init.body))).toEqual({
+      oldPassword: 'old-secret-pass',
+      password: 'new-secret-pass'
+    })
   })
 
   it('changePassword：长度不足 auth_invalid 透传，且不触发全局会话失效回调', async () => {
@@ -127,7 +132,7 @@ describe('agentAuth', () => {
       jsonResponse(401, { error: { code: 'auth_invalid', message: 'invalid credentials' } })
     )
 
-    await expect(agentAuth.changePassword('short')).rejects.toMatchObject({
+    await expect(agentAuth.changePassword('old-secret-pass', 'short')).rejects.toMatchObject({
       code: 'auth_invalid',
       status: 401
     })
@@ -142,7 +147,9 @@ describe('agentAuth', () => {
       jsonResponse(428, { error: { code: 'setup_required', message: 'setup required' } })
     )
 
-    await expect(agentAuth.changePassword('new-secret-pass')).rejects.toMatchObject({
+    await expect(
+      agentAuth.changePassword('old-secret-pass', 'new-secret-pass')
+    ).rejects.toMatchObject({
       code: 'setup_required',
       status: 428
     })

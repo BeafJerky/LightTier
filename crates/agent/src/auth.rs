@@ -302,15 +302,23 @@ impl AuthStore {
         let _ = storage::write_json_atomic(&self.sessions_path, &sessions).await;
     }
 
-    pub async fn change_password(&self, password: &str) -> Result<(), ApiError> {
+    pub async fn change_password(
+        &self,
+        old_password: &str,
+        password: &str,
+    ) -> Result<(), ApiError> {
         if password.chars().count() < MIN_PASSWORD_LEN {
             return Err(ApiError::AuthInvalid);
         }
         let hash = hash_password(password)?;
         let _persist = self.persist.lock().await;
         let mut inner = self.inner.write().await;
-        if inner.password_hash.is_none() {
+        let Some(current) = inner.password_hash.clone() else {
             return Err(ApiError::SetupRequired);
+        };
+        // 会话被劫持时改密仍需正确的当前密码
+        if !verify_password(&current, old_password) {
+            return Err(ApiError::AuthInvalid);
         }
         inner.password_hash = Some(hash.clone());
         inner.sessions.clear();
@@ -602,7 +610,7 @@ mod tests {
         let token = store.setup_token().await.unwrap();
         let now = 1_700_000_000;
         let session = store.setup(&token, "long-enough-pw", now).await.unwrap();
-        store.change_password("another-good-pw").await.unwrap();
+        store.change_password("long-enough-pw", "another-good-pw").await.unwrap();
         assert!(store.validate_at(&session, now + 1).await.is_none());
         assert!(store
             .login_at("1.1.1.1", "long-enough-pw", now + 2)
@@ -681,6 +689,37 @@ mod tests {
         ));
         assert!(store
             .login_at("2.2.2.2", "reset-password-ok", now + 3)
+            .await
+            .is_ok());
+    }
+
+    #[tokio::test]
+    async fn change_password_requires_the_current_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AuthStore::load(&test_cfg(dir.path())).await.unwrap();
+        let token = store.setup_token().await.unwrap();
+        let now = 1_700_000_000;
+        store.setup(&token, "long-enough-pw", now).await.unwrap();
+
+        // 错误旧密码被拒，旧密码仍可登录
+        assert!(matches!(
+            store
+                .change_password("wrong-old-pw-9", "another-good-pw")
+                .await,
+            Err(ApiError::AuthInvalid)
+        ));
+        assert!(store
+            .login_at("3.3.3.3", "long-enough-pw", now + 1)
+            .await
+            .is_ok());
+
+        // 正确旧密码方可改密
+        store
+            .change_password("long-enough-pw", "another-good-pw")
+            .await
+            .unwrap();
+        assert!(store
+            .login_at("3.3.3.3", "another-good-pw", now + 2)
             .await
             .is_ok());
     }
