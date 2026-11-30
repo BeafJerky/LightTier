@@ -8,13 +8,22 @@ use tokio::sync::Mutex;
 pub struct Audit {
     path: PathBuf,
     write: Mutex<()>,
+    max_bytes: u64,
 }
+
+/// 审计日志超过该大小即轮转为 `audit.log.1`，避免长期运行无限增长。
+const AUDIT_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 impl Audit {
     pub fn new(data_dir: &Path) -> Self {
+        Self::with_limit(data_dir, AUDIT_MAX_BYTES)
+    }
+
+    fn with_limit(data_dir: &Path, max_bytes: u64) -> Self {
         Self {
             path: data_dir.join("logs/agent/audit.log"),
             write: Mutex::new(()),
+            max_bytes,
         }
     }
 
@@ -29,6 +38,13 @@ impl Audit {
         let _guard = self.write.lock().await;
         if let Some(parent) = self.path.parent() {
             let _ = tokio::fs::create_dir_all(parent).await;
+        }
+        // 超过阈值先轮转（覆盖上一份 .1），避免长期无限增长
+        if let Ok(meta) = tokio::fs::metadata(&self.path).await {
+            if meta.len() >= self.max_bytes {
+                let _ = tokio::fs::rename(&self.path, self.path.with_file_name("audit.log.1"))
+                    .await;
+            }
         }
         match tokio::fs::OpenOptions::new()
             .create(true)
@@ -73,5 +89,25 @@ mod tests {
         let first: Value = serde_json::from_str(lines[0]).unwrap();
         assert_eq!(first["event"], "config.create");
         assert_eq!(first["requestId"], "req-1");
+    }
+
+    #[tokio::test]
+    async fn rotates_audit_log_when_exceeding_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        // 极小阈值：第一条写入后即超过，第二次写入前应把旧文件轮转为 .1
+        let audit = Audit::with_limit(dir.path(), 10);
+        audit.record("first", None, json!({ "k": "v" })).await;
+        audit.record("second", None, json!({ "k": "v" })).await;
+        let base = dir.path().join("logs/agent/audit.log");
+        let rotated = dir.path().join("logs/agent/audit.log.1");
+        assert!(
+            tokio::fs::metadata(&rotated).await.is_ok(),
+            "audit.log.1 should exist after rotation"
+        );
+        let old = tokio::fs::read_to_string(&rotated).await.unwrap();
+        let current = tokio::fs::read_to_string(&base).await.unwrap();
+        assert!(old.contains("first"), "{old}");
+        assert!(current.contains("second"), "{current}");
+        assert_eq!(current.lines().count(), 1);
     }
 }

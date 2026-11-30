@@ -542,6 +542,13 @@ fn persist_incident(root: &std::path::Path, service: &str, summary: &DiagnosisSu
         "lastThrottleDelayMs": summary.last_throttle_delay_ms,
     });
     let path = parent.join("incidents.log");
+    // 超过 4MiB 先轮转（覆盖上一份 .1），避免长期无限增长
+    if std::fs::metadata(&path)
+        .map(|meta| meta.len() >= 4 * 1024 * 1024)
+        .unwrap_or(false)
+    {
+        let _ = std::fs::rename(&path, parent.join("incidents.log.1"));
+    }
     let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)

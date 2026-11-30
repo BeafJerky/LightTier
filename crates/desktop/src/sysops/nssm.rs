@@ -1310,6 +1310,23 @@ fn pending_snapshots() -> &'static Mutex<PendingSnapshots> {
     PENDING_SNAPSHOTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// 每个服务一把串行锁：避免并发的 start 迁移 / repair 对同一服务交错执行
+/// get/set/rollback（前端通常已串行，作为后端兜底）。
+fn service_op_locks() -> &'static Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>> {
+    static LOCKS: OnceLock<Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>> = OnceLock::new();
+    LOCKS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn service_op_lock(service: &str) -> std::sync::Arc<Mutex<()>> {
+    let mut locks = service_op_locks()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    locks
+        .entry(service.to_string())
+        .or_insert_with(|| std::sync::Arc::new(Mutex::new(())))
+        .clone()
+}
+
 fn remember_service_snapshot(service_name: &str, key: &str, values: &[String]) {
     let mut snapshots = pending_snapshots()
         .lock()
@@ -1928,6 +1945,11 @@ pub(crate) fn repair_service_at(
     launcher: &Path,
 ) -> Result<ServiceConfigStatus, String> {
     validate_service_name(service)?;
+    // 同一服务的 repair 串行化，避免与 start 迁移的 get/set 交错
+    let svc_lock = service_op_lock(service);
+    let _svc_guard = svc_lock
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let application = read_config_value_at(root, service, "Application")?;
     let parameters = read_config_value_at(root, service, "AppParameters")?;
     if application.code != Some(0) || parameters.code != Some(0) {
@@ -2586,6 +2608,11 @@ fn run_nssm_at(
                 None => None,
             };
             let result = if checked.first().map(String::as_str) == Some("start") {
+                // 同一服务的 start 迁移串行化，避免并发 get/set 交错
+                let svc_lock = checked.get(1).map(|name| service_op_lock(name));
+                let _svc_guard = svc_lock
+                    .as_ref()
+                    .map(|mutex| mutex.lock().unwrap_or_else(|error| error.into_inner()));
                 run_start_sequence(&rewritten, core, launcher, |step| {
                     // 快照与恢复保留 AppParameters 的末尾空格，不能使用会 trim 的通用执行器。
                     run_verified_nssm_raw(&verified_nssm.path, step)
