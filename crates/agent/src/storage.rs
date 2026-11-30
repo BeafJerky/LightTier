@@ -8,7 +8,14 @@ use tokio::io::AsyncWriteExt;
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub async fn ensure_dir(path: &Path) -> std::io::Result<()> {
-    tokio::fs::create_dir_all(path).await
+    tokio::fs::create_dir_all(path).await?;
+    // 目录仅服务用户可访问（state/config/logs/themes 均单一服务用户使用）
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = tokio::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).await;
+    }
+    Ok(())
 }
 
 pub async fn read_json_or_default<T>(path: &Path) -> std::io::Result<T>
@@ -39,6 +46,12 @@ pub async fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
         let mut file = tokio::fs::File::create(&tmp).await?;
         file.write_all(bytes).await?;
         file.sync_all().await?;
+    }
+    // 在 rename 前收紧权限，避免目标文件短暂以默认 umask（可能 0644）存在
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)).await?;
     }
     tokio::fs::rename(&tmp, path).await?;
     // Best effort: fsync the directory so the rename itself is durable. Not every

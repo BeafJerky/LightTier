@@ -143,7 +143,8 @@ impl AuthStore {
                 Ok(existing) if existing.trim().len() == 8 => existing.trim().to_string(),
                 _ => {
                     let token = generate_setup_token();
-                    tokio::fs::write(&setup_token_path, format!("{token}\n")).await?;
+                    // 经原子写落盘，确保 0600 权限
+                    storage::write_text_atomic(&setup_token_path, &format!("{token}\n")).await?;
                     token
                 }
             };
@@ -719,6 +720,39 @@ mod tests {
                 .await
                 .is_ok(),
             "新密码应可用"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn state_dir_and_files_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let store = AuthStore::load(&test_cfg(dir.path())).await.unwrap();
+        let token = store.setup_token().await.unwrap();
+        let state = dir.path().join("state");
+        let mode =
+            |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&state), 0o700, "state dir should be 0700");
+        assert_eq!(
+            mode(&state.join("setup-token")),
+            0o600,
+            "setup-token should be 0600"
+        );
+        let now = 1_700_000_000;
+        store
+            .setup(&token, "long-enough-pw", now)
+            .await
+            .unwrap();
+        assert_eq!(
+            mode(&state.join("auth.json")),
+            0o600,
+            "auth.json should be 0600"
+        );
+        assert_eq!(
+            mode(&state.join("sessions.json")),
+            0o600,
+            "sessions.json should be 0600"
         );
     }
 
