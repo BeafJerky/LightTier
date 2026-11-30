@@ -1,5 +1,8 @@
 <template>
-  <div class="nl-window" :class="{ 'nl-android': isAndroidPlatform }">
+  <div
+    class="nl-window"
+    :class="{ 'nl-android': isAndroidPlatform, 'nl-desktop-shell': isDesktopShell }"
+  >
     <!-- 自定义拖拽条（桌面端窗口控制；Android 与 agent 浏览器隐藏） -->
     <div
       v-if="isDesktopShell"
@@ -1164,7 +1167,9 @@ onBeforeUnmount(() => {
 /* 窄屏抽屉遮罩 */
 .nl-mask {
   position: fixed;
-  inset: 28px 0 0;
+
+  /* 与抽屉同源：从顶部装饰（拖拽条+工具栏）下方开始遮罩，按端自适应 */
+  inset: var(--lt-chrome-top) 0 0;
   z-index: 90;
   background: var(--theme-overlay, rgb(0 0 0 / 30%));
 }
@@ -1288,10 +1293,23 @@ onBeforeUnmount(() => {
 }
 
 /* 窄屏：侧边栏抽屉化 + 内容收紧 */
+
+/* 顶部装饰高度：抽屉对齐到工具栏下方，避免盖住标题栏。
+   拖拽条仅桌面壳层存在（36px），agent Web/浏览器无拖拽条，故按端区分。 */
+.nl-window {
+  --lt-toolbar-h: 50px;
+  --lt-dragbar-h: 36px;
+  --lt-chrome-top: var(--lt-toolbar-h);
+}
+
+.nl-window.nl-desktop-shell {
+  --lt-chrome-top: calc(var(--lt-dragbar-h) + var(--lt-toolbar-h));
+}
+
 @media (width <= 900px) {
   .nl-sidebar {
     position: fixed;
-    top: 28px;
+    top: var(--lt-chrome-top);
     bottom: 0;
     left: 0;
     z-index: 100;
