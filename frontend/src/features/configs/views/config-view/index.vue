@@ -10,7 +10,7 @@
     }"
   >
     <ConfigList />
-    <ConfigDetail />
+    <ConfigDetail v-if="!isListEmpty" />
   </div>
   <!-- 配置编辑弹窗：仅桌面端；Android 进入独立编辑页面（config-edit-view） -->
   <EditDialog
@@ -130,6 +130,15 @@ onMounted(() => {
   height: 100%;
   min-height: 0;
   font-family: var(--theme-font-body);
+}
+
+/* 列表为空：左列独占整行、隐藏详情列（与监控页一致；桌面与移动都生效） */
+.nw-root.nw-list-empty :deep(.nw-left) {
+  width: 100%;
+}
+
+.nw-root.nw-list-empty :deep(.nw-right) {
+  display: none;
 }
 
 /* 桌面端滚动收口到右栏：避免弹窗聚焦把整页滚走，导致左侧配置列表移出视口 */

@@ -111,14 +111,15 @@
           </div>
         </div>
       </template>
-      <div v-if="items.length === 0 && !loading" class="nwc-empty-cards">
-        <span class="nwc-empty-icon">✦</span>
-        <p class="nwc-empty-title">{{ t('newWebConfig.emptyTitle') }}</p>
-        <span class="nwc-empty-desc">{{ t('newWebConfig.emptyDesc') }}</span>
-        <LtButton variant="primary" size="md" class="nwc-empty-cta" @click="emit('add')">
-          {{ t('newWebConfig.addWebConfig') }}
-        </LtButton>
-      </div>
+      <LtEmptyState
+        v-if="items.length === 0 && !loading"
+        :title="t('newWebConfig.emptyTitle')"
+        :description="t('newWebConfig.emptyDesc')"
+      >
+        <LtButton variant="primary" size="md" @click="emit('add')">{{
+          t('newWebConfig.addWebConfig')
+        }}</LtButton>
+      </LtEmptyState>
     </div>
   </div>
 </template>
@@ -126,7 +127,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import LoadingOverlay from '@/shared/ui/LoadingOverlay.vue'
-import { LtButton } from '@/shared/ui'
+import { LtButton, LtEmptyState } from '@/shared/ui'
 import type { FormWebData } from '@/entities/config/formTypes'
 import {
   getWebStatusClass,

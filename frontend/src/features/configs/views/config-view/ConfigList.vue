@@ -195,35 +195,32 @@
           </div>
         </template>
       </TransitionGroup>
-      <div
+      <LtEmptyState
         v-if="easyTierStore.configList.length === 0 && !easyTierStore.configListLoading"
-        class="nw-empty-cards"
+        :title="t('newConfig.emptyNoConfig')"
+        :description="t('newConfig.emptyHint')"
       >
-        <span class="nw-empty-icon">✦</span>
-        <p class="nw-empty-title">{{ t('newConfig.emptyNoConfig') }}</p>
-        <span class="nw-empty-desc">{{ t('newConfig.emptyHint') }}</span>
-        <LtButton variant="primary" size="md" class="nw-empty-cta" @click="openAdd">
-          {{ t('newCommon.createConfig') }}
-        </LtButton>
-      </div>
+        <LtButton variant="primary" size="md" @click="openAdd">{{
+          t('newCommon.createConfig')
+        }}</LtButton>
+      </LtEmptyState>
       <!-- 搜索无结果：与“无配置”区分，提供清除入口 -->
-      <div
+      <LtEmptyState
         v-else-if="filteredConfigList.length === 0 && !easyTierStore.configListLoading"
-        class="nw-empty-cards"
+        icon="⌕"
+        :title="t('newCommon.noSearchResult')"
       >
-        <span class="nw-empty-icon">⌕</span>
-        <p class="nw-empty-title">{{ t('newCommon.noSearchResult') }}</p>
-        <LtButton variant="text" size="sm" class="nw-empty-cta" @click="configSearch = ''">
-          {{ t('newCommon.clearSearch') }}
-        </LtButton>
-      </div>
+        <LtButton variant="text" size="sm" @click="configSearch = ''">{{
+          t('newCommon.clearSearch')
+        }}</LtButton>
+      </LtEmptyState>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { LtButton, LtInput } from '@/shared/ui'
+import { LtButton, LtInput, LtEmptyState } from '@/shared/ui'
 import LoadingOverlay from '@/shared/ui/LoadingOverlay.vue'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { injectRequired } from '@/shared/lib/inject'

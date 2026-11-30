@@ -43,7 +43,7 @@
       @diagnostics="openServiceDiagnostics"
     />
 
-    <div class="nwc-right" v-else>
+    <div class="nwc-right" v-else-if="!isListEmpty">
       <div
         v-if="isAndroidPlatform && (loading || easyTierStore.webConfigListLoading)"
         class="nwc-empty"
@@ -51,10 +51,7 @@
         <span class="nwc-state-spinner" aria-hidden="true"></span>
         <p>{{ t('newCommon.checking') }}</p>
       </div>
-      <div v-else class="nwc-empty">
-        <span class="nwc-empty-icon">✦</span>
-        <p>{{ t('newWebConfig.selectWebConfig') }}</p>
-      </div>
+      <LtEmptyState v-else variant="inline" :title="t('newWebConfig.selectWebConfig')" />
     </div>
   </div>
 
@@ -220,7 +217,7 @@ import { useWideLandscape } from '@/shared/composables/useWideLandscape'
 import CreamDialog from '@/shared/ui/CreamDialog.vue'
 import ServiceDiagnosticsDialog from '@/shared/ui/ServiceDiagnosticsDialog.vue'
 import ServiceProgressDialog from '@/shared/ui/ServiceProgressDialog.vue'
-import { LtButton, LtInput, LtSwitch } from '@/shared/ui'
+import { LtButton, LtInput, LtSwitch, LtEmptyState } from '@/shared/ui'
 import { PREFIX_SVC_WEB } from '@/shared/constants/easytier'
 import * as systemOps from '@/shared/platform/systemOps'
 import { isTauri } from '@tauri-apps/api/core'
@@ -272,13 +269,9 @@ const selectedConfig = ref<FormWebData | null>(null)
 // 类型化的 Web 配置列表
 const webConfigList = computed(() => easyTierStore.configWebList)
 
-// 空列表（加载完成且无配置）：横屏分栏下右栏没有可展示内容，避免与左侧空态重复
+// 空列表（加载完成且无配置）：列表空时详情列收起、空态占满（桌面与移动一致，与监控页对齐）
 const isListEmpty = computed(
-  () =>
-    isAndroidPlatform &&
-    webConfigList.value.length === 0 &&
-    !loading.value &&
-    !easyTierStore.webConfigListLoading
+  () => webConfigList.value.length === 0 && !loading.value && !easyTierStore.webConfigListLoading
 )
 
 // 首帧即丢弃缓存/文件中的运行态快照：status/pid 必须由本次进程与服务扫描重新判定。

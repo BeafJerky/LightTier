@@ -25,6 +25,15 @@
   flex: 1;
 }
 
+/* 列表为空：左列独占整行、隐藏详情列（与监控页一致；桌面与移动都生效） */
+.nwc-root.nwc-list-empty .nwc-left {
+  width: 100%;
+}
+
+.nwc-root.nwc-list-empty .nwc-right {
+  display: none;
+}
+
 /* 移动端适配：master-detail 互斥，列表与详情单独展示 */
 @media (width <= 900px) {
   .nwc-root {

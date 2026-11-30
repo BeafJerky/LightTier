@@ -414,9 +414,7 @@
       <div v-if="isAndroidDetailRoute" class="nw-empty" aria-live="polite">
         <p>{{ t('newCommon.loading') }}</p>
       </div>
-      <div v-else class="nw-empty"
-        ><span class="nw-empty-icon">✦</span><p>{{ t('newConfig.selectConfig') }}</p></div
-      >
+      <LtEmptyState v-else variant="inline" :title="t('newConfig.selectConfig')" />
     </template>
   </div>
 
@@ -429,7 +427,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { LtButton, LtInput } from '@/shared/ui'
+import { LtButton, LtInput, LtEmptyState } from '@/shared/ui'
 import ServiceDiagnosticsDialog from '@/shared/ui/ServiceDiagnosticsDialog.vue'
 import { backendCapabilities, backendMode } from '@/shared/platform/backend'
 import { injectRequired } from '@/shared/lib/inject'

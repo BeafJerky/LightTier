@@ -123,7 +123,11 @@
             {{ t('newCommon.createConfig') }}
           </LtButton>
         </div>
-        <div class="nd-grid lt-loading-host" v-scroll-fade>
+        <div
+          class="nd-grid lt-loading-host"
+          v-scroll-fade
+          v-show="displayList.length > 0 || easyTierStore.configListLoading"
+        >
           <LoadingOverlay :show="easyTierStore.configListLoading" />
           <ConfigCard
             v-for="cfg in displayList"
@@ -135,15 +139,16 @@
             @stop="stopAction"
             @monitor="goMonitorDetail"
           />
-          <div v-if="displayList.length === 0 && !easyTierStore.configListLoading" class="nd-empty">
-            <span class="nd-empty-icon">✦</span>
-            <p class="nd-empty-title">{{ t('newOverview.emptyNoConfig') }}</p>
-            <span class="nd-empty-desc">{{ t('newOverview.emptyNoConfigDesc') }}</span>
-            <LtButton variant="primary" size="sm" class="nd-empty-cta" @click="goCreateConfig">
-              {{ t('newCommon.createConfig') }}
-            </LtButton>
-          </div>
         </div>
+        <LtEmptyState
+          v-if="displayList.length === 0 && !easyTierStore.configListLoading"
+          :title="t('newOverview.emptyNoConfig')"
+          :description="t('newOverview.emptyNoConfigDesc')"
+        >
+          <LtButton variant="primary" size="md" @click="goCreateConfig">{{
+            t('newCommon.createConfig')
+          }}</LtButton>
+        </LtEmptyState>
       </div>
     </template>
 
@@ -179,7 +184,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import CreamDialog from '@/shared/ui/CreamDialog.vue'
 import LoadingOverlay from '@/shared/ui/LoadingOverlay.vue'
-import { LtButton } from '@/shared/ui'
+import { LtButton, LtEmptyState } from '@/shared/ui'
 import { usePageConfirm } from '@/shared/ui/usePageConfirm'
 import { useCreamToast } from '@/shared/ui/useCreamToast'
 import { useI18n } from 'vue-i18n'

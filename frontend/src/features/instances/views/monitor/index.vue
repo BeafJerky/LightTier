@@ -38,32 +38,23 @@
           <div class="nmc-name">{{ item.configFileName }}</div>
         </div>
         <!-- 空态分流：无配置 / 有配置但无运行实例，避免同一句“暂无配置”误导 -->
-        <div
+        <LtEmptyState
           v-if="easyTierStore.configList.length === 0 && !easyTierStore.configListLoading"
-          class="nm-empty-cards"
+          :title="t('newMonitor.emptyNoConfig')"
         >
-          <span class="nm-empty-icon">✦</span>
-          <p>{{ t('newMonitor.emptyNoConfig') }}</p>
-          <LtButton
-            variant="primary"
-            :size="isAndroidPlatform ? 'lg' : 'md'"
-            class="nm-empty-cta"
-            @click="goCreateConfig"
-            >{{ t('newCommon.createConfig') }}</LtButton
-          >
-        </div>
-        <div v-else-if="displayList.length === 0 && !loading" class="nm-empty-cards">
-          <span class="nm-empty-icon">✦</span>
-          <p>{{ t('newMonitor.emptyNoRunning') }}</p>
-          <span class="nm-empty-desc">{{ t('newMonitor.emptyNoRunningDesc') }}</span>
-          <LtButton
-            variant="primary"
-            :size="isAndroidPlatform ? 'lg' : 'md'"
-            class="nm-empty-cta"
-            @click="goConfigPage"
-            >{{ t('newCommon.goConfig') }}</LtButton
-          >
-        </div>
+          <LtButton variant="primary" size="md" @click="goCreateConfig">{{
+            t('newCommon.createConfig')
+          }}</LtButton>
+        </LtEmptyState>
+        <LtEmptyState
+          v-else-if="displayList.length === 0 && !loading"
+          :title="t('newMonitor.emptyNoRunning')"
+          :description="t('newMonitor.emptyNoRunningDesc')"
+        >
+          <LtButton variant="primary" size="md" @click="goConfigPage">{{
+            t('newCommon.goConfig')
+          }}</LtButton>
+        </LtEmptyState>
       </div>
     </div>
 
@@ -283,7 +274,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useCreamToast } from '@/shared/ui/useCreamToast'
 import { useWideLandscape } from '@/shared/composables/useWideLandscape'
 import TrendChart from '@/features/instances/components/TrendChart.vue'
-import { LtButton } from '@/shared/ui'
+import { LtButton, LtEmptyState } from '@/shared/ui'
 import LoadingOverlay from '@/shared/ui/LoadingOverlay.vue'
 import { useRunningListSync } from '@/shared/composables/useRunningListSync'
 import {
