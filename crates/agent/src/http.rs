@@ -583,12 +583,127 @@ pub async fn serve(state: Arc<AppState>) -> Result<(), Box<dyn std::error::Error
     let addr = listener.local_addr()?;
     eprintln!("lighttier-agent listening on {addr}");
     tracing::info!(%addr, "listening");
+    // fnOS 统一网关：额外在 Unix Socket 上监听（若配置），与 TCP 直连并存
+    if let Some(sock) = state.cfg.gateway_sock.clone() {
+        let gateway_state = state.clone();
+        let prefix = state.cfg.gateway_prefix.clone();
+        tokio::spawn(async move {
+            if let Err(error) = serve_gateway(gateway_state, sock, prefix).await {
+                tracing::error!(%error, "gateway listener failed");
+            }
+        });
+    }
     axum::serve(
         listener,
         build_router(state).into_make_service_with_connect_info::<SocketAddr>(),
     )
     .await?;
     Ok(())
+}
+
+/// 在 Unix Socket 上提供 fnOS 统一网关入口：剥去 `/app/<name>` 前缀转发到本机 TCP，
+/// 并把 Host/Origin/Referer 归一到回环（满足同源 CSRF）；静态与 API 走同一条链路。
+async fn serve_gateway(
+    state: Arc<AppState>,
+    sock: std::path::PathBuf,
+    prefix: String,
+) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    use tokio::net::UnixListener;
+    if let Some(parent) = sock.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    // 上一进程遗留的 socket 文件会挡住 bind
+    let _ = std::fs::remove_file(&sock);
+    let listener = UnixListener::bind(&sock)?;
+    // fnOS 统一网关以另一用户连接该 socket，故放宽到 0666（与直连 17800 已暴露同级别）
+    let _ = std::fs::set_permissions(&sock, std::fs::Permissions::from_mode(0o666));
+    let port = state.cfg.bind.port();
+    tracing::info!(sock = %sock.display(), prefix = %prefix, port, "gateway listening on unix socket");
+    let app = Router::new()
+        .fallback(gateway_proxy)
+        .with_state(GatewayState {
+            prefix,
+            target: format!("http://127.0.0.1:{port}"),
+            authority: format!("127.0.0.1:{port}"),
+            client: reqwest::Client::new(),
+        });
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+#[derive(Clone)]
+struct GatewayState {
+    prefix: String,
+    target: String,
+    authority: String,
+    client: reqwest::Client,
+}
+
+async fn gateway_proxy(
+    axum::extract::State(gw): axum::extract::State<GatewayState>,
+    request: Request,
+) -> Response {
+    let (parts, body) = request.into_parts();
+    let raw_path = parts.uri.path().to_string();
+    // 无尾斜杠的网关根（/app/lighttier）在相对基址下会把资源解析到 /app/assets；
+    // 永久跳转到 /app/lighttier/，让相对路径正确落到应用自身。
+    if raw_path == gw.prefix {
+        let location = match parts.uri.query() {
+            Some(query) => format!("{}/?{}", gw.prefix, query),
+            None => format!("{}/", gw.prefix),
+        };
+        return axum::response::Redirect::permanent(&location).into_response();
+    }
+    let stripped = raw_path.strip_prefix(gw.prefix.as_str()).unwrap_or(&raw_path);
+    let stripped = if stripped.is_empty() { "/" } else { stripped };
+    let url = match parts.uri.query() {
+        Some(query) => format!("{}{}?{}", gw.target, stripped, query),
+        None => format!("{}{}", gw.target, stripped),
+    };
+    let bytes = match axum::body::to_bytes(body, 16 * 1024 * 1024).await {
+        Ok(bytes) => bytes,
+        Err(_) => return (StatusCode::PAYLOAD_TOO_LARGE, "request too large").into_response(),
+    };
+    let method = reqwest::Method::from_bytes(parts.method.as_str().as_bytes())
+        .unwrap_or(reqwest::Method::GET);
+    let mut upstream = gw.client.request(method, &url);
+    for (name, value) in parts.headers.iter() {
+        match name.as_str() {
+            "host" | "origin" | "referer" | "connection" | "content-length" | "accept-encoding" => {}
+            _ => {
+                upstream = upstream.header(name.as_str(), value.as_bytes());
+            }
+        }
+    }
+    upstream = upstream
+        .header("host", gw.authority.clone())
+        .header("origin", format!("http://{}", gw.authority))
+        .header("referer", format!("http://{}/", gw.authority));
+    if !bytes.is_empty() {
+        upstream = upstream.body(bytes.to_vec());
+    }
+    match upstream.send().await {
+        Ok(response) => {
+            let status = response.status();
+            let headers = response.headers().clone();
+            let body = response.bytes().await.unwrap_or_default();
+            let mut out = Response::new(axum::body::Body::from(body));
+            *out.status_mut() = status;
+            for (name, value) in headers.iter() {
+                if matches!(name.as_str(), "transfer-encoding" | "connection" | "content-length") {
+                    continue;
+                }
+                out.headers_mut().append(name.clone(), value.clone());
+            }
+            out
+        }
+        Err(error) => (
+            StatusCode::BAD_GATEWAY,
+            format!("gateway forward failed: {error}"),
+        )
+            .into_response(),
+    }
 }
 
 pub async fn request_id(mut request: Request, next: Next) -> Response {

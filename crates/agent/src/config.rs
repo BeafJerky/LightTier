@@ -8,6 +8,10 @@ pub struct AgentConfig {
     pub data_dir: PathBuf,
     pub web_dir: PathBuf,
     pub cookie_secure: bool,
+    /// 统一网关：Unix Socket 路径（fnOS 转发目标）。None 表示不启用网关监听。
+    pub gateway_sock: Option<PathBuf>,
+    /// 统一网关访问前缀（如 `/app/lighttier`），网关转发的请求以此开头。
+    pub gateway_prefix: String,
 }
 
 impl AgentConfig {
@@ -41,11 +45,22 @@ impl AgentConfig {
             map.get("LT_COOKIE_SECURE").map(String::as_str),
             Some("1") | Some("true")
         );
+        let gateway_sock = map
+            .get("LT_GATEWAY_SOCK")
+            .map(|value| PathBuf::from(value.trim()))
+            .filter(|path| !path.as_os_str().is_empty());
+        let gateway_prefix = map
+            .get("LT_GATEWAY_PREFIX")
+            .map(|value| value.trim().trim_end_matches('/').to_string())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "/app/lighttier".to_string());
         Ok(Self {
             bind,
             data_dir,
             web_dir,
             cookie_secure,
+            gateway_sock,
+            gateway_prefix,
         })
     }
 }

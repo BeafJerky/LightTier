@@ -3,7 +3,7 @@ services:
     # 走 GHCR 镜像加速：应用中心在安装阶段就会 pull，而不少国内 NAS 到
     # ghcr.io 会 TLS 握手超时。官方地址 ghcr.io/beafjerky/lighttier-agent。
     # 版本由 build.ps1 与 manifest.version 同步，必须逐字相等。
-    image: ghcr.1ms.run/beafjerky/lighttier-agent:2.17.5
+    image: ghcr.1ms.run/beafjerky/lighttier-agent:2.17.5-gw2
     container_name: lighttier
     restart: unless-stopped
     # VPN 的 TUN 地址必须落在宿主机网络命名空间，桥接无法承载三层互通。
@@ -17,9 +17,14 @@ services:
     devices: ["/dev/net/tun:/dev/net/tun"]
     volumes:
       - ${TRIM_PKGVAR:?}/data:/data
+      # fnOS 统一网关：把应用 target 目录挂进容器，agent 在该目录创建 app.sock
+      - ${TRIM_APPDEST:?}:${TRIM_APPDEST:?}
     environment:
       # 端口与 manifest.service_port、app/ui/config 的 port 三处一致（17800）。
       - LT_BIND=0.0.0.0:17800
+      # 统一网关：在 target 目录的 app.sock 上监听（与直连 17800 并存）
+      - LT_GATEWAY_SOCK=${TRIM_APPDEST:?}/app.sock
+      - LT_GATEWAY_PREFIX=/app/lighttier
       - LT_LOG=info
       - LT_CORE_MIRROR=
       - TZ=Asia/Shanghai
