@@ -96,6 +96,10 @@ pub fn run() {
             android::rpc::query_peer,
             android::rpc::query_routes,
             android::vpn::set_tun_fd,
+            android::vpn::vpn_prepare_vpn,
+            android::vpn::vpn_start_vpn,
+            android::vpn::vpn_stop_vpn,
+            android::vpn::vpn_status,
             android::get_core_version
         ]);
     }

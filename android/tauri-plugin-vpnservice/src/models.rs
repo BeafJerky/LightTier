@@ -20,6 +20,8 @@ pub struct StartVpnRequest {
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub error_msg: Option<String>,
+    /// prepare_vpn 的授权结果（Kotlin 侧返回 `granted`）
+    pub granted: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]

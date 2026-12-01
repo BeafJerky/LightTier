@@ -4,6 +4,10 @@
  * 启动序列：起实例（进入运行态即成功）→ 后台等虚拟 IPv4/网段 → prepare 授权 → start_vpn → 插件事件回调注入 TUN fd
  * 停止序列：stop_vpn → 停实例
  * 仅在 Android 平台调用（桌面端走子进程模型，见 shellUtil.ts）
+ *
+ * VPN 调用统一走应用命令（vpn_prepare_vpn / vpn_start_vpn / vpn_stop_vpn / vpn_status），
+ * 不直接 invoke `plugin:vpnservice|*`：插件命令在 IPC 线程持有 plugins 锁并阻塞等待主线程，
+ * 与 onPageLoaded 抢锁会死锁（tauri#14694）。
  */
 import { addPluginListener, invoke, type PluginListener } from '@tauri-apps/api/core'
 import { error, info, warn } from '@tauri-apps/plugin-log'
@@ -108,7 +112,7 @@ export const registerMobileVpnListeners = async () => {
 
 /** 申请 VPN 授权（系统弹框），返回是否已授权 */
 const requestVpnPermission = async (): Promise<boolean> => {
-  const ret: any = await invoke('plugin:vpnservice|prepare_vpn', {})
+  const ret: any = await invoke('vpn_prepare_vpn')
   if (ret?.errorMsg) {
     throw new Error(ret.errorMsg)
   }
@@ -125,14 +129,14 @@ const doStartVpn = async (ipv4WithCidr: string, routes: string[], dns?: string) 
     mtu: VPN_MTU
   }
   info(`启动 VPN 服务:${JSON.stringify(request)}`)
-  let ret: any = await invoke('plugin:vpnservice|start_vpn', { ...request })
+  let ret: any = await invoke('vpn_start_vpn', { request })
   if (ret?.errorMsg === 'need_prepare') {
     // 未授权：走系统授权流程后重试
     const granted = await requestVpnPermission()
     if (!granted) {
       throw new Error('vpn_permission_denied')
     }
-    ret = await invoke('plugin:vpnservice|start_vpn', { ...request })
+    ret = await invoke('vpn_start_vpn', { request })
   }
   if (ret?.errorMsg) {
     throw new Error(ret.errorMsg)
@@ -156,7 +160,7 @@ export const stopMobileVpn = async (stopInstance = true): Promise<boolean> => {
   attachGen++ // 取消进行中的后台 VPN 接管
   let vpnStopped = true
   try {
-    await invoke('plugin:vpnservice|stop_vpn', {})
+    await invoke('vpn_stop_vpn')
   } catch (e: any) {
     vpnStopped = false
     warn(`停止 VPN 服务失败:${JSON.stringify(e)}`)
@@ -346,7 +350,7 @@ export const startMobileVpn = async (configFileName: string): Promise<StartMobil
 /** 同步 VPN 运行状态（应用启动 / 回到前台时调用） */
 export const syncMobileVpnStatus = async () => {
   try {
-    const status: any = await invoke('plugin:vpnservice|get_vpn_status', {})
+    const status: any = await invoke('vpn_status')
     curStatus.running = status?.running ?? false
     if (curStatus.running && status?.ipv4Addr) {
       const [ip, cidr] = String(status.ipv4Addr).split('/')

@@ -171,13 +171,24 @@ onMounted(async () => {
       })
   }
 
-  // Android：注册 VPN 插件事件监听（vpn_service_start → TUN fd 注入），并同步一次 VPN 状态
+  // Android：注册 VPN 插件事件监听（vpn_service_start → TUN fd 注入），首帧后再同步一次 VPN 状态
   // 浏览器 Mock 下 ?platform=android 仅用于布局验收，无 Tauri 事件系统
   if (isAndroidPlatform && isTauriPlatform) {
     registerMobileVpnListeners().catch((e) => {
       console.error('Failed to register mobile vpn listeners:', e)
     })
-    syncMobileVpnStatus()
+    // 启动期同步会派发到主线程，与 onPageLoaded 抢插件锁（tauri#14694 交叉死锁）；
+    // 调用已改走不持锁的应用命令，这里再延后到首帧，降低启动竞态。
+    const syncVpnAfterFirstPaint = () => {
+      window.setTimeout(() => {
+        syncMobileVpnStatus()
+      }, 300)
+    }
+    if (document.readyState === 'complete') {
+      syncVpnAfterFirstPaint()
+    } else {
+      window.addEventListener('load', syncVpnAfterFirstPaint, { once: true })
+    }
     // 回到前台时重新同步（覆盖系统设置里手动断开 VPN 的场景）
     onVisibilityChange = () => {
       if (!document.hidden) syncMobileVpnStatus()

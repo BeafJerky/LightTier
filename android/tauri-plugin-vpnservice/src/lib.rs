@@ -13,7 +13,8 @@ mod mobile;
 use mobile::Vpnservice;
 
 mod error;
-mod models;
+// 应用侧命令需要复用插件的请求/响应模型（转发调用，避免前端直连插件命令持锁）
+pub mod models;
 
 pub use error::{Error, Result};
 

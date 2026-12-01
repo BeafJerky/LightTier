@@ -11,6 +11,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import org.json.JSONArray
 import android.webkit.WebView
 
 @InvokeArg
@@ -96,7 +97,12 @@ class VpnServicePlugin(private val activity: Activity) : Plugin(activity) {
         val ret = JSObject()
         ret.put("running", TauriVpnService.self != null)
         ret.put("ipv4Addr", TauriVpnService.ipv4Addr)
-        ret.put("routes", TauriVpnService.routes)
+        // AOSP 的 JSONObject 不会把 Kotlin Array 转成 JSON 数组，必须显式构造 JSONArray
+        val routes = JSONArray()
+        for (route in TauriVpnService.routes) {
+            routes.put(route)
+        }
+        ret.put("routes", routes)
         ret.put("dns", TauriVpnService.dns)
         invoke.resolve(ret)
     }
