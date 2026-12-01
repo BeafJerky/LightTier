@@ -9,6 +9,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
@@ -23,9 +24,28 @@ class MainActivity : TauriActivity() {
   private var lastBottomInset = 0
   private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
+  // 返回键统一由本类接管（关闭 Wry 默认的 finish 行为）：先回退 WebView 历史，
+  // 无历史时把任务切到后台而不是销毁 Activity。VPN 前台服务与界面同进程，
+  // finish 后进程仍存活，再次打开会在同进程内重建 Activity，可能触发 Tauri/
+  // 插件重入异常（issue #2 小米 15 卡首屏闪退）；切后台同时保证组网常驻。
+  override val handleBackNavigation: Boolean = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    onBackPressedDispatcher.addCallback(
+      this,
+      object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+          val webView = webViewRef
+          if (webView != null && webView.canGoBack()) {
+            webView.goBack()
+          } else {
+            moveTaskToBack(true)
+          }
+        }
+      }
+    )
     // WebView 的 insets 可能被父级消费为 0，改在 Decor 根节点读取真实系统栏尺寸。
     // 必须在 super.onCreate（内部会 setContentView）之后注册，再主动请求一次分发。
     ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
