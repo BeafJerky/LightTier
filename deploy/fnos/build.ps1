@@ -15,9 +15,9 @@ if (-not $Version) { $Version = $pkg.version }
 if ($Version -ne $pkg.version) {
     throw "Version parameter '$Version' must equal package.json version '$($pkg.version)'"
 }
-# GHCR 加速前缀：国内 NAS 安装阶段拉 ghcr.io 常 TLS 握手超时。
-# 可用 -Image 覆盖为官方地址或其他镜像站。
-if (-not $Image) { $Image = "ghcr.1ms.run/beafjerky/lighttier-agent:$Version" }
+# 默认直连官方 GHCR。国内 NAS 安装阶段拉 ghcr.io 可能 TLS 握手超时，
+# 此时用 -Image 换加速站（如 ghcr.1ms.run/beafjerky/lighttier-agent:<version>）。
+if (-not $Image) { $Image = "ghcr.io/beafjerky/lighttier-agent:$Version" }
 if ($Image -notmatch "/beafjerky/lighttier-agent:\S+$") { throw "Image must be <registry>/beafjerky/lighttier-agent:<tag>, got '$Image'" }
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -34,6 +34,22 @@ Write-Lf $manifestPath
 Write-Lf $composePath
 $manifest = [System.IO.File]::ReadAllText($manifestPath, $utf8)
 $manifest = [regex]::Replace($manifest, "(?m)^version\s*=.*$", "version               = $Version")
+
+# 应用中心展示的更新说明按 fpk 版本维护，避免把 Android/桌面条目带进 fnOS。
+$changeLogPath = Join-Path $root "changelog.json"
+if (-not (Test-Path $changeLogPath)) { throw "changelog.json not found: $changeLogPath" }
+$changeLogs = [System.IO.File]::ReadAllText($changeLogPath, $utf8) | ConvertFrom-Json
+$changeSummary = $changeLogs.$Version
+if (-not $changeSummary) { throw "changelog.json has no entry for version '$Version'" }
+$changeSummary = ($changeSummary -replace "\s+", " ").Trim()
+$changeLine = "changelog             = $changeSummary"
+$evaluator = [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $changeLine }
+if ($manifest -match "(?m)^changelog\s*=") {
+    $manifest = [regex]::Replace($manifest, "(?m)^changelog\s*=.*$", $evaluator)
+}
+else {
+    $manifest = [regex]::Replace($manifest, "(?m)^(desc\s*=.*)$", [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Value + "`n" + $changeLine })
+}
 [System.IO.File]::WriteAllText($manifestPath, $manifest, $utf8)
 $compose = [System.IO.File]::ReadAllText($composePath, $utf8)
 $compose = [regex]::Replace($compose, "(?m)^\s*image:.*$", "    image: $Image")
@@ -115,6 +131,8 @@ try {
     Assert ($checksum.ToLower() -eq $md5) "checksum != MD5(app.tgz)"
     $servicePort = ([regex]::Match($packedManifest, "(?m)^service_port\s*=\s*(\d+)")).Groups[1].Value
     Assert ($servicePort -eq "17800") "manifest.service_port '$servicePort' != 17800"
+    $changelogInPack = ([regex]::Match($packedManifest, "(?m)^changelog\s*=\s*(.+)$")).Groups[1].Value.Trim()
+    Assert ($changelogInPack -eq $changeSummary) "manifest.changelog '$changelogInPack' != changelog.json entry"
 
     foreach ($json in @("config/privilege", "config/resource", "wizard/install", "wizard/config", "wizard/uninstall")) {
         Assert ($null -ne (Read-Text (Join-Path $temp $json) | ConvertFrom-Json)) "$json is not valid JSON"

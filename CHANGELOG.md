@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.18.3 (2026-12-02)
+
+> fnOS 应用包默认改用官方 GHCR 镜像，更新说明按 fpk 版本维护；补充 FnDepot 外部源与商店截图，并记录卸载重装会清空数据的平台行为。
+
+### 变更
+
+- fnOS fpk：镜像默认改为 `ghcr.io/beafjerky/lighttier-agent:<version>`；国内网络仍可用 `-Image` 切换加速站
+- fnOS fpk：`manifest.changelog` 由 `deploy/fnos/changelog.json` 按版本注入，并在构建自检中断言
+- 分发：新增 FnDepot 外部源 `deploy/fnos/fndepot/fnpack.json` 与商店预览图
+- 文档：补充“卸载后重新安装会被应用中心清空数据”的实测说明
+
+### 验证
+
+- fpk：`build.ps1` 62 项断言通过
+- 真机（fnOS 1.2.1011）：升级保留数据、TUN 通网、错误镜像 tag 失败提示、卸载保留数据
+
 ## 2.18.2 (2026-12-02)
 
 > Android 启动首屏卡死修复：把启动期 IPC 延后到原生页面加载回调结束，避开 Tauri 插件锁与 onPageLoaded 的交叉死锁；同时保留返回键切后台与 VPN 调用加固。

@@ -7,6 +7,8 @@
 ```
 deploy/fnos/
 ├── build.ps1                 # 构建 + 解包自检，产物在 out/
+├── changelog.json            # 每个 fpk 版本的更新说明（build.ps1 注入 manifest）
+├── fndepot/fnpack.json       # FnDepot 外部源索引（第三方商店）
 ├── make-icon.ps1             # 从 src-tauri/icons/icon.png 生成 64/256 图标
 └── lighttier/
     ├── manifest              # appname/version/port 等元数据
@@ -30,7 +32,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 - 版本号唯一来源是 `source/package.json`；脚本把版本写入 `manifest.version` 与 compose 的镜像标签，两者不一致直接报错。发版时同步把 `crates/agent/Cargo.toml`（及其 `Cargo.lock`）的版本改成同一值，`lighttier-agent version` 才会与镜像标签一致。
-- 镜像默认引用 GHCR 加速地址 `ghcr.1ms.run/beafjerky/lighttier-agent:<version>`（官方地址是 `ghcr.io`）：应用中心在安装阶段就会拉镜像，国内 NAS 直连 `ghcr.io` 常 TLS 握手超时。`-Image` 可覆盖为官方或 `ghcr.nju.edu.cn` 等其他源，`-Fnpack <path>` 或环境变量 `FNPACK` 可指定 fnpack。
+- 镜像默认引用官方 `ghcr.io/beafjerky/lighttier-agent:<version>`。国内 NAS 直连 `ghcr.io` 常 TLS 握手超时，可用 `-Image ghcr.1ms.run/beafjerky/lighttier-agent:<version>`（或 `ghcr.nju.edu.cn` 等其他源）重新打包；`-Fnpack <path>` 或环境变量 `FNPACK` 可指定 fnpack。
+- `changelog.json` 按 fpk 版本维护更新说明，`build.ps1` 会把它写入 `manifest.changelog` 并在解包自检时校验；缺少当前版本条目会直接构建失败。不要复用跨平台 CHANGELOG 的条目，避免把 Android/桌面内容带进 fnOS 商店。
 - 产物：`out/lighttier_<version>_x86.fpk`。构建完成后会解包并断言 checksum、三处端口、JSON 合法性、TUN 回退行、setup 入口与图标尺寸；任一不一致即失败。
 
 ## 安装与初始化
@@ -64,10 +67,11 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 - 升级：`${TRIM_PKGVAR}/data` 原样保留，不会重做初始化；TUN 模式与日志设置会重新套用。
 - 配置：应用中心「设置」可改日志级别（info/debug/warn/error）与内核加速前缀（需 `http(s)://`，留空使用官方源），保存后需重启应用生效。
 - 卸载：默认保留数据目录；勾选删除后清理 `${TRIM_PKGVAR}/data`，并尝试移除已空的 `${TRIM_PKGVAR}`。注意：fnOS 的 `@appdata` 属于 root，包用户通常无权删除其下的空壳目录，因此空壳会保留——这是平台行为，不包含任何应用数据。
+- 重新安装会清空数据：实测 fnOS 1.2.1011 中，卸载时保留的数据在再次安装同 `appname` 的包时会被应用中心清空（2026-12-02）。升级不受影响；需要跨重装保留请先备份 `${TRIM_PKGVAR}/data`（如 `/vol1/@appdata/lighttier/data`）。
 
 ## 故障排查
 
-- **镜像拉取失败**：镜像默认从 `ghcr.1ms.run` 拉取；若该加速站也不可达，用 `-Image ghcr.nju.edu.cn/beafjerky/lighttier-agent:<version>` 重新打包，或在 NAS 上先 `sudo docker pull` 任一可达源后 `sudo docker tag <拉到的镜像> ghcr.1ms.run/beafjerky/lighttier-agent:<version>` 再装。向导里的内核加速前缀只影响内核二进制下载，不影响镜像拉取。
+- **镜像拉取失败**：镜像默认从 `ghcr.io` 拉取；国内网络超时可用 `-Image ghcr.1ms.run/beafjerky/lighttier-agent:<version>` 重新打包（或 `ghcr.nju.edu.cn` 等其他源），或在 NAS 上先 `sudo docker pull` 任一可达源后 `sudo docker tag <拉到的镜像> ghcr.io/beafjerky/lighttier-agent:<version>` 再装。向导里的内核加速前缀只影响内核二进制下载，不影响镜像拉取。
 - **容器起不来（`devices` 相关）**：宿主机没有 `/dev/net/tun` 时，安装脚本应把 compose 中 `devices` 与 `cap_add` 两行改为 `[]`。若手工改过 compose 导致设备行残留，重新安装或在应用目录把两行改成 `[]`。
 - **无 TUN 的宿主机**：容器可以启动，但实例需在配置里关闭 TUN 才能组网。
 - **容器反复重启、日志只有 `Permission denied`**：`${TRIM_PKGVAR}/data` 属主是包用户，容器 root 在 `cap_drop: ALL` 下写不进去。compose 的 `cap_add` 必须保留 `DAC_OVERRIDE`，不要删。
