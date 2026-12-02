@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.18.2 (2026-12-02)
+
+> Android 启动首屏卡死修复：把启动期 IPC 延后到原生页面加载回调结束，避开 Tauri 插件锁与 onPageLoaded 的交叉死锁；同时保留返回键切后台与 VPN 调用加固。
+
+### 修复
+
+- Android 首启卡死（#2）：原生 `PageLoadEvent::Finished` 后向 WebView 发就绪信号，前端收到后才加载启动模块；避免启动期 `fs exists` 持插件锁等待主线程、主线程又在 `onPageLoaded` 等同一把锁（tauri#14694）。感谢 Nubfall 的诊断包符号解析与 PR #4
+- Android 返回键：优先回退 WebView 历史，无历史时 `moveTaskToBack`，不再 finish Activity；避免 VPN 服务同进程存活时重建 Activity
+- Android VPN：prepare/start/stop/status 改走应用命令并在阻塞线程池转发插件调用，不再持有插件锁；启动期状态同步延后到首帧；修正插件命令名 camelCase、`granted` 透传与 routes 的 JSONArray 序列化
+
+### 验证
+
+- 前端：`pnpm ts:check`、`pnpm test`（86 文件 / 847 例）通过
+- 真机（小米 15，Android 17 / WebView 157）：冷启动、返回切后台重开、强停冷启动均通过，向导状态保留
+
 ## 2.18.1 (2026-11-30)
 
 > 修复窄屏配置页残留详情占位与灵动岛启动误报质量下降；fnOS 桌面仅保留统一网关入口，不再重复出现两个 LightTier 条目。
