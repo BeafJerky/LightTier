@@ -2,13 +2,12 @@
 
 ## 2.18.3 (2026-12-02)
 
-> fnOS 应用包默认改用官方 GHCR 镜像，更新说明按 fpk 版本维护；补充 FnDepot 外部源与商店截图，并记录卸载重装会清空数据的平台行为。
+> fnOS 应用包默认改用官方 GHCR 镜像，更新说明按 fpk 版本维护；并记录卸载重装会清空数据的平台行为。
 
 ### 变更
 
 - fnOS fpk：镜像默认改为 `ghcr.io/beafjerky/lighttier-agent:<version>`；国内网络仍可用 `-Image` 切换加速站
 - fnOS fpk：`manifest.changelog` 由 `deploy/fnos/changelog.json` 按版本注入，并在构建自检中断言
-- 分发：新增 FnDepot 外部源 `deploy/fnos/fndepot/fnpack.json` 与商店预览图
 - 文档：补充“卸载后重新安装会被应用中心清空数据”的实测说明
 
 ### 验证
