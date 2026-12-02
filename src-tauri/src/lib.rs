@@ -131,7 +131,21 @@ pub fn run() {
     // Android：VPN 服务插件（Kotlin VpnService + TUN fd 事件）
     #[cfg(target_os = "android")]
     {
-        app_builder = app_builder.plugin(tauri_plugin_vpnservice::init());
+        app_builder = app_builder
+            .plugin(tauri_plugin_vpnservice::init())
+            .on_page_load(|webview, payload| {
+                if !matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                    return;
+                }
+
+                // Android 会在页面回调返回后执行脚本，避免启动 IPC 持有插件锁并等待主线程。
+                if let Err(err) = webview.eval(
+                    "document.documentElement.dataset.lighttierAndroidPageLoaded = 'true';\
+                     window.dispatchEvent(new Event('lighttier:android-page-loaded'));",
+                ) {
+                    log::error!("failed to signal Android page load: {err}");
+                }
+            });
     }
 
     // 仅桌面生产环境下启用 prevent-default 插件，禁用右键菜单和快捷键
