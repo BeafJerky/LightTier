@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ## 安装与初始化
 
-在飞牛「应用中心 → 手动安装」选择 fpk。
+在飞牛「应用中心 → 手动安装」选择 fpk。也可通过 FnDepot 外部源安装：客户端里添加 `deploy/fnos/fndepot/fnpack.json` 的直链，用户步骤见仓库根 README 的“安装”章节。
 
 终端里执行 `docker` 命令需要 `sudo`，首次会要求输入当前管理员账号的密码（或直接用 root 终端）。这只影响你手动排障：应用自身的安装、启动、停止由生命周期脚本以 `lighttier` 用户完成（已在 `docker` 组），不需要任何密码。
 
