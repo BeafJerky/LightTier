@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.18.4 (2026-12-03)
+
+> 新建配置引导模式、托盘快捷入口与总览摘要优化；fnOS 包支持开发者签名。
+
+### 新增
+
+- 新建配置引导模式：5 步向导（用途 / 网络身份 / 连接 / 本机地址 / 确认），完成后可转完整编辑器；服务器角色默认静态 `10.126.126.1/24` 与私有模式，新建配置自动生成 `instance_id`，监听端口按现有配置自动避让
+- 系统托盘：悬浮 tooltip 显示运行数 / 节点数 / 平均延迟；右键菜单增加状态行与总览、运行监控、配置、设置入口
+- 完整表单网络密钥支持一键生成
+
+### 优化与修复
+
+- 总览摘要改为全局健康采样（约 10s 刷新全部运行实例），不再依赖监控页
+- 配置页自动选中优先运行中配置；列表点击或总览 `?name=` 的显式选择跨页保持
+- 引导模式响应式：对端行三列网格、角色卡按容器折行；480px 主页面抽查无横向溢出
+- 托盘导航先关闭设置/主题弹窗；设置走 `SettingsDialog`；托盘版本号读取安装包实际版本
+- fnOS fpk：构建统一走 fnpack 1.3.3，支持开发者证书签名；Windows 打包失败自动改用 WSL，签名包解包自检新增 `META-INF/` 断言
+
+### 验证
+
+- 前端：91 个测试文件 / 878 用例通过，`vue-tsc` 与 ESLint 通过
+- 引导配置：EasyTier v2.6.4（Linux x86_64）双实例起网，服务器静态地址 + 客户端 DHCP，p2p 与互 ping 0% 丢包
+- fnOS：签名构建由 `build.ps1` 完成解包自检（manifest/checksum/compose/签名 `META-INF`）
+
 ## 2.18.3 (2026-12-02)
 
 > fnOS 应用包默认改用官方 GHCR 镜像，更新说明按 fpk 版本维护；并记录卸载重装会清空数据的平台行为。
@@ -8,11 +32,14 @@
 
 - fnOS fpk：镜像默认改为 `ghcr.io/beafjerky/lighttier-agent:<version>`；国内网络仍可用 `-Image` 切换加速站
 - fnOS fpk：`manifest.changelog` 由 `deploy/fnos/changelog.json` 按版本注入，并在构建自检中断言
+- fnOS fpk：构建统一走 `fnpack-run.ps1`，默认 fnpack 1.3.3 并支持开发者证书签名（`-Key`/`-Cert`）与 `-NoSign` 调试；可 `-FnpackVersion 1.2.3` 回退。Windows 版 1.3.3 打包报 `Access is denied` 时自动改用 WSL 构建，签名包自检新增 `META-INF/` 断言
 - 文档：补充“卸载后重新安装会被应用中心清空数据”的实测说明
 
 ### 验证
 
-- fpk：`build.ps1` 62 项断言通过
+- fpk：`build.ps1` 62 项断言通过（`-NoSign`，Windows 打包失败后自动经 WSL 完成）
+- fpk（签名）：开发者证书（fnOS App Center CA 签发）完成签名构建，65 项断言通过，包内 `META-INF` 证书指纹与 `signature.json` 一致
+- 全部 fnOS 打包工程（lighttier/bjanirss-fnpack/easytier/metacubex/newapi/qoderwake/qui/iptv）：`-NoSign` 回归通过；newapi 因 `1.0.0-rc.47` 版本格式暂用 fnpack 1.2.3
 - 真机（fnOS 1.2.1011）：升级保留数据、TUN 通网、错误镜像 tag 失败提示、卸载保留数据
 
 ## 2.18.2 (2026-12-02)

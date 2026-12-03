@@ -2,12 +2,18 @@
 param(
     [string]$Version = "",
     [string]$Image = "",
-    [string]$Fnpack = ""
+    [string]$Fnpack = "",
+    [ValidateSet("1.2.3", "1.3.3")][string]$FnpackVersion = "1.3.3",
+    [string]$Key = "",
+    [string]$Cert = "",
+    [switch]$NoSign,
+    [ValidateSet("Auto", "Windows", "Wsl")][string]$Runner = "Auto"
 )
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $root "fnpack-run.ps1")
 $appDir = Join-Path $root "lighttier"
 $pkgPath = Join-Path $root "../../package.json"
 $pkg = [System.IO.File]::ReadAllText($pkgPath, (New-Object System.Text.UTF8Encoding($false))) | ConvertFrom-Json
@@ -72,34 +78,31 @@ Get-ChildItem $appDir -Recurse -Force -Filter ".DS_Store" | Remove-Item -Force
 $oldFpk = Join-Path $appDir "lighttier.fpk"
 if (Test-Path $oldFpk) { Remove-Item $oldFpk -Force }
 
-# 4) Resolve fnpack. Windows builds of fnpack ship without a .exe suffix, and
-#    invoking such a file from PowerShell silently does nothing, so always run
-#    through a temporary .exe copy.
+# 4) Resolve fnpack and build. 1.3.3 signs the package when -Key/-Cert are
+#    given (required for store submission); -NoSign builds a debug package.
+#    The Windows 1.3.3 binary can fail while packing with "Access is denied";
+#    Runner Auto then retries the same build through WSL.
 if (-not $Fnpack) { $Fnpack = $env:FNPACK }
+# Prefer the requested version over whatever fnpack sits on PATH: the store
+# signing flow needs 1.3.3 and an older PATH copy would reject --nosign.
+if (-not $Fnpack) {
+    foreach ($candidate in @(
+            (Join-Path $root "fnpack-$FnpackVersion-windows-amd64"),
+            "D:\develop\otherProjects\fnos\fnpack-$FnpackVersion-windows-amd64"
+        )) {
+        if (Test-Path $candidate) { $Fnpack = $candidate; break }
+    }
+}
 if (-not $Fnpack) {
     $cmd = Get-Command fnpack -ErrorAction SilentlyContinue
     if ($cmd) { $Fnpack = $cmd.Source }
-}
-if (-not $Fnpack) {
-    $candidate = "D:\develop\otherProjects\fnos\fnpack-1.2.3-windows-amd64"
-    if (Test-Path $candidate) { $Fnpack = $candidate }
 }
 if (-not $Fnpack -or -not (Test-Path $Fnpack)) {
     throw "fnpack not found. Pass -Fnpack <path> or set FNPACK. Download: https://developer.fnnas.com/docs/cli/fnpack/"
 }
 
-$fnpackExe = Join-Path $env:TEMP ("fnpack-" + [guid]::NewGuid().ToString("N") + ".exe")
-Copy-Item $Fnpack $fnpackExe
-Push-Location $appDir
-try {
-    & $fnpackExe build
-    $buildExit = $LASTEXITCODE
-}
-finally {
-    Pop-Location
-    Remove-Item $fnpackExe -Force -ErrorAction SilentlyContinue
-}
-if ($buildExit -ne 0) { throw "fnpack build failed with exit code $buildExit" }
+$build = Invoke-FnpackBuild -ProjectDir $appDir -FnpackVersion $FnpackVersion `
+    -FnpackPath $Fnpack -Key $Key -Cert $Cert -NoSign:$NoSign -Runner $Runner
 if (-not (Test-Path $oldFpk)) { throw "fnpack build did not produce lighttier.fpk" }
 
 # 5) Unpack and verify the artifact. Every value that appears in more than one
@@ -119,6 +122,11 @@ try {
     Assert ($LASTEXITCODE -eq 0) "tar extract of fpk"
     foreach ($required in @("manifest", "ICON.PNG", "ICON_256.PNG", "app.tgz", "cmd/main", "cmd/install_callback", "cmd/common.sh", "config/privilege", "config/resource", "wizard/install", "wizard/config", "wizard/uninstall")) {
         Assert (Test-Path (Join-Path $temp $required)) "missing $required in fpk"
+    }
+    if ($build.Signed) {
+        foreach ($sig in @("META-INF/signature.json", "META-INF/checksums.json", "META-INF/developer.crt")) {
+            Assert (Test-Path (Join-Path $temp $sig)) "missing $sig in signed fpk"
+        }
     }
 
     $packedManifest = Read-Text (Join-Path $temp "manifest")
@@ -174,8 +182,8 @@ try {
     Assert ($common -match 'CONTAINER_NAME="lighttier"') "cmd/common.sh container name drifted"
     Assert ($common -match '--entrypoint /usr/local/bin/lighttier-agent') "auto-setup must override entrypoint"
     Assert ($common -match '\$image" setup') "auto-setup command missing"
-    Assert ($common -match 'devices: \[\]')
-    Assert ($common -match 'docker image inspect "\$image"') "auto_setup must skip pull when image already exists" "no-TUN fallback for devices missing"
+    Assert ($common -match 'devices: \[\]') "no-TUN fallback for devices missing"
+    Assert ($common -match 'docker image inspect "\$image"') "auto_setup must skip pull when image already exists"
     Assert ($common -match 'cap_add: \["DAC_OVERRIDE"\]') "no-TUN fallback must keep DAC_OVERRIDE"
     $installCallback = Read-Text (Join-Path $temp "cmd/install_callback")
     Assert ($installCallback -match 'auto_setup') "install_callback does not run auto_setup"
@@ -207,4 +215,4 @@ $outDir = Join-Path $root "out"
 if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
 $artifact = Join-Path $outDir ("lighttier_{0}_{1}.fpk" -f $Version, $platform)
 Move-Item $oldFpk $artifact -Force
-Write-Host ("OK: {0} ({1:N1} KB), {2} assertions, image {3}" -f $artifact, ((Get-Item $artifact).Length / 1KB), $assertions, $Image)
+Write-Host ("OK: {0} ({1:N1} KB), {2} assertions, image {3}, signed={4}" -f $artifact, ((Get-Item $artifact).Length / 1KB), $assertions, $Image, [bool]$build.Signed)

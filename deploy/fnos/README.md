@@ -7,6 +7,7 @@
 ```
 deploy/fnos/
 ├── build.ps1                 # 构建 + 解包自检，产物在 out/
+├── fnpack-run.ps1            # 共享 fnpack 调用（1.2.3/1.3.3、签名、WSL 回退）
 ├── changelog.json            # 每个 fpk 版本的更新说明（build.ps1 注入 manifest）
 ├── make-icon.ps1             # 从 src-tauri/icons/icon.png 生成 64/256 图标
 └── lighttier/
@@ -22,18 +23,31 @@ deploy/fnos/
 
 ## 构建
 
-前置：`fnpack` 1.2.3（[官方下载](https://developer.fnnas.com/docs/cli/fnpack/)）、Docker、PowerShell 5.1+。Windows 版 fnpack 没有 `.exe` 后缀，直接调用会静默失败，`build.ps1` 会自动复制到临时 `.exe` 再执行。
+前置：`fnpack`（[官方下载](https://developer.fnnas.com/docs/cli/fnpack/)）、Docker、PowerShell 5.1+。默认用 1.3.3，`-FnpackVersion 1.2.3` 可回退旧版；`-Fnpack <path>` 或环境变量 `FNPACK` 可指定二进制。Windows 版 fnpack 没有 `.exe` 后缀、且 1.3.3 在本机打包时会报 `Access is denied`，脚本统一经由 `fnpack-run.ps1` 调用：先试 Windows，失败自动改用 WSL 里的 Linux 版（`-Runner Windows` / `-Runner Wsl` 可强制）。
 
 ```powershell
 cd source\deploy\fnos
 powershell -ExecutionPolicy Bypass -File .\make-icon.ps1   # 图标变更后执行
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1       # 默认按 1.3.3 构建
 ```
+
+### 签名（商店提交必需）
+
+fnOS 商店要求 1.3.3 签名的包。到 [开发者证书页](https://developer.fnnas.com/) 上传 CSR 并下载签发的证书后：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Key ..\..\..\keys\developer.key -Cert ..\..\..\keys\developer.crt
+```
+
+- 也可以先把证书导入 fnpack（`fnpack cert import -key developer.key -crt developer.crt`），之后不带参数直接 build 即自动签名；`fnpack cert status` 可查看当前证书。
+- `-NoSign` 只用于本地调试，产物不能提交商店；1.2.3 不支持签名，只能用 `-NoSign` 流程。
+- 签名成功的包会含 `META-INF/signature.json`、`checksums.json`、`developer.crt`，`build.ps1` 解包自检会自动断言，输出行标注 `signed=True`。
+- `developer.key` 绝不入库、不出现在日志或构建产物中，仅上传 `developer.csr`。
 
 - 版本号唯一来源是 `source/package.json`；脚本把版本写入 `manifest.version` 与 compose 的镜像标签，两者不一致直接报错。发版时同步把 `crates/agent/Cargo.toml`（及其 `Cargo.lock`）的版本改成同一值，`lighttier-agent version` 才会与镜像标签一致。
 - 镜像默认引用官方 `ghcr.io/beafjerky/lighttier-agent:<version>`。国内 NAS 直连 `ghcr.io` 常 TLS 握手超时，可用 `-Image ghcr.1ms.run/beafjerky/lighttier-agent:<version>`（或 `ghcr.nju.edu.cn` 等其他源）重新打包；`-Fnpack <path>` 或环境变量 `FNPACK` 可指定 fnpack。
 - `changelog.json` 按 fpk 版本维护更新说明，`build.ps1` 会把它写入 `manifest.changelog` 并在解包自检时校验；缺少当前版本条目会直接构建失败。不要复用跨平台 CHANGELOG 的条目，避免把 Android/桌面内容带进 fnOS 商店。
-- 产物：`out/lighttier_<version>_x86.fpk`。构建完成后会解包并断言 checksum、三处端口、JSON 合法性、TUN 回退行、setup 入口与图标尺寸；任一不一致即失败。
+- 产物：`out/lighttier_<version>_x86.fpk`。构建完成后会解包并断言 checksum、三处端口、JSON 合法性、TUN 回退行、setup 入口与图标尺寸，签名包另断言 `META-INF/`；任一不一致即失败。
 
 ## 安装与初始化
 
