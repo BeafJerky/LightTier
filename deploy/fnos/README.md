@@ -72,6 +72,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Key ..\..\..\keys\develope
 ## 访问入口
 
 - 桌面与应用设置里只注册统一网关入口（`/app/lighttier/`，走 fnOS 登录态，兼容 FN Connect / HTTPS 域名）。
+- 商店包名（`manifest.appname`）为 `com.beafjerky.lighttier`，启动项 ID 同步为 `com.beafjerky.lighttier.Gateway`；网关访问前缀仍保持 `/app/lighttier/`。
 - 直连 `http://<NAS>:17800` 仍然可用（手工访问、反代、排障），但不再单独注册为桌面图标或设置条目。
 - 统一网关要求 fnOS ≥ 1.1.3100（见 `manifest` 的 `os_min_version`），低于该版本的 fnOS 无法安装本包。
 
@@ -80,7 +81,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Key ..\..\..\keys\develope
 - 升级：`${TRIM_PKGVAR}/data` 原样保留，不会重做初始化；TUN 模式与日志设置会重新套用。
 - 配置：应用中心「设置」可改日志级别（info/debug/warn/error）与内核加速前缀（需 `http(s)://`，留空使用官方源），保存后需重启应用生效。
 - 卸载：默认保留数据目录；勾选删除后清理 `${TRIM_PKGVAR}/data`，并尝试移除已空的 `${TRIM_PKGVAR}`。注意：fnOS 的 `@appdata` 属于 root，包用户通常无权删除其下的空壳目录，因此空壳会保留——这是平台行为，不包含任何应用数据。
-- 重新安装会清空数据：实测 fnOS 1.2.1011 中，卸载时保留的数据在再次安装同 `appname` 的包时会被应用中心清空（2026-12-02）。升级不受影响；需要跨重装保留请先备份 `${TRIM_PKGVAR}/data`（如 `/vol1/@appdata/lighttier/data`）。
+- 重新安装会清空数据：实测 fnOS 1.2.1011 中，卸载时保留的数据在再次安装同 `appname` 的包时会被应用中心清空（2026-12-02）。升级不受影响；需要跨重装保留请先备份 `${TRIM_PKGVAR}/data`（如 `/vol1/@appdata/com.beafjerky.lighttier/data`）。
 
 ## 故障排查
 

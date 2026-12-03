@@ -1,6 +1,6 @@
 {
     ".url": {
-        "lighttier.Gateway": {
+        "com.beafjerky.lighttier.Gateway": {
             "title": "LightTier",
             "icon": "images/icon_{0}.png",
             "type": "iframe",

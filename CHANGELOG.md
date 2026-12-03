@@ -17,12 +17,15 @@
 - 引导模式响应式：对端行三列网格、角色卡按容器折行；480px 主页面抽查无横向溢出
 - 托盘导航先关闭设置/主题弹窗；设置走 `SettingsDialog`；托盘版本号读取安装包实际版本
 - fnOS fpk：构建统一走 fnpack 1.3.3，支持开发者证书签名；Windows 打包失败自动改用 WSL，签名包解包自检新增 `META-INF/` 断言
+- fnOS fpk：`manifest.appname` 使用商店包名 `com.beafjerky.lighttier`，启动项 ID 同步；网关访问前缀仍为 `/app/lighttier/`
+- agent 更新入口按部署环境区分：fnOS 网关部署不再请求 GitHub，只提示应用中心升级与 Release 说明；通用 Docker 保留检查更新
 
 ### 验证
 
 - 前端：91 个测试文件 / 878 用例通过，`vue-tsc` 与 ESLint 通过
 - 引导配置：EasyTier v2.6.4（Linux x86_64）双实例起网，服务器静态地址 + 客户端 DHCP，p2p 与互 ping 0% 丢包
 - fnOS：签名构建由 `build.ps1` 完成解包自检（manifest/checksum/compose/签名 `META-INF`）
+- agent 更新入口：本地容器分别以 `/app/lighttier/` 网关路径与根路径验证，fnOS 显示应用中心提示，通用 Docker 显示检查更新
 
 ## 2.18.3 (2026-12-02)
 

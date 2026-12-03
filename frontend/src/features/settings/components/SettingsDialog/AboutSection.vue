@@ -75,12 +75,25 @@
       </div>
     </div>
 
-    <!-- agent 模式无应用内更新：先检查是否确有新版本，再给出 Release 入口 -->
-    <div v-if="capabilities && !capabilities.update" class="sd-row">
+    <!-- fnOS 应用中心部署：版本随应用中心升级，不直连 GitHub 检查 -->
+    <div v-if="capabilities && !capabilities.update && isFnosAgent" class="sd-row">
+      <div class="sd-row-info">
+        <span class="sd-row-title">{{ t('newSettings.agentUpdateTitle') }}</span>
+        <span class="sd-row-desc">{{ t('newSettings.agentUpdateDesc') }}</span>
+      </div>
+      <div class="sd-btn-group">
+        <LtButton type="button" variant="primary" @click="handleOpenManagerReleases">
+          {{ t('newSettings.goRelease') }}
+        </LtButton>
+      </div>
+    </div>
+
+    <!-- 非 fnOS 的 agent（通用 Docker）：完整检查更新，有新版再给出 Release 入口 -->
+    <div v-if="capabilities && !capabilities.update && !isFnosAgent" class="sd-row">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.checkUpdate') }}</span>
         <span class="sd-row-desc">{{
-          latestManagerVersion || updateCheckError ? updateDesc : t('newSettings.agentUpdateDesc')
+          latestManagerVersion || updateCheckError ? updateDesc : t('newSettings.checkUpdateDesc')
         }}</span>
       </div>
       <div class="sd-btn-group">
@@ -182,6 +195,7 @@ import { injectRequired } from '@/shared/lib/inject'
 import { GITHUB_EASYTIER, MANAGER_REPO_HOME } from '@/shared/constants/easytier'
 import { SETTINGS_ENV_KEY, SETTINGS_UPDATE_KEY } from './context'
 import { UPDATE_CHECK_ENABLED } from '../../composables/useSettingsUpdate'
+import { isFnosGatewayPath } from '@/shared/lib/deployment'
 
 defineProps<{ single?: boolean }>()
 
@@ -190,6 +204,8 @@ const { t } = useI18n()
 // agent 不提供应用内更新能力时隐藏检查更新/下载安装入口（原生/预览始终可见）
 const { capabilities } = injectRequired(SETTINGS_ENV_KEY, 'AboutSection')
 const updateSupported = !capabilities || capabilities.update
+// fnOS 商店版只经官方网关访问，升级走应用中心，不发起 GitHub API 检查
+const isFnosAgent = !!capabilities && !capabilities.update && isFnosGatewayPath(location.pathname)
 const {
   appVersion,
   checkingUpdate,

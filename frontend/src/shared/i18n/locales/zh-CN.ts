@@ -1223,7 +1223,9 @@ export default {
     updateAvailable: '发现新版本 {version}',
     goDownload: '前往下载',
     checkUpdateFail: '检查更新失败，请检查网络连接',
-    agentUpdateDesc: '当前是容器部署，版本随镜像更新；请到 Release 页查看新版本与应用中心安装包',
+    agentUpdateTitle: '版本更新',
+    agentUpdateDesc:
+      '当前为 fnOS 应用中心部署，版本随应用中心升级；可先到 Release 页查看更新说明，收到推送后在应用中心安装',
     goRelease: '前往 Release 页',
     inAppUpdate: '应用内更新',
     downloadUpdate: '下载更新',

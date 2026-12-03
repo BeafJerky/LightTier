@@ -1285,8 +1285,9 @@ export default {
     updateAvailable: 'New version {version} available',
     goDownload: 'Go to download',
     checkUpdateFail: 'Update check failed. Check your network connection',
+    agentUpdateTitle: 'Version update',
     agentUpdateDesc:
-      'Container deployment: updates ship with the image. See the release page for new versions and app-center packages.',
+      'Installed via the fnOS App Center, so updates arrive through the App Center. Check the release page for notes, then update from the App Center once available.',
     goRelease: 'Open releases',
     inAppUpdate: 'Update in app',
     downloadUpdate: 'Download update',

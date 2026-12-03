@@ -40,6 +40,9 @@ Write-Lf $manifestPath
 Write-Lf $composePath
 $manifest = [System.IO.File]::ReadAllText($manifestPath, $utf8)
 $manifest = [regex]::Replace($manifest, "(?m)^version\s*=.*$", "version               = $Version")
+# fnpack 输出文件名固定为 {appname}.fpk；商店包名必须与开发者中心一致
+$appname = ([regex]::Match($manifest, "(?m)^appname\s*=\s*(\S+)")).Groups[1].Value
+if (-not $appname) { throw "manifest.appname is missing" }
 
 # 应用中心展示的更新说明按 fpk 版本维护，避免把 Android/桌面条目带进 fnOS。
 $changeLogPath = Join-Path $root "changelog.json"
@@ -75,8 +78,10 @@ foreach ($rel in $textFiles) { Write-Lf (Join-Path $appDir $rel) }
 
 # 3) Template leftovers must never be packed.
 Get-ChildItem $appDir -Recurse -Force -Filter ".DS_Store" | Remove-Item -Force
-$oldFpk = Join-Path $appDir "lighttier.fpk"
-if (Test-Path $oldFpk) { Remove-Item $oldFpk -Force }
+$oldFpk = Join-Path $appDir "$appname.fpk"
+foreach ($stale in @((Join-Path $appDir "lighttier.fpk"), $oldFpk)) {
+    if (Test-Path $stale) { Remove-Item $stale -Force }
+}
 
 # 4) Resolve fnpack and build. 1.3.3 signs the package when -Key/-Cert are
 #    given (required for store submission); -NoSign builds a debug package.
@@ -103,7 +108,7 @@ if (-not $Fnpack -or -not (Test-Path $Fnpack)) {
 
 $build = Invoke-FnpackBuild -ProjectDir $appDir -FnpackVersion $FnpackVersion `
     -FnpackPath $Fnpack -Key $Key -Cert $Cert -NoSign:$NoSign -Runner $Runner
-if (-not (Test-Path $oldFpk)) { throw "fnpack build did not produce lighttier.fpk" }
+if (-not (Test-Path $oldFpk)) { throw "fnpack build did not produce $appname.fpk" }
 
 # 5) Unpack and verify the artifact. Every value that appears in more than one
 #    place is asserted equal here, so a partial edit cannot ship silently.
@@ -167,14 +172,17 @@ try {
     Assert ($packedCompose -match 'LT_BIND=0\.0\.0\.0:17800') "compose LT_BIND port != 17800"
 
     $uiConfig = Read-Text (Join-Path $appOut "ui/config") | ConvertFrom-Json
-    $entry = $uiConfig.'.url'.'lighttier.Gateway'
+    $appname = ([regex]::Match($packedManifest, "(?m)^appname\s*=\s*(\S+)")).Groups[1].Value
+    Assert ($appname -eq "com.beafjerky.lighttier") "manifest.appname '$appname' != com.beafjerky.lighttier"
+    $entry = $uiConfig.'.url'.("$appname.Gateway")
     Assert ($entry.gatewayPrefix -eq "/app/lighttier") "ui/config gatewayPrefix '$($entry.gatewayPrefix)' != /app/lighttier"
     Assert ($entry.gatewaySocket -eq "app.sock") "ui/config gatewaySocket '$($entry.gatewaySocket)' != app.sock"
     Assert ($entry.url -eq "/app/lighttier/") "ui/config gateway url must end with slash"
     Assert ($entry.type -eq "iframe") "ui/config type must be iframe"
     Assert ($entry.icon -eq "images/icon_{0}.png") "ui/config icon pattern wrong"
-    Assert ($null -eq $uiConfig.'.url'.'lighttier.Application') "ui/config must not declare the direct-port entry"
-    Assert ($packedManifest -match "(?m)^desktop_applaunchname\s*=\s*lighttier\.Gateway\s*$") "desktop_applaunchname must be lighttier.Gateway"
+    Assert ($null -eq $uiConfig.'.url'.("$appname.Application")) "ui/config must not declare the direct-port entry"
+    $desktopLaunch = ([regex]::Match($packedManifest, "(?m)^desktop_applaunchname\s*=\s*(\S+)")).Groups[1].Value
+    Assert ($desktopLaunch -eq "$appname.Gateway") "desktop_applaunchname must be $appname.Gateway"
     Assert (Test-Path (Join-Path $appOut "ui/images/icon_64.png")) "ui icon_64 missing"
     Assert (Test-Path (Join-Path $appOut "ui/images/icon_256.png")) "ui icon_256 missing"
 
