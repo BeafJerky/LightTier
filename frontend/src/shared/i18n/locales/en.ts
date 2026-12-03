@@ -96,6 +96,12 @@ export default {
     discardConfirm: 'Discard changes',
     trayShowHide: 'Show / Hide',
     trayQuit: 'Quit',
+    trayStatus: 'Running {running} · Nodes {nodes} · Avg {latency}',
+    trayNotRunning: 'Not running',
+    trayOpenOverview: 'Open Overview',
+    trayOpenMonitor: 'Monitoring',
+    trayOpenConfig: 'Configurations',
+    trayOpenSettings: 'Settings',
     appStartFail:
       'Application failed to start. Please check the log files or contact the developer.',
     exitRouteResidueAutoCleared:

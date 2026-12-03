@@ -7,16 +7,35 @@
  *   复用已存在的托盘时必须重设菜单并重新绑定关闭拦截
  */
 import pkg from '@/../../package.json'
+import { watch } from 'vue'
 import { defaultWindowIcon } from '@tauri-apps/api/app'
 import { Menu } from '@tauri-apps/api/menu'
 import { TrayIcon, type TrayIconEvent } from '@tauri-apps/api/tray'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { saveWindowState, StateFlags } from '@tauri-apps/plugin-window-state'
 import { t } from '@/shared/i18n/t'
+import { getAppVersion } from '@/shared/platform/sysUtil'
+import { useEasyTierStore } from '@/shared/store/easytier'
+import {
+  TRAY_NAVIGATE_EVENT,
+  TRAY_OPEN_SETTINGS_EVENT,
+  type TrayNavigateDetail
+} from '@/shared/lib/trayEvents'
+import { formatTrayLatency, summarizeTray } from '@/shared/lib/traySummary'
 
 const TRAY_ID = 'main'
 const MENU_TOGGLE = 'toggle-window'
 const MENU_QUIT = 'quit-app'
+const MENU_STATUS = 'tray-status'
+const MENU_OVERVIEW = 'tray-open-overview'
+const MENU_MONITOR = 'tray-open-monitor'
+const MENU_CONFIG = 'tray-open-config'
+const MENU_SETTINGS = 'tray-open-settings'
+
+type TrayStore = ReturnType<typeof useEasyTierStore>
+
+// 安装包实际版本（nightly 由构建注入，不能读 package.json）
+let appVersion = pkg.version
 
 // hide 不触发窗口状态插件的关闭保存，退出与隐藏前都要显式落盘
 const persistWindowState = () => saveWindowState(StateFlags.ALL)
@@ -51,9 +70,62 @@ const quitApp = async () => {
   await getCurrentWindow().destroy()
 }
 
-const buildMenu = () =>
+const buildStatus = (store: TrayStore): string => {
+  const summary = summarizeTray(
+    store.runningList.map((item) => item.configFileName),
+    store.monitorSummaryMap
+  )
+  if (summary.runningCount === 0) return t('newCommon.trayNotRunning')
+  return t('newCommon.trayStatus', {
+    running: summary.runningCount,
+    nodes: summary.nodeCount,
+    latency: formatTrayLatency(summary.avgLatencyMs)
+  })
+}
+
+const buildTooltip = (store: TrayStore): string =>
+  `${pkg.displayName} ${appVersion} · ${buildStatus(store)}`
+
+// 托盘入口：先恢复主窗口，再由 app 层关闭弹窗并执行路由跳转
+const openPage = async (path: string) => {
+  await restoreFromTray()
+  window.dispatchEvent(
+    new CustomEvent<TrayNavigateDetail>(TRAY_NAVIGATE_EVENT, { detail: { path } })
+  )
+}
+
+// 设置是桌面弹窗而非路由页：交给 app 层监听事件打开 SettingsDialog
+const openSettingsDialog = async () => {
+  await restoreFromTray()
+  window.dispatchEvent(new CustomEvent(TRAY_OPEN_SETTINGS_EVENT))
+}
+
+const buildMenu = (store: TrayStore) =>
   Menu.new({
     items: [
+      { id: MENU_STATUS, text: buildStatus(store), enabled: false },
+      { item: 'Separator' },
+      {
+        id: MENU_OVERVIEW,
+        text: t('newCommon.trayOpenOverview'),
+        action: () => void openPage('/new')
+      },
+      {
+        id: MENU_MONITOR,
+        text: t('newCommon.trayOpenMonitor'),
+        action: () => void openPage('/new/monitor')
+      },
+      {
+        id: MENU_CONFIG,
+        text: t('newCommon.trayOpenConfig'),
+        action: () => void openPage('/new/config')
+      },
+      {
+        id: MENU_SETTINGS,
+        text: t('newCommon.trayOpenSettings'),
+        action: () => void openSettingsDialog()
+      },
+      { item: 'Separator' },
       { id: MENU_TOGGLE, text: t('newCommon.trayShowHide'), action: toggleMainWindow },
       { id: MENU_QUIT, text: t('newCommon.trayQuit'), action: quitApp }
     ]
@@ -78,14 +150,58 @@ const handleTrayEvent = async (event: TrayIconEvent) => {
   }
 }
 
+let stopSync: (() => void) | null = null
+let syncTimer: ReturnType<typeof setTimeout> | null = null
+
+const stopSyncState = () => {
+  stopSync?.()
+  stopSync = null
+  if (syncTimer) {
+    clearTimeout(syncTimer)
+    syncTimer = null
+  }
+}
+
+const applyTrayState = async (store: TrayStore, tray: TrayIcon) => {
+  try {
+    await tray.setTooltip(buildTooltip(store))
+    await tray.setMenu(await buildMenu(store))
+  } catch (error) {
+    console.warn('更新托盘状态失败:', error)
+  }
+}
+
+// 运行列表/健康摘要变化后刷新 tooltip 与菜单状态行；1 秒防抖避免菜单频繁重建
+const startSync = (store: TrayStore, tray: TrayIcon) => {
+  stopSyncState()
+  void applyTrayState(store, tray)
+  stopSync = watch(
+    () => [store.runningList, store.monitorSummaryMap],
+    () => {
+      if (syncTimer) clearTimeout(syncTimer)
+      syncTimer = setTimeout(() => {
+        syncTimer = null
+        void applyTrayState(store, tray)
+      }, 1000)
+    },
+    { deep: true }
+  )
+}
+
 /**
  * 创建托盘；页面重载后复用已有实例
  * 仅在桌面 Tauri 环境调用（Android 与浏览器 Mock 无系统托盘）
  */
 export const initTray = async (): Promise<void> => {
+  const store = useEasyTierStore()
+  try {
+    appVersion = await getAppVersion()
+  } catch {
+    /* 读取失败沿用 package.json 版本 */
+  }
   const existing = await TrayIcon.getById(TRAY_ID).catch(() => null)
   if (existing) {
-    await existing.setMenu(await buildMenu())
+    startSync(store, existing)
     await interceptClose()
     return
   }
@@ -94,12 +210,13 @@ export const initTray = async (): Promise<void> => {
     const tray = await TrayIcon.new({
       id: TRAY_ID,
       title: pkg.displayName,
-      tooltip: `${pkg.displayName}\n${pkg.version}`,
-      menu: await buildMenu(),
+      tooltip: buildTooltip(store),
+      menu: await buildMenu(store),
       menuOnLeftClick: false,
       action: handleTrayEvent
     })
     await tray.setIcon(await defaultWindowIcon())
+    startSync(store, tray)
     await interceptClose()
   } catch (error) {
     console.error('初始化托盘失败:', error)

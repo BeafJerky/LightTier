@@ -464,6 +464,11 @@ import { isTauri as isTauriRuntime } from '@tauri-apps/api/core'
 import { isAndroid } from '@/shared/platform/platformUtil'
 import { getAppVersion } from '@/shared/platform/sysUtil'
 import { computed, ref, toRef, onMounted, onBeforeUnmount } from 'vue'
+import {
+  TRAY_NAVIGATE_EVENT,
+  TRAY_OPEN_SETTINGS_EVENT,
+  type TrayNavigateDetail
+} from '@/shared/lib/trayEvents'
 
 const { toasts } = useCreamToast()
 const { t } = useI18n()
@@ -648,6 +653,22 @@ const openSettings = () => {
   else settingsDialogVisible.value = true
 }
 
+// 托盘「设置」：先关主题弹窗，再按桌面/Android 分流打开设置
+const handleTrayOpenSettings = () => {
+  themeDialogVisible.value = false
+  openSettings()
+}
+
+// 托盘页面入口：先关掉设置/主题弹窗，再跳目标路由
+const handleTrayNavigate = (event: Event) => {
+  const path = (event as CustomEvent<TrayNavigateDetail>).detail?.path
+  if (!path) return
+  settingsDialogVisible.value = false
+  themeDialogVisible.value = false
+  sidebarOpen.value = false
+  void router.push(path)
+}
+
 // 快捷菜单“检查更新”：agent 没有应用内更新，直接引流到 Release 页；
 // 桌面设置是弹窗，定位到关于页并自动检查一次
 const openCheckUpdate = () => {
@@ -793,6 +814,8 @@ const closeWindow = async () => {
 onMounted(() => {
   document.addEventListener('click', handleOutsideClick)
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener(TRAY_OPEN_SETTINGS_EVENT, handleTrayOpenSettings)
+  window.addEventListener(TRAY_NAVIGATE_EVENT, handleTrayNavigate)
   const saved = localStorage.getItem('theme')
   // 主题初始水合：仅在页面尚未设置 data-theme 时兜底恢复
   //（index.html 已按「存储 > 系统深色偏好」预设，此处避免遗漏导致无主题）
@@ -829,6 +852,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleOutsideClick)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener(TRAY_OPEN_SETTINGS_EVENT, handleTrayOpenSettings)
+  window.removeEventListener(TRAY_NAVIGATE_EVENT, handleTrayNavigate)
   stopSystemThemeWatch?.()
   unlistenResize?.()
 })
