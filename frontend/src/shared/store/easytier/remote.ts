@@ -40,7 +40,8 @@ const readPeerCache = (): unknown[] => {
 }
 
 export function createRemoteDomain() {
-  // 监控摘要快照：configName → 节点数/平均延迟（monitor 单写，overview 多读，避免复制轮询）
+  // 监控摘要快照：configName → 节点数/平均延迟
+  // monitor 页约 3s 写当前选中项；全局健康采样约 10s 写全部运行实例（灵动岛与总览共用）
   const monitorSummaryMap = ref<Record<string, MonitorSummary>>({})
   const publicPeerList = ref<any[]>([])
   const stunServerList = ref<string[]>([])

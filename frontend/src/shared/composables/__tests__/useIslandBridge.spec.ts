@@ -21,7 +21,9 @@ const mocks = vi.hoisted(() => {
       runningList: [] as { configFileName: string }[],
       detectedCoreVersion: '',
       updateStableOnly: true,
-      refreshManagerReleaseInfo: vi.fn()
+      refreshManagerReleaseInfo: vi.fn(),
+      setMonitorSummary: vi.fn(),
+      clearMonitorSummary: vi.fn()
     }
   }
 })
@@ -219,29 +221,36 @@ describe('useIslandBridge agent 健康采样', () => {
     expect(mocks.health).toHaveBeenCalledTimes(3)
   })
 
-  it('关闭 quality 或灵动岛时停止轮询，重新打开立即采样', async () => {
+  it('关闭 quality 或灵动岛时仍采样摘要，只是不再上报质量', async () => {
+    mocks.health.mockResolvedValue(POOR_SNAPSHOT)
+    const island = useIslandStore()
+    island.setTypeEnabled('quality', false)
     start()
     await flush()
     expect(mocks.health).toHaveBeenCalledTimes(1)
-    const island = useIslandStore()
+    expect(island.current).toBeNull()
 
-    island.setTypeEnabled('quality', false)
-    await flush()
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(mocks.health).toHaveBeenCalledTimes(1)
+    expect(mocks.health).toHaveBeenCalledTimes(4)
+    expect(island.current).toBeNull()
 
     island.setTypeEnabled('quality', true)
-    await flush()
-    expect(mocks.health).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(island.current?.type).toBe('quality')
+  })
 
-    island.setEnabled(false)
+  it('健康快照写入总览摘要（节点数含本机，延迟格式化），实例停止后清除', async () => {
+    mocks.health.mockResolvedValue(POOR_SNAPSHOT)
+    start()
     await flush()
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(mocks.health).toHaveBeenCalledTimes(2)
+    expect(mocks.easy.setMonitorSummary).toHaveBeenCalledWith('home', {
+      nodeCount: 3,
+      avgLatency: '200.0ms'
+    })
 
-    island.setEnabled(true)
+    mocks.easy.runningList.splice(0)
     await flush()
-    expect(mocks.health).toHaveBeenCalledTimes(3)
+    expect(mocks.easy.clearMonitorSummary).toHaveBeenCalledWith('home')
   })
 
   it('页面不可见时暂停轮询，恢复可见立即采一次', async () => {

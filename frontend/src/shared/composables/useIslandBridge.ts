@@ -18,6 +18,7 @@ import {
   toRuntimeInstance,
   unsubscribeHealth
 } from '@/shared/platform/runtimeApi'
+import type { RuntimeHealthSample } from '@/shared/platform/runtimeApi'
 import { DEFAULT_CORE_VERSION } from '@/entities/kernel/kernelCompat'
 
 const INITIAL_RETRY_DELAYS = [5_000, 15_000]
@@ -65,8 +66,23 @@ export function useIslandBridge() {
 
   const names = () => easy.runningList.map((item) => item.configFileName)
 
-  const healthWanted = (): boolean =>
-    !isAndroid() && island.settings.enabled && island.settings.types.quality
+  // 健康采样同时服务总览摘要：运行实例每 10s 一次（桌面后端订阅 / agent HTTP）。
+  // peerCount 只含远端节点；总览“节点数”沿用监控口径，补上本机。
+  const applyHealthSummaries = (instances: RuntimeHealthSample[]) => {
+    const running = new Set(names())
+    for (const item of instances) {
+      if (!item.ok || !running.has(item.configFileName)) continue
+      easy.setMonitorSummary(item.configFileName, {
+        nodeCount: item.peerCount + 1,
+        avgLatency: item.avgLatencyMs === undefined ? '—' : `${item.avgLatencyMs.toFixed(1)}ms`
+      })
+    }
+  }
+
+  // 质量提醒仍受灵动岛开关控制；健康采样本身不再门控
+  const qualityWanted = (): boolean => island.settings.enabled && island.settings.types.quality
+
+  const healthWanted = (): boolean => !isAndroid() && runtimeAvailable()
 
   const stopHealth = async (): Promise<void> => {
     if (!runtimeAvailable() || !healthKey) return
@@ -100,11 +116,7 @@ export function useIslandBridge() {
     }
   }
 
-  const agentHealthWanted = (): boolean =>
-    backendMode() === 'agent' &&
-    island.settings.enabled &&
-    island.settings.types.quality &&
-    easy.runningList.length > 0
+  const agentHealthWanted = (): boolean => backendMode() === 'agent' && easy.runningList.length > 0
 
   const stopAgentHealth = (): void => {
     agentHealthKey = ''
@@ -122,8 +134,11 @@ export function useIslandBridge() {
       const snapshot = await backendRuntime().health()
       // 实例集合已变化或已卸载：旧请求的结果不再上报，也不再续期
       if (disposed || agentHealthKey !== key) return
-      for (const { name, sample } of collectQualitySamples(snapshot.instances)) {
-        island.reportQuality(name, sample)
+      applyHealthSummaries(snapshot.instances)
+      if (qualityWanted()) {
+        for (const { name, sample } of collectQualitySamples(snapshot.instances)) {
+          island.reportQuality(name, sample)
+        }
       }
     } catch {
       // 采样失败静默跳过本轮，按原节奏等下一轮，不做连续重试
@@ -160,6 +175,8 @@ export function useIslandBridge() {
   if (runtimeAvailable()) {
     void onHealthSnapshot((snapshot) => {
       if (!healthWanted()) return
+      applyHealthSummaries(snapshot.instances)
+      if (!qualityWanted()) return
       for (const { name, sample } of collectQualitySamples(snapshot.instances)) {
         island.reportQuality(name, sample)
       }
@@ -174,16 +191,16 @@ export function useIslandBridge() {
       .catch(() => {})
   }
 
-  watch(names, (next) => {
+  watch(names, (next, prev) => {
+    // 配置停止后清掉摘要，避免重新启动时先显示上一段会话的旧值
+    const nextSet = new Set(next)
+    for (const name of prev ?? []) {
+      if (!nextSet.has(name)) easy.clearMonitorSummary(name)
+    }
     if (initializing) return
     island.applyRunningNames(next)
     scheduleHealthSync()
   })
-
-  watch(
-    () => [island.settings.enabled, island.settings.types.quality],
-    () => scheduleHealthSync()
-  )
 
   watch(
     () => easy.detectedCoreVersion,
