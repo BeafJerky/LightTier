@@ -464,12 +464,13 @@ export const CONFIG_TEMPLATES: ConfigTemplate[] = [
     labelKey: 'newEdit.templateServer',
     descriptionKey: 'newEdit.templateServerDesc',
     values: {
-      dhcp: true,
+      ipv4: '10.126.126.1/24',
+      dhcp: false,
       listeners: ['tcp://0.0.0.0:11010', 'udp://0.0.0.0:11010'],
       flags: {
-        enable_exit_node: true,
         latency_first: true,
-        multi_thread: true
+        multi_thread: true,
+        private_mode: true
       }
     }
   },

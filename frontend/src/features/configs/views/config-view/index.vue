@@ -12,6 +12,15 @@
     <ConfigList />
     <ConfigDetail v-if="!isListEmpty" />
   </div>
+  <!-- 新建配置：先选择引导模式或完整表单 -->
+  <AddModeChooser v-model="addModeVisible" @choose="chooseAddMode" />
+  <!-- 引导配置：桌面/agent 弹窗；Android 在新增页内渲染同一组件 -->
+  <GuidedWizard
+    v-if="!isAndroidPlatform"
+    v-model="guidedVisible"
+    @saved="handleSaved"
+    @advanced="handleGuidedAdvanced"
+  />
   <!-- 配置编辑弹窗：仅桌面端；Android 进入独立编辑页面（config-edit-view） -->
   <EditDialog
     v-if="!isAndroidPlatform"
@@ -70,6 +79,8 @@ import { useConfigList } from '@/features/configs/composables/useConfigList'
 import ConfigList from './ConfigList.vue'
 import ConfigDetail from './ConfigDetail.vue'
 import EditDialog from './EditDialog.vue'
+import AddModeChooser from './AddModeChooser.vue'
+import GuidedWizard from './guided/GuidedWizard.vue'
 import ServiceDialog from './ServiceDialog.vue'
 import ServiceProgressDialog from '@/shared/ui/ServiceProgressDialog.vue'
 import { CONFIG_LIST_KEY } from './context'
@@ -104,6 +115,10 @@ const {
   editTomlContent,
   editDialogMode,
   configNameList,
+  addModeVisible,
+  guidedVisible,
+  chooseAddMode,
+  handleGuidedAdvanced,
   handleSaved,
   svcDialogVisible,
   svcConfigName,

@@ -57,6 +57,14 @@
               networkSecretVisible ? t('newEdit.hideSecret') : t('newEdit.showSecret')
             }}</LtButton
           >
+          <LtButton
+            variant="ghost"
+            size="md"
+            :title="t('newEdit.generateSecret')"
+            :aria-label="t('newEdit.generateSecret')"
+            @click="fillGeneratedSecret"
+            >{{ t('newEdit.generateSecret') }}</LtButton
+          >
         </div>
       </div>
       <div class="ed-form-field">
@@ -465,6 +473,7 @@ import { useI18n } from 'vue-i18n'
 import { LtButton, LtInput, LtSelect, LtSwitch } from '@/shared/ui'
 import { injectRequired } from '@/shared/lib/inject'
 import { joinTunnelUri, splitTunnelUri, TUNNEL_PROTOCOLS } from '@/features/configs/lib/tunnelUri'
+import { generateNetworkSecret } from '@/features/configs/lib/secret'
 import { validateDhcpCidr, validateDhcpv6Cidr, validateProxyCidr } from '@/entities/config/cidr'
 import { isAndroid } from '@/shared/platform/platformUtil'
 import { backendMode } from '@/shared/platform/backend'
@@ -529,6 +538,11 @@ const portForwardProtoOptions = (current: string) => {
 
 const addPortForward = () =>
   formPortForwards.value.push({ proto: 'tcp', bind_addr: '', dst_addr: '' })
+
+// 服务器侧常用：一键生成共享密钥（客户端粘贴使用）
+const fillGeneratedSecret = () => {
+  formDataNetworkSecret.value = generateNetworkSecret()
+}
 
 const dhcpCidrIssue = computed(() => validateDhcpCidr(formDhcpCidr.value))
 const dhcpv6CidrIssue = computed(() => validateDhcpv6Cidr(formDhcpv6Cidr.value))

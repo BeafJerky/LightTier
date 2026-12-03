@@ -1,6 +1,15 @@
 <template>
   <div class="nce-page">
+    <GuidedWizard
+      v-if="guidedMode"
+      ref="guidedRef"
+      v-model="visible"
+      inline
+      @saved="handleSaved"
+      @advanced="handleGuidedAdvanced"
+    />
     <EditDialog
+      v-else
       ref="editRef"
       v-model="visible"
       :config-name="configName"
@@ -20,10 +29,12 @@
  * 包装 EditDialog 的 inline 模式：进入页面时按路由参数（name）加载 TOML，
  * 关闭面板统一 goBack 回退（保存成功/取消均走同一出口），保持移动端返回语义一致。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import EditDialog from '@/features/configs/views/config-view/EditDialog.vue'
+import GuidedWizard from '@/features/configs/views/config-view/guided/GuidedWizard.vue'
+import { createNewConfigToml } from '@/features/configs/lib/newConfigDraft'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { useMockData } from '@/shared/platform/mockData'
 import { useCreamToast } from '@/shared/ui/useCreamToast'
@@ -41,9 +52,14 @@ const easyTierStore = useEasyTierStore()
 const { readFileContent, writeFileContent } = useMockData()
 const { show: toast } = useCreamToast()
 const editRef = ref<InstanceType<typeof EditDialog> | null>(null)
+const guidedRef = ref<InstanceType<typeof GuidedWizard> | null>(null)
 
 // 页面模式在挂载时捕获：路由回退后，在途异步流程（保存 toast）仍使用正确模式
 const dialogMode: 'add' | 'edit' = route.name === 'NewConfigAddView' ? 'add' : 'edit'
+// 引导模式：新增路由带 ?mode=guided 时渲染向导；转高级设置后在同一页面切换为编辑器
+const guidedMode = ref(dialogMode === 'add' && route.query.mode === 'guided')
+// 引导转高级时 v-model 会先置 false 再置 true，避免把这次内部关闭当成页面返回
+let suppressBack = false
 
 const configName = ref('')
 const tomlContent = ref('')
@@ -60,9 +76,11 @@ const goBack = () => {
 }
 
 onMounted(async () => {
-  if (dialogMode === 'add') {
-    // 与列表页新增入口一致的初始模板（rpc_portal 自 v2.5.0 起不再写入配置）
-    tomlContent.value = 'hostname = ""\ninstance_name = ""\ndhcp = true\n'
+  if (guidedMode.value) {
+    // 引导模式不预置 TOML，由向导生成草稿
+  } else if (dialogMode === 'add') {
+    // 与列表页新增入口一致的初始草稿（含 instance_id，不写 rpc_portal）
+    tomlContent.value = createNewConfigToml()
   } else {
     if (!easyTierStore.configListLoaded) await easyTierStore.loadConfigFiles()
     const name = String(route.query.name || '')
@@ -94,15 +112,36 @@ onMounted(async () => {
 
 // 面板请求关闭（取消按钮/保存后自动关闭）→ 统一回退入口
 watch(visible, (v) => {
-  if (!v) goBack()
+  if (v) return
+  if (suppressBack) {
+    suppressBack = false
+    return
+  }
+  goBack()
 })
 
-// 物理返回键与页面返回都会经过路由守卫：有未保存修改时复用弹窗自身的放弃确认
+// 物理返回键与页面返回都会经过路由守卫：有未保存修改时复用向导/弹窗自身的放弃确认
 onBeforeRouteLeave(async () => {
+  if (guidedMode.value) {
+    const guided = guidedRef.value
+    if (!guided || !guided.isDirty()) return true
+    return guided.confirmDiscardOnLeave()
+  }
   const edit = editRef.value
   if (!edit || !edit.isDirty()) return true
   return edit.confirmDiscardOnLeave()
 })
+
+// 引导完成但选择继续高级设置：切到编辑器并载入草稿（未落盘）
+const handleGuidedAdvanced = async (name: string, content: string) => {
+  configName.value = name
+  tomlContent.value = content
+  guidedMode.value = false
+  suppressBack = true
+  visible.value = false
+  await nextTick()
+  visible.value = true
+}
 
 // 保存回调：写盘后按模式提示成功/失败（移动端由本页直接完成落盘）
 // 覆盖前先备份；写盘成功才让 EditDialog 关闭，失败时保留内容

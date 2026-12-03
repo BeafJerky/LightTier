@@ -41,6 +41,7 @@ import { useRunningListSync } from '@/shared/composables/useRunningListSync'
 import { isExitRouteEnabled, setExitRouteEnabled } from '@/entities/config/lighttierConfigUtil'
 import { useConfigDetail } from './useConfigDetail'
 import { useConfigServices } from './useConfigServices'
+import { createNewConfigToml } from '@/features/configs/lib/newConfigDraft'
 import { agentErrorI18n, backendConfigs, backendMode, isApiError } from '@/shared/platform/backend'
 
 interface UseConfigListOptions {
@@ -96,6 +97,10 @@ export function useConfigList(options: UseConfigListOptions) {
   const editDialogMode = ref<'add' | 'edit'>('edit')
   // agent 模式：打开编辑时读取的配置 hash，保存时作为 PUT expectedHash 做乐观并发校验
   const editConfigHash = ref('')
+
+  // ===== 新建配置的模式选择（引导 / 完整表单） =====
+  const addModeVisible = ref(false)
+  const guidedVisible = ref(false)
 
   // ===== Windows 服务面板（仅非 Android） =====
   const {
@@ -482,19 +487,62 @@ export function useConfigList(options: UseConfigListOptions) {
     }
   }
 
-  // 新增配置
+  // 新增配置：先选择引导模式或完整表单
   const openAdd = () => {
-    // Android：进入独立新增页面（移动端不使用弹窗）
+    addModeVisible.value = true
+  }
+
+  // Android 新增页跳转：等底部面板回收 history 条目（popstate）后再导航，
+  // 避免懒加载路由被面板的 back() 顶掉；无注入条目时用定时器兜底
+  const pushAndroidAddRoute = (query?: Record<string, string>) => {
+    let navigated = false
+    const go = () => {
+      if (navigated) return
+      navigated = true
+      window.removeEventListener('popstate', go)
+      void router.push(query ? { name: 'NewConfigAddView', query } : { name: 'NewConfigAddView' })
+    }
+    window.addEventListener('popstate', go, { once: true })
+    setTimeout(go, 120)
+  }
+
+  // 完整表单新增：桌面打开编辑弹窗，Android 进入独立新增页
+  const openFullAdd = () => {
     if (isAndroidPlatform) {
-      router.push({ name: 'NewConfigAddView' })
+      pushAndroidAddRoute()
       return
     }
     editDialogMode.value = 'add'
     editConfigName.value = ''
     editConfigHash.value = ''
-    // 初始模板不写 rpc_portal：v2.5.0 起该字段已从配置移除（桌面运行时由 CLI 参数注入，
-    // v2.4.5 也可在表单中手动开启）；避免新建配置即触发“字段已失效”警告
-    editTomlContent.value = 'hostname = ""\ninstance_name = ""\ndhcp = true\n'
+    // 初始草稿统一由 newConfigDraft 生成（含 instance_id，不写 rpc_portal）
+    editTomlContent.value = createNewConfigToml()
+    editVisible.value = true
+  }
+
+  const chooseAddMode = (mode: 'guided' | 'full') => {
+    addModeVisible.value = false
+    if (mode === 'full') {
+      openFullAdd()
+      return
+    }
+    if (isAndroidPlatform) {
+      pushAndroidAddRoute({ mode: 'guided' })
+      return
+    }
+    editDialogMode.value = 'add'
+    editConfigName.value = ''
+    editConfigHash.value = ''
+    guidedVisible.value = true
+  }
+
+  // 引导完成但选择继续高级设置：带草稿进入现有编辑器（不落盘）
+  const handleGuidedAdvanced = (name: string, content: string) => {
+    guidedVisible.value = false
+    editDialogMode.value = 'add'
+    editConfigName.value = name
+    editConfigHash.value = ''
+    editTomlContent.value = content
     editVisible.value = true
   }
 
@@ -756,6 +804,10 @@ export function useConfigList(options: UseConfigListOptions) {
     editTomlContent,
     editDialogMode,
     configNameList,
+    addModeVisible,
+    guidedVisible,
+    chooseAddMode,
+    handleGuidedAdvanced,
     openEdit,
     openAdd,
     handleSaved,

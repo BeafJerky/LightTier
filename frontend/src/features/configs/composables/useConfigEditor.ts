@@ -110,7 +110,7 @@ export function useConfigEditor(options: UseConfigEditorOptions) {
   const saving = ref(false)
   // 脏检查基线：打开时的名称/代码 + 进入表单模式时的表单快照
   const initialToml = ref(props.tomlContent)
-  const initialName = ref(props.dialogMode === 'add' ? '' : props.configName)
+  const initialName = ref(props.configName || '')
   const formBaseline = ref('')
   // 代码区内容：外部传入的 TOML 原文，编辑期间以本地副本为准
   const tomlContent = ref(props.tomlContent)
@@ -849,12 +849,13 @@ export function useConfigEditor(options: UseConfigEditorOptions) {
 
   // 弹窗打开时重置内部状态（配置名 / 校验错误 / 脏检查基线）
   const resetOnOpen = () => {
-    newConfigName.value = props.dialogMode === 'add' ? '' : props.configName
+    // 新增模式也可能带预填名称（引导模式转高级设置），两种模式都沿用传入值
+    newConfigName.value = props.configName || ''
     nameError.value = ''
     resetIssues()
     tomlContent.value = props.tomlContent
     initialToml.value = props.tomlContent
-    initialName.value = props.dialogMode === 'add' ? '' : props.configName
+    initialName.value = props.configName || ''
     formBaseline.value = ''
     // 默认表单模式：按传入 TOML 重新解析，避免沿用上一次打开留下的表单值；
     // 解析失败时 switchToForm 会回退代码模式并给出语法提示
