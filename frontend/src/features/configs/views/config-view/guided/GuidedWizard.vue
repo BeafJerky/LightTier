@@ -8,12 +8,11 @@
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="gw">
-      <div class="gw-steps" role="list">
+      <div class="gw-steps">
         <button
           v-for="item in stepDefs"
           :key="item.no"
           type="button"
-          role="listitem"
           class="gw-step"
           :class="{ active: step === item.no, done: item.no < step }"
           :aria-current="step === item.no ? 'step' : undefined"

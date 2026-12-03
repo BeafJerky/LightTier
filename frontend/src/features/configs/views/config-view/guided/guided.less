@@ -157,14 +157,8 @@
 /* --- 角色卡片 --- */
 .gw-roles {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 10px;
-}
-
-@media (width <= 480px) {
-  .gw-roles {
-    grid-template-columns: 1fr;
-  }
 }
 
 .gw-role {
