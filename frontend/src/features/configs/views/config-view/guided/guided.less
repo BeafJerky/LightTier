@@ -219,14 +219,23 @@
 
 /* --- 对端列表 --- */
 .gw-peer-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
 }
 
+.gw-peer-row > .lt-input {
+  min-width: 0;
+}
+
 .gw-proto {
-  width: 88px;
-  flex-shrink: 0;
+  min-width: 0;
+}
+
+.gw-add {
+  align-self: flex-start;
+  width: auto;
 }
 
 /* --- 分段控件 --- */
