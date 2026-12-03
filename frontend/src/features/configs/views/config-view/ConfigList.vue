@@ -56,9 +56,9 @@
             }"
             role="button"
             tabindex="0"
-            @click="selectConfig(item)"
-            @keydown.enter="selectConfig(item)"
-            @keydown.space.prevent="selectConfig(item)"
+            @click="selectConfig(item, { explicit: true })"
+            @keydown.enter="selectConfig(item, { explicit: true })"
+            @keydown.space.prevent="selectConfig(item, { explicit: true })"
           >
             <span class="nw-row-icon" :class="{ on: getRunning(item) }">
               <svg
@@ -154,9 +154,9 @@
             :class="{ active: selectedConfig?.configFileName === item.configFileName }"
             role="button"
             tabindex="0"
-            @click="selectConfig(item)"
-            @keydown.enter="selectConfig(item)"
-            @keydown.space.prevent="selectConfig(item)"
+            @click="selectConfig(item, { explicit: true })"
+            @keydown.enter="selectConfig(item, { explicit: true })"
+            @keydown.space.prevent="selectConfig(item, { explicit: true })"
           >
             <div class="nw-card-top">
               <div class="nw-card-status">

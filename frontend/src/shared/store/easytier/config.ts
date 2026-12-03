@@ -15,6 +15,8 @@ export function createConfigDomain() {
   const runningList = ref<RunningItem[]>([])
   const lastRunConfig = ref<RunningItem>()
   const lastSelectedConfig = ref<RunningItem>()
+  // 用户显式选择的配置（列表点击 / 带 ?name 跳转），跨页面保持；自动兜底不覆盖
+  const pinnedConfig = ref<RunningItem>()
   const stopLoop = ref(false)
   const stopSetRoute = ref(false)
   // 并发启动串行队列（含执行中项，文件名带 .toml 后缀）
@@ -60,6 +62,9 @@ export function createConfigDomain() {
   }
   const setLastSelectedConfig = (config: RunningItem | undefined) => {
     lastSelectedConfig.value = config
+  }
+  const setPinnedConfig = (config: RunningItem | undefined) => {
+    pinnedConfig.value = config
   }
   // 取「上次运行/选择」的配置名：运行记录 → 选择记录 → 列表首项 逐级兜底
   const getLastRunConfigName = () => {
@@ -145,6 +150,7 @@ export function createConfigDomain() {
     runningList,
     lastRunConfig,
     lastSelectedConfig,
+    pinnedConfig,
     stopLoop,
     stopSetRoute,
     startQueue,
@@ -161,6 +167,7 @@ export function createConfigDomain() {
     removeRunningList,
     setLastRunConfigName,
     setLastSelectedConfig,
+    setPinnedConfig,
     getLastRunConfigName,
     loadConfigFiles,
     reloadConfigFiles,

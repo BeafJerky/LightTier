@@ -41,6 +41,7 @@ import { useRunningListSync } from '@/shared/composables/useRunningListSync'
 import { isExitRouteEnabled, setExitRouteEnabled } from '@/entities/config/lighttierConfigUtil'
 import { useConfigDetail } from './useConfigDetail'
 import { useConfigServices } from './useConfigServices'
+import { pickAutoConfigTarget } from '@/features/configs/lib/configSelection'
 import { createNewConfigToml } from '@/features/configs/lib/newConfigDraft'
 import { agentErrorI18n, backendConfigs, backendMode, isApiError } from '@/shared/platform/backend'
 
@@ -190,20 +191,23 @@ export function useConfigList(options: UseConfigListOptions) {
         ? easyTierStore.configList.find((c) => c.configFileName === requestedName)
         : undefined
       if (requested) {
-        await selectConfig(requested)
-      } else if (window.innerWidth > 900) {
-        const last = easyTierStore.getLastRunConfigName()
-        const target =
-          (last ? easyTierStore.configList.find((c) => c.configFileName === last) : undefined) ||
-          easyTierStore.configList[0]
+        await selectConfig(requested, { explicit: true })
+      } else {
+        // 无显式目标：固定选择 > 运行中配置 > lastRun > 首项
+        const target = pickAutoConfigTarget(easyTierStore.configList, easyTierStore.runningList, {
+          pinnedName: easyTierStore.pinnedConfig?.configFileName ?? '',
+          lastRunName: easyTierStore.getLastRunConfigName(),
+          autoSelect: window.innerWidth > 900
+        })
         if (target) await selectConfig(target)
       }
     }
     refreshServiceStatuses()
   }
 
-  // 选中配置卡片：加载详情、重置路由筛选，并记录选择（供下次进入页面恢复）
-  const selectConfig = async (item: RunningItem) => {
+  // 选中配置卡片：explicit 表示用户主动选择（列表点击 / 带 ?name 跳转），需要跨页面保持
+  const selectConfig = async (item: RunningItem, options: { explicit?: boolean } = {}) => {
+    if (options.explicit) easyTierStore.setPinnedConfig(item)
     // Android 宽屏分栏：列表常驻，本地选中即可（不跳详情路由，保留根工具栏与底栏）
     if (isAndroidPlatform && isWideLandscape.value) {
       selectedConfig.value = item
@@ -272,6 +276,7 @@ export function useConfigList(options: UseConfigListOptions) {
     selectedConfig.value = item
     await loadConfigDetail(item)
     easyTierStore.setLastSelectedConfig(item)
+    easyTierStore.setPinnedConfig(item)
   }
 
   // 路由切换（系统返回键 / 直接打开详情）时同步详情态
@@ -589,6 +594,9 @@ export function useConfigList(options: UseConfigListOptions) {
         await runTomlTransaction(() => deleteFileOrDir(`${CONFIG_PATH}/${target.fileName}`))
       }
       clearTrend(target.configFileName)
+      if (easyTierStore.pinnedConfig?.configFileName === target.configFileName) {
+        easyTierStore.setPinnedConfig(undefined)
+      }
       toast(t('newCommon.deleteSuccess'), 'success')
       selectedConfig.value = null
       resetDetail()
