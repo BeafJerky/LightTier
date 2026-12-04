@@ -1668,7 +1668,7 @@ onBeforeUnmount(() => {
 }
 
 .cream-toast.error {
-  border: 1.5px solid var(--theme-accent-primary);
+  border: 1.5px solid var(--theme-color-error);
 }
 
 .cream-toast.warning {

@@ -845,6 +845,51 @@ onBeforeUnmount(() => {
 }
 
 /* 窄屏（含 Android）：收窄内边距、功能改单列、底栏允许换行，避免横向溢出 */
+@media (height <= 480px) and (orientation: landscape) {
+  .og-card {
+    min-height: 344px;
+    padding: 20px 32px 16px;
+  }
+
+  .og-logo {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 14px;
+  }
+
+  .og-sub {
+    margin-bottom: 14px;
+  }
+
+  .og-feature-grid {
+    gap: 10px;
+  }
+
+  .og-feature {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .og-badge {
+    margin-bottom: 12px;
+  }
+
+  .og-core-action {
+    margin-top: 14px;
+  }
+
+  .og-done-icon {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 12px;
+  }
+
+  .og-footer {
+    padding-top: 12px;
+    margin-top: 12px;
+  }
+}
+
 @media (width <= 640px) {
   .og-card {
     padding: 28px 24px 20px;

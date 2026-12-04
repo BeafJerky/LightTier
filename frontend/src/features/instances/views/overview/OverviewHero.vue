@@ -29,7 +29,7 @@
     <div v-if="name" class="nda-hero-actions">
       <LtButton
         v-if="active"
-        variant="danger"
+        variant="soft"
         size="lg"
         class="nda-btn"
         :disabled="disabled"

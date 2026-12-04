@@ -53,7 +53,7 @@
       </svg>
     </LtButton>
     <LtButton
-      :variant="cfg.running ? 'danger' : 'success-soft'"
+      :variant="cfg.running ? 'soft' : 'success'"
       size="lg"
       circle
       class="nda-row-action"

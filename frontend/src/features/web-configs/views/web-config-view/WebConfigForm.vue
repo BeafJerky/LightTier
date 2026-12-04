@@ -377,7 +377,7 @@ const handleSave = async () => {
 
 .wcf-error {
   font-size: 12px;
-  color: var(--theme-accent-primary, #e8a0a0);
+  color: var(--theme-color-error, #c26868);
 }
 
 .wcf-discard-msg {

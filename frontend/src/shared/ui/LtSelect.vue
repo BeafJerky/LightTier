@@ -16,7 +16,9 @@ const props = withDefaults(
     size?: 'sm' | 'md' | 'lg'
     disabled?: boolean
     clearable?: boolean
+    invalid?: boolean
     ariaLabel?: string
+    ariaDescribedby?: string
   }>(),
   {
     modelValue: null,
@@ -25,7 +27,9 @@ const props = withDefaults(
     size: 'md',
     disabled: false,
     clearable: false,
-    ariaLabel: undefined
+    invalid: false,
+    ariaLabel: undefined,
+    ariaDescribedby: undefined
   }
 )
 
@@ -39,7 +43,7 @@ const naiveSize = computed(() =>
 <template>
   <NSelect
     class="lt-select"
-    :class="[`lt-select--${variant}`, `lt-select--${size}`]"
+    :class="[`lt-select--${variant}`, `lt-select--${size}`, { 'lt-select--invalid': invalid }]"
     :value="modelValue"
     :options="options"
     :placeholder="placeholder"
@@ -47,6 +51,8 @@ const naiveSize = computed(() =>
     :disabled="disabled"
     :clearable="clearable"
     :aria-label="ariaLabel"
+    :aria-invalid="invalid"
+    :aria-describedby="ariaDescribedby"
     @update:value="emit('update:modelValue', $event)"
   />
 </template>
@@ -64,5 +70,10 @@ const naiveSize = computed(() =>
 .lt-select--outline :deep(.n-base-selection__border),
 .lt-select--outline :deep(.n-base-selection__state-border) {
   border-width: 1.5px !important;
+}
+
+.lt-select--invalid :deep(.n-base-selection__border),
+.lt-select--invalid :deep(.n-base-selection__state-border) {
+  border-color: var(--theme-color-danger, #e8a0a0);
 }
 </style>

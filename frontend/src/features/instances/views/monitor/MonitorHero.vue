@@ -25,7 +25,7 @@
 
     <div class="nm-hero-actions">
       <LtButton
-        variant="danger"
+        variant="soft"
         size="lg"
         class="nm-hero-btn"
         :disabled="stopping"
