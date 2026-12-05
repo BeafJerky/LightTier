@@ -181,7 +181,12 @@ import { useMirrorProbe } from '@/shared/composables/useMirrorProbe'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { LtButton, LtSwitch } from '@/shared/ui'
 import { formatBytes } from '@/shared/lib/monitorFormat'
-import { backendCapabilities, backendMode, backendPackages } from '@/shared/platform/backend'
+import {
+  backendCapabilities,
+  backendMode,
+  backendPackages,
+  backendSettings
+} from '@/shared/platform/backend'
 import { downloadFile } from '@/shared/platform/fileUtil'
 import { isAndroid } from '@/shared/platform/platformUtil'
 import { getArch, getOsType } from '@/shared/platform/sysUtil'
@@ -457,12 +462,20 @@ const handleKeydown = (e: KeyboardEvent) => {
   }
 }
 
-// 按勾选状态持久化：勾选记为已完成；取消勾选则移除标记，下次启动仍显示
+// 按勾选状态持久化：勾选记为已完成；取消勾选则移除标记，下次启动仍显示。
+// agent 额外写服务端，换地址打开也只提示一次；写失败保留本地结果，不阻断关闭。
 const persistOnboardingChoice = () => {
   if (notShowAgain.value) {
     localStorage.setItem('settings.onboardingDone', 'true')
   } else {
     localStorage.removeItem('settings.onboardingDone')
+  }
+  if (isAgentMode) {
+    backendSettings()
+      .put({ onboardingDone: notShowAgain.value })
+      .catch(() => {
+        /* 服务端写入失败时本地标记仍然生效 */
+      })
   }
 }
 

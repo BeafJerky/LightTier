@@ -45,3 +45,30 @@ export type AgentFeatureKind = 'web' | 'managed' | 'access'
 /** 第 2 步的平台特性：Web 配置按能力位展示，不可用时用「免客户端访问」补位 */
 export const resolveAgentFeatureKinds = (web: boolean): AgentFeatureKind[] =>
   web ? ['web', 'managed'] : ['managed', 'access']
+
+export interface OnboardingGateInput {
+  agent: boolean
+  /** 服务端引导完成状态；null = 未取到（未登录 / 请求失败） */
+  serverDone: boolean | null
+  localDone: boolean
+}
+
+export interface OnboardingGate {
+  show: boolean
+  /** 老用户迁移：本地已完成但服务端尚未记录，需要回写服务端 */
+  syncServer: boolean
+}
+
+/**
+ * 首次引导的显隐门禁：agent 以服务端为准，非 agent 只看本地标记。
+ * 服务端状态取不到时回退本地，避免网络失败导致引导重复或永远不出现。
+ */
+export const resolveOnboardingGate = ({
+  agent,
+  serverDone,
+  localDone
+}: OnboardingGateInput): OnboardingGate => {
+  if (!agent || serverDone === null) return { show: !localDone, syncServer: false }
+  if (serverDone) return { show: false, syncServer: false }
+  return localDone ? { show: false, syncServer: true } : { show: true, syncServer: false }
+}

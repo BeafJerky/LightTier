@@ -198,6 +198,38 @@ async fn settings_defaults_and_update_persist() {
 }
 
 #[tokio::test]
+async fn onboarding_done_defaults_false_and_persists() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, session) = app_with_session(dir.path()).await;
+
+    let res = app
+        .clone()
+        .oneshot(request("GET", "/api/v1/settings", None, Some(&session)))
+        .await
+        .unwrap();
+    assert_eq!(json_body(res).await["onboardingDone"], false);
+
+    let res = app
+        .clone()
+        .oneshot(request(
+            "PUT",
+            "/api/v1/settings",
+            Some(serde_json::json!({ "onboardingDone": true })),
+            Some(&session),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(json_body(res).await["onboardingDone"], true);
+
+    let res = app
+        .oneshot(request("GET", "/api/v1/settings", None, Some(&session)))
+        .await
+        .unwrap();
+    assert_eq!(json_body(res).await["onboardingDone"], true);
+}
+
+#[tokio::test]
 async fn invalid_log_level_returns_422() {
     let dir = tempfile::tempdir().unwrap();
     let (app, session) = app_with_session(dir.path()).await;

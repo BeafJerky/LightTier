@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   resolveAgentCoreView,
   resolveAgentFeatureKinds,
+  resolveOnboardingGate,
   resolveOnboardingPlatform
 } from '@/app/onboarding/onboardingState'
 import type { PackagesInfo } from '@/shared/platform/backend'
@@ -70,5 +71,50 @@ describe('resolveAgentFeatureKinds', () => {
 
   it('Web 配置不可用时用免客户端访问补位，列表不为空', () => {
     expect(resolveAgentFeatureKinds(false)).toEqual(['managed', 'access'])
+  })
+})
+
+describe('resolveOnboardingGate', () => {
+  it('非 agent 平台只看本地标记', () => {
+    expect(resolveOnboardingGate({ agent: false, serverDone: null, localDone: false })).toEqual({
+      show: true,
+      syncServer: false
+    })
+    expect(resolveOnboardingGate({ agent: false, serverDone: null, localDone: true })).toEqual({
+      show: false,
+      syncServer: false
+    })
+  })
+
+  it('agent 服务端已完成时不再显示', () => {
+    expect(resolveOnboardingGate({ agent: true, serverDone: true, localDone: false })).toEqual({
+      show: false,
+      syncServer: false
+    })
+  })
+
+  it('agent 设置读取失败时回退本地标记，不误报回写', () => {
+    expect(resolveOnboardingGate({ agent: true, serverDone: null, localDone: false })).toEqual({
+      show: true,
+      syncServer: false
+    })
+    expect(resolveOnboardingGate({ agent: true, serverDone: null, localDone: true })).toEqual({
+      show: false,
+      syncServer: false
+    })
+  })
+
+  it('agent 服务端未完成但本地已完成时隐藏并回写服务端（老用户迁移）', () => {
+    expect(resolveOnboardingGate({ agent: true, serverDone: false, localDone: true })).toEqual({
+      show: false,
+      syncServer: true
+    })
+  })
+
+  it('agent 两端都未完成时显示引导', () => {
+    expect(resolveOnboardingGate({ agent: true, serverDone: false, localDone: false })).toEqual({
+      show: true,
+      syncServer: false
+    })
   })
 })

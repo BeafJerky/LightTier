@@ -22,7 +22,8 @@ import { isAndroid } from '@/shared/platform/platformUtil'
 import { migrateLockPassword, verifyLockPassword } from '@/shared/platform/lockUtil'
 import { installContextMenuGuard } from '@/shared/lib/contextMenuGuard'
 import { registerMobileVpnListeners, syncMobileVpnStatus } from '@/shared/platform/mobileVpn'
-import { backendMode } from '@/shared/platform/backend'
+import { backendMode, backendSettings } from '@/shared/platform/backend'
+import { resolveOnboardingGate } from '@/app/onboarding/onboardingState'
 import { useAgentSessionStore } from '@/shared/store/agentSession'
 import { nextTick, onBeforeMount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -36,8 +37,6 @@ const inputPassword = ref('')
 const lockError = ref(false)
 const lockInputRef = ref<InstanceType<typeof LtInput> | null>(null)
 const isFirstLoad = ref(true)
-// 首次引导屏：未勾选“下次不再显示”时每次打开都显示
-const showOnboarding = ref(localStorage.getItem('settings.onboardingDone') !== 'true')
 let unlistenFocus: (() => void) | null = null
 let uninstallContextMenuGuard: (() => void) | null = null
 // Android：托盘/窗口状态插件仅桌面注册；VPN 事件监听需在此注册
@@ -47,9 +46,42 @@ const isTauriPlatform = isTauriRuntime()
 // agent 模式（浏览器直连 lighttier-agent）没有托盘 / 窗口 / 资源目录 / 锁屏：
 // 下列平台初始化整段跳过，登录门禁由路由守卫负责；首次引导只在会话已认证后显示
 const isAgentMode = backendMode() === 'agent'
+// 首次引导屏：桌面/Android 只看本地标记；agent 登录后以服务端状态为准（见下方同步）
+const showOnboarding = ref(
+  !isAgentMode && localStorage.getItem('settings.onboardingDone') !== 'true'
+)
 // agent 会话状态：引导需等登录 / 初始化完成后才出现，避免盖住登录页
 const agentSession = useAgentSessionStore()
 let onVisibilityChange: (() => void) | null = null
+
+// agent：引导完成状态存服务端，跨地址/浏览器只提示一次；
+// 本地已完成而服务端未记录（老用户升级）时静默回写，避免再看一次引导。
+const syncAgentOnboarding = async () => {
+  const localDone = localStorage.getItem('settings.onboardingDone') === 'true'
+  let serverDone: boolean | null = null
+  try {
+    serverDone = (await backendSettings().get()).onboardingDone
+  } catch {
+    /* 读取失败回退本地标记，不阻断进入应用 */
+  }
+  const gate = resolveOnboardingGate({ agent: true, serverDone, localDone })
+  if (gate.syncServer) {
+    backendSettings()
+      .put({ onboardingDone: true })
+      .catch(() => {
+        /* 回写失败下次登录重试 */
+      })
+  }
+  showOnboarding.value = gate.show
+}
+
+watch(
+  () => agentSession.authenticated,
+  (authenticated) => {
+    if (isAgentMode && authenticated) void syncAgentOnboarding()
+  },
+  { immediate: true }
+)
 
 // 锁定窗口：清空输入并显示锁屏（聚焦监听 / 首次启动共用）
 const lockNow = () => {

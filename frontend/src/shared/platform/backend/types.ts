@@ -182,6 +182,7 @@ export interface Backend {
       noTun: boolean
       logLevel: string
       coreMirror: string
+      onboardingDone: boolean
     }>
     put(
       patch: Partial<{
@@ -189,6 +190,7 @@ export interface Backend {
         noTun: boolean
         logLevel: string
         coreMirror: string
+        onboardingDone: boolean
       }>
     ): Promise<void>
   }

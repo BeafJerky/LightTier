@@ -20,6 +20,8 @@ pub struct Settings {
     pub log_level: String,
     /// Normalized mirror prefix for kernel downloads; empty = GitHub direct.
     pub core_mirror: String,
+    /// 首次启动引导已完成；缺省 false，老配置文件反序列化时自动补齐。
+    pub onboarding_done: bool,
 }
 
 impl Default for Settings {
@@ -29,6 +31,7 @@ impl Default for Settings {
             no_tun: false,
             log_level: "info".into(),
             core_mirror: String::new(),
+            onboarding_done: false,
         }
     }
 }
@@ -40,6 +43,7 @@ pub struct SettingsPatch {
     pub no_tun: Option<bool>,
     pub log_level: Option<String>,
     pub core_mirror: Option<String>,
+    pub onboarding_done: Option<bool>,
 }
 
 pub struct SettingsStore {
@@ -132,6 +136,9 @@ impl SettingsStore {
                 })?;
             }
         }
+        if let Some(value) = patch.onboarding_done {
+            next.onboarding_done = value;
+        }
         storage::write_json_atomic(&self.path, &next).await?;
         *self.value.write().unwrap_or_else(|err| err.into_inner()) = next.clone();
         Ok(next)
@@ -148,6 +155,7 @@ pub async fn record_update(audit: &Audit, request_id: Option<&str>, settings: &S
                 "noTun": settings.no_tun,
                 "logLevel": settings.log_level,
                 "coreMirror": settings.core_mirror,
+                "onboardingDone": settings.onboarding_done,
             }),
         )
         .await;
