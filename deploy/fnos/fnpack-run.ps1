@@ -6,10 +6,11 @@
 #
 # Supported toolchains (both binaries live next to this file):
 #   1.2.3  Windows binary only, never signs.
-#   1.3.3  Signs packages with -Key/-Cert; --nosign for local debugging.
+#   1.3.3 / 1.3.4  Sign packages with -Key/-Cert; --nosign for local debugging.
 #          Runner Auto tries the Windows binary first and, when it fails with
-#          the known "sync ... Access is denied" packing error, retries the
-#          same build through WSL with fnpack-1.3.3-linux-amd64.
+#          the known "sync ... Access is denied" packing error (reproduced on
+#          1.3.3, fixed in 1.3.4), retries through WSL with the matching
+#          fnpack-<version>-linux-amd64.
 #
 # Unsigned packages are for local debugging only and cannot be submitted to
 # the fnOS store. Certificate flow:
@@ -84,7 +85,7 @@ function Test-WslAvailable {
 
 function Resolve-FnpackBinary {
     param(
-        [ValidateSet("1.2.3", "1.3.3")][string]$Version,
+        [ValidateSet("1.2.3", "1.3.3", "1.3.4")][string]$Version,
         [ValidateSet("windows", "wsl")][string]$Platform,
         [string]$PreferredRoot = ""
     )
@@ -106,7 +107,7 @@ function Remove-PartialFpk {
 
 function Test-FpkArtifact {
     param([string]$ProjectDir, [string]$AppName)
-    # fnpack 1.3.3 can report a packing failure while still exiting 0, so the
+    # fnpack 1.3.x can report a packing failure while still exiting 0, so the
     # artifact itself is the only reliable success signal.
     return (Test-Path (Join-Path $ProjectDir "$AppName.fpk"))
 }
@@ -136,7 +137,7 @@ function Invoke-FnpackBuild {
     param(
         [Parameter(Mandatory)][string]$ProjectDir,
         [string]$AppName = "",
-        [ValidateSet("1.2.3", "1.3.3")][string]$FnpackVersion = "1.3.3",
+        [ValidateSet("1.2.3", "1.3.3", "1.3.4")][string]$FnpackVersion = "1.3.4",
         [string]$FnpackPath = "",
         [string]$Key = "",
         [string]$Cert = "",
@@ -155,11 +156,11 @@ function Invoke-FnpackBuild {
         if (-not (Test-Path $Cert)) { throw "Signing certificate not found: $Cert" }
     }
     if ($signing -and $FnpackVersion -eq "1.2.3") {
-        throw "fnpack 1.2.3 cannot sign packages. Use -FnpackVersion 1.3.3 (or omit -FnpackVersion)."
+        throw "fnpack 1.2.3 cannot sign packages. Use -FnpackVersion 1.3.3/1.3.4 (or omit -FnpackVersion)."
     }
 
     $argumentsList = New-Object System.Collections.Generic.List[string]
-    if ($FnpackVersion -eq "1.3.3") {
+    if ($FnpackVersion -ne "1.2.3") {
         if ($signing) {
             $variables = @{ "--key" = $Key; "--cert" = $Cert }
             foreach ($name in @("--key", "--cert")) {
@@ -205,7 +206,7 @@ function Invoke-FnpackBuild {
     }
 
     # Runner Auto: prefer the native Windows binary, fall back to WSL only for
-    # the known 1.3.3 packing failure.
+    # the known packing failure (observed on 1.3.3; 1.3.4 fixed it locally).
     Remove-Item $artifact -Force -ErrorAction SilentlyContinue
     $result = Invoke-FnpackWindows -Binary $windowsBinary -WorkDir $ProjectDir -Arguments $windowsArgs
     if (Test-FpkArtifact $ProjectDir $AppName) {
@@ -213,7 +214,7 @@ function Invoke-FnpackBuild {
     }
     if ($result.Output -notmatch "Access is denied") {
         if ($result.Output -match "Invalid version") {
-            throw "fnpack rejected the package version. 1.3.3 only accepts x.y.z or x.y.z-r<number>; use -FnpackVersion 1.2.3 for upstream versions like 1.0.0-rc.47, or map the version explicitly."
+            throw "fnpack rejected the package version. fnpack 1.3.3/1.3.4 only accept x.y.z or x.y.z-r<number>; use -FnpackVersion 1.2.3 for upstream versions like 1.0.0-rc.47, or map the version explicitly."
         }
         throw "fnpack build failed (exit $($result.ExitCode)). Pass -Runner Wsl to build through WSL."
     }

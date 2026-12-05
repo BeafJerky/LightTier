@@ -1,4 +1,4 @@
-appname               = com.beafjerky.lighttier
+appname               = lighttier
 version               = 2.18.4
 display_name          = LightTier
 desc                  = EasyTier 组网内核的 Web 管理器：配置、启停、监控、日志与内核包安装。安装向导中填写管理员密码即可直接登录；留空则首次打开时用初始化令牌完成设置（令牌查看方式见向导提示）。
@@ -11,7 +11,7 @@ maintainer_url        = https://github.com/BeafJerky/LightTier
 distributor           = 多汁牛肉干
 distributor_url       = https://github.com/BeafJerky/LightTier
 desktop_uidir         = ui
-desktop_applaunchname = com.beafjerky.lighttier.Gateway
+desktop_applaunchname = lighttier.Gateway
 service_port          = 17800
 checkport             = false
 ctl_stop              = true

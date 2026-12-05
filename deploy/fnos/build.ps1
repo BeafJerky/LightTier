@@ -3,7 +3,7 @@ param(
     [string]$Version = "",
     [string]$Image = "",
     [string]$Fnpack = "",
-    [ValidateSet("1.2.3", "1.3.3")][string]$FnpackVersion = "1.3.3",
+    [ValidateSet("1.2.3", "1.3.3", "1.3.4")][string]$FnpackVersion = "1.3.4",
     [string]$Key = "",
     [string]$Cert = "",
     [switch]$NoSign,
@@ -83,13 +83,13 @@ foreach ($stale in @((Join-Path $appDir "lighttier.fpk"), $oldFpk)) {
     if (Test-Path $stale) { Remove-Item $stale -Force }
 }
 
-# 4) Resolve fnpack and build. 1.3.3 signs the package when -Key/-Cert are
-#    given (required for store submission); -NoSign builds a debug package.
-#    The Windows 1.3.3 binary can fail while packing with "Access is denied";
-#    Runner Auto then retries the same build through WSL.
+# 4) Resolve fnpack and build. fnpack 1.3.x signs the package when -Key/-Cert
+#    are given (required for store submission); -NoSign builds a debug package.
+#    1.3.4 fixes the 1.3.3 Windows "Access is denied" packing bug; Runner Auto
+#    still keeps the WSL retry as a fallback for older copies.
 if (-not $Fnpack) { $Fnpack = $env:FNPACK }
 # Prefer the requested version over whatever fnpack sits on PATH: the store
-# signing flow needs 1.3.3 and an older PATH copy would reject --nosign.
+# signing flow needs a 1.3.x build and an older PATH copy would reject --nosign.
 if (-not $Fnpack) {
     foreach ($candidate in @(
             (Join-Path $root "fnpack-$FnpackVersion-windows-amd64"),
@@ -173,7 +173,7 @@ try {
 
     $uiConfig = Read-Text (Join-Path $appOut "ui/config") | ConvertFrom-Json
     $appname = ([regex]::Match($packedManifest, "(?m)^appname\s*=\s*(\S+)")).Groups[1].Value
-    Assert ($appname -eq "com.beafjerky.lighttier") "manifest.appname '$appname' != com.beafjerky.lighttier"
+    Assert ($appname -eq "lighttier") "manifest.appname '$appname' != lighttier"
     $entry = $uiConfig.'.url'.("$appname.Gateway")
     Assert ($entry.gatewayPrefix -eq "/app/lighttier") "ui/config gatewayPrefix '$($entry.gatewayPrefix)' != /app/lighttier"
     Assert ($entry.gatewaySocket -eq "app.sock") "ui/config gatewaySocket '$($entry.gatewaySocket)' != app.sock"

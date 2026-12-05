@@ -7,7 +7,7 @@
 ```
 deploy/fnos/
 ├── build.ps1                 # 构建 + 解包自检，产物在 out/
-├── fnpack-run.ps1            # 共享 fnpack 调用（1.2.3/1.3.3、签名、WSL 回退）
+├── fnpack-run.ps1            # 共享 fnpack 调用（1.2.3/1.3.3/1.3.4、签名、WSL 回退）
 ├── changelog.json            # 每个 fpk 版本的更新说明（build.ps1 注入 manifest）
 ├── make-icon.ps1             # 从 src-tauri/icons/icon.png 生成 64/256 图标
 └── lighttier/
@@ -23,17 +23,17 @@ deploy/fnos/
 
 ## 构建
 
-前置：`fnpack`（[官方下载](https://developer.fnnas.com/docs/cli/fnpack/)）、Docker、PowerShell 5.1+。默认用 1.3.3，`-FnpackVersion 1.2.3` 可回退旧版；`-Fnpack <path>` 或环境变量 `FNPACK` 可指定二进制。Windows 版 fnpack 没有 `.exe` 后缀、且 1.3.3 在本机打包时会报 `Access is denied`，脚本统一经由 `fnpack-run.ps1` 调用：先试 Windows，失败自动改用 WSL 里的 Linux 版（`-Runner Windows` / `-Runner Wsl` 可强制）。
+前置：`fnpack`（[官方下载](https://developer.fnnas.com/docs/cli/fnpack/)）、Docker、PowerShell 5.1+。默认用 1.3.4，`-FnpackVersion 1.3.3` / `1.2.3` 可回退旧版；`-Fnpack <path>` 或环境变量 `FNPACK` 可指定二进制。Windows 版 fnpack 没有 `.exe` 后缀；1.3.3 在本机打包时会报 `Access is denied`，1.3.4 已修复。脚本统一经由 `fnpack-run.ps1` 调用：先试 Windows，旧版本仍失败时自动改用 WSL 里的 Linux 版（`-Runner Windows` / `-Runner Wsl` 可强制）。
 
 ```powershell
 cd source\deploy\fnos
 powershell -ExecutionPolicy Bypass -File .\make-icon.ps1   # 图标变更后执行
-powershell -ExecutionPolicy Bypass -File .\build.ps1       # 默认按 1.3.3 构建
+powershell -ExecutionPolicy Bypass -File .\build.ps1       # 默认按 1.3.4 构建
 ```
 
 ### 签名（商店提交必需）
 
-fnOS 商店要求 1.3.3 签名的包。到 [开发者证书页](https://developer.fnnas.com/) 上传 CSR 并下载签发的证书后：
+fnOS 商店要求用 fnpack 1.3.x 签名的包。到 [开发者证书页](https://developer.fnnas.com/) 上传 CSR 并下载签发的证书后：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Key ..\..\..\keys\developer.key -Cert ..\..\..\keys\developer.crt
@@ -72,7 +72,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Key ..\..\..\keys\develope
 ## 访问入口
 
 - 桌面与应用设置里只注册统一网关入口（`/app/lighttier/`，走 fnOS 登录态，兼容 FN Connect / HTTPS 域名）。
-- 商店包名（`manifest.appname`）为 `com.beafjerky.lighttier`，启动项 ID 同步为 `com.beafjerky.lighttier.Gateway`；网关访问前缀仍保持 `/app/lighttier/`。
+- 商店包名（`manifest.appname`）为 `lighttier`，启动项 ID 为 `lighttier.Gateway`；网关访问前缀保持 `/app/lighttier/`。
 - 直连 `http://<NAS>:17800` 仍然可用（手工访问、反代、排障），但不再单独注册为桌面图标或设置条目。
 - 统一网关要求 fnOS ≥ 1.1.3100（见 `manifest` 的 `os_min_version`），低于该版本的 fnOS 无法安装本包。
 
@@ -81,7 +81,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Key ..\..\..\keys\develope
 - 升级：`${TRIM_PKGVAR}/data` 原样保留，不会重做初始化；TUN 模式与日志设置会重新套用。
 - 配置：应用中心「设置」可改日志级别（info/debug/warn/error）与内核加速前缀（需 `http(s)://`，留空使用官方源），保存后需重启应用生效。
 - 卸载：默认保留数据目录；勾选删除后清理 `${TRIM_PKGVAR}/data`，并尝试移除已空的 `${TRIM_PKGVAR}`。注意：fnOS 的 `@appdata` 属于 root，包用户通常无权删除其下的空壳目录，因此空壳会保留——这是平台行为，不包含任何应用数据。
-- 重新安装会清空数据：实测 fnOS 1.2.1011 中，卸载时保留的数据在再次安装同 `appname` 的包时会被应用中心清空（2026-12-02）。升级不受影响；需要跨重装保留请先备份 `${TRIM_PKGVAR}/data`（如 `/vol1/@appdata/com.beafjerky.lighttier/data`）。
+- 重新安装会清空数据：实测 fnOS 1.2.1011 中，卸载时保留的数据在再次安装同 `appname` 的包时会被应用中心清空（2026-12-02）。升级不受影响；需要跨重装保留请先备份 `${TRIM_PKGVAR}/data`（如 `/vol1/@appdata/lighttier/data`）。
 
 ## 故障排查
 
