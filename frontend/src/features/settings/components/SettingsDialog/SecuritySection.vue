@@ -29,6 +29,7 @@
               input-id="sd-agent-pwd-old"
               type="password"
               autocomplete="current-password"
+              :placeholder="t('newSettings.agentOldPasswordPlaceholder')"
               :aria-label="t('newSettings.agentOldPassword')"
               :aria-invalid="!!agentPwdError"
               @input="agentPwdError = ''"

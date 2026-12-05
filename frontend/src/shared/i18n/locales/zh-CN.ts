@@ -1208,6 +1208,7 @@ export default {
     agentPasswordNewPlaceholder: '输入新密码（至少 {min} 位）',
     agentPasswordRequired: '请输入新密码',
     agentOldPassword: '当前密码',
+    agentOldPasswordPlaceholder: '请输入当前密码',
     agentOldPasswordRequired: '请输入当前密码',
     agentPasswordTooShort: '密码至少 {min} 位',
     agentPasswordMismatch: '两次输入的密码不一致',

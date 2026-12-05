@@ -1270,6 +1270,7 @@ export default {
     agentPasswordNewPlaceholder: 'New password (at least {min} characters)',
     agentPasswordRequired: 'Enter a new password',
     agentOldPassword: 'Current password',
+    agentOldPasswordPlaceholder: 'Enter current password',
     agentOldPasswordRequired: 'Enter your current password',
     agentPasswordTooShort: 'Password must be at least {min} characters',
     agentPasswordMismatch: 'Passwords do not match',
