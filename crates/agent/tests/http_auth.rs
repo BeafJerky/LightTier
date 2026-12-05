@@ -153,6 +153,15 @@ async fn setup_login_and_session_flow() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    assert!(
+        res.headers()
+            .get(header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("Max-Age=604800"),
+        "session cookie must expire with the 7-day absolute window"
+    );
     let session = cookie_value(&res);
 
     let res = app

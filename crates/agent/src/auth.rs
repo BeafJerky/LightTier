@@ -15,8 +15,8 @@ use crate::error::ApiError;
 use crate::storage;
 
 const MIN_PASSWORD_LEN: usize = 10;
-const SLIDING_SECS: i64 = 7 * 86_400;
-const ABSOLUTE_SECS: i64 = 30 * 86_400;
+pub(crate) const SLIDING_SECS: i64 = 86_400;
+pub(crate) const ABSOLUTE_SECS: i64 = 7 * 86_400;
 const MAX_ATTEMPTS: u32 = 5;
 const ATTEMPT_WINDOW_SECS: i64 = 60;
 /// 外部改写检测的最小间隔（毫秒），避免每个鉴权请求都 stat 磁盘。
@@ -580,7 +580,12 @@ mod tests {
         let token = store.setup_token().await.unwrap();
         let now = 1_700_000_000;
         let session = store.setup(&token, "long-enough-pw", now).await.unwrap();
-        assert!(store.validate_at(&session, now + 8 * 86400).await.is_none());
+        let idle = store
+            .login_at("1.2.3.4", "long-enough-pw", now)
+            .await
+            .unwrap();
+        assert!(store.validate_at(&session, now + 23 * 3600).await.is_some());
+        assert!(store.validate_at(&idle, now + 25 * 3600).await.is_none());
     }
 
     #[tokio::test]
@@ -875,18 +880,18 @@ mod tests {
         let token = store.setup_token().await.unwrap();
         let now = 1_700_000_000;
         let session = store.setup(&token, "long-enough-pw", now).await.unwrap();
-        // Keep the sliding window alive with a refresh every 5 days up to day 25.
-        for day in 1..=5 {
-            let at = now + day * 5 * 86_400;
+        // Keep the sliding window alive with a daily refresh up to day 6.
+        for day in 1..=6 {
+            let at = now + day * 86_400;
             assert!(
                 store.validate_at(&session, at).await.is_some(),
                 "session must still be alive on day {}",
-                day * 5
+                day
             );
         }
-        // Day 31 is beyond the 30-day absolute bound even though lastSeenAt is recent.
+        // Day 7 + 1s is beyond the absolute bound even though lastSeenAt is recent.
         assert!(store
-            .validate_at(&session, now + 31 * 86_400)
+            .validate_at(&session, now + 7 * 86_400 + 1)
             .await
             .is_none());
     }

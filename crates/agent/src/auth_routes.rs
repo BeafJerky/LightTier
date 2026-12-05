@@ -8,11 +8,12 @@ use axum::Json;
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::auth::ABSOLUTE_SECS;
 use crate::error::ApiError;
 use crate::http::AppState;
 
 const COOKIE_NAME: &str = "lt_session";
-const COOKIE_MAX_AGE: i64 = 30 * 86_400;
+const COOKIE_MAX_AGE: i64 = ABSOLUTE_SECS;
 
 #[derive(Deserialize)]
 pub struct SetupReq {
