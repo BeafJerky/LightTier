@@ -3,7 +3,7 @@ services:
     # 默认直连官方 GHCR；国内网络拉取失败时用 build.ps1 -Image 换加速站
     # （如 ghcr.1ms.run/beafjerky/lighttier-agent:<version>）。
     # 版本由 build.ps1 与 manifest.version 同步，必须逐字相等。
-    image: ghcr.io/beafjerky/lighttier-agent:2.18.4
+    image: ghcr.io/beafjerky/lighttier-agent:2.18.5
     container_name: lighttier
     restart: unless-stopped
     # VPN 的 TUN 地址必须落在宿主机网络命名空间，桥接无法承载三层互通。
