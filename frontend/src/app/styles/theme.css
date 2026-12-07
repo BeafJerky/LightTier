@@ -1,54 +1,54 @@
 :root {
   /* ===== 背景色 ===== */
-  --theme-bg: #fdf8f4;
+  --theme-bg: #fcf5ee;
   --theme-bg-card: #ffffff;
-  --theme-bg-sidebar: linear-gradient(180deg, #faf5f0, #f5efe8);
+  --theme-bg-sidebar: linear-gradient(180deg, #faf3ec, #f7f0e8);
   --theme-bg-toolbar: #ffffff;
   --theme-bg-hover: rgba(208, 132, 132, 0.06);
   --theme-bg-active: rgba(208, 132, 132, 0.1);
-  --theme-bg-tag: #f5ede6;
+  --theme-bg-tag: #f6ede4;
 
   /* ===== 文字色 ===== */
   --theme-text-primary: #4a3728;
   --theme-text-secondary: #756a5b;
-  --theme-text-muted: #a19688;
+  --theme-text-muted: #8e8272;
   --theme-text-white: #ffffff;
 
   /* ===== 点缀色 ===== */
-  --theme-accent-primary: #d08484;
+  --theme-accent-primary: #c87676;
   --theme-accent-secondary: #a394b6;
-  --theme-accent-hover: #c47878;
-  --theme-color-success: #68a476;
-  --theme-color-success-dark: #5f9870;
-  --theme-color-danger: #c77474;
-  --theme-color-error: #c26868;
-  --theme-color-warning: #c4852b;
-  --theme-color-info: #7698b9;
+  --theme-accent-hover: #bb6b6b;
+  --theme-color-success: #468c61;
+  --theme-color-success-dark: #3f8059;
+  --theme-color-danger: #b05e5e;
+  --theme-color-error: #b25a5a;
+  --theme-color-warning: #a8741f;
+  --theme-color-info: #5d80a4;
 
   /* ===== 表面色（弹窗/卡片内部） ===== */
-  --theme-surface-secondary: #f5ede6;
-  --theme-surface-hover: #efe5d9;
+  --theme-surface-secondary: #f6ede4;
+  --theme-surface-hover: #f2e6d9;
   --theme-text-on-accent: #ffffff;
 
   /* ===== 边框 ===== */
   --theme-border: #e8dcd1;
-  --theme-border-light: #f2eae1;
+  --theme-border-light: #f6efe8;
   --theme-color-scrollbar: #e2cebd;
 
   /* ===== 颜色 RGB 分量 =====
      透明度混色统一写成 rgb(var(--theme-xxx-rgb, R, G, B), a)，
      不用 color-mix()：部分 Android System WebView 不支持该函数，会整条声明失效。
      外部主题未定义这些分量，由 useThemeLoader 在注入后按计算值补齐。 */
-  --theme-bg-rgb: 253, 248, 244;
+  --theme-bg-rgb: 252, 245, 238;
   --theme-bg-card-rgb: 255, 255, 255;
   --theme-text-primary-rgb: 74, 55, 40;
-  --theme-text-muted-rgb: 161, 150, 136;
-  --theme-accent-primary-rgb: 208, 132, 132;
+  --theme-text-muted-rgb: 142, 130, 114;
+  --theme-accent-primary-rgb: 200, 118, 118;
   --theme-accent-secondary-rgb: 163, 148, 182;
-  --theme-color-success-rgb: 104, 164, 118;
-  --theme-color-danger-rgb: 199, 116, 116;
-  --theme-color-error-rgb: 194, 104, 104;
-  --theme-color-warning-rgb: 196, 133, 43;
+  --theme-color-success-rgb: 70, 140, 97;
+  --theme-color-danger-rgb: 176, 94, 94;
+  --theme-color-error-rgb: 178, 90, 90;
+  --theme-color-warning-rgb: 168, 116, 31;
 
   /* ===== 阴影 ===== */
   --theme-shadow-sm: 0 8px 28px rgba(74, 55, 40, 0.06);
