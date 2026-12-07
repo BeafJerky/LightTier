@@ -537,6 +537,8 @@ watch(visible, async (v) => {
     // 打开时让当前分类在窄屏横向 tab 中自动可见
     scrollActiveTabIntoView()
     preferences.syncRefreshInput()
+    // 本机名可能刚在引导屏设置过：打开时重新同步输入框
+    preferences.syncHostnameInput()
     // agent：自动运行等设置以服务端为准（本地持久化不跨设备）
     void preferences.loadAgentSettings()
     await update.loadAppVersion()

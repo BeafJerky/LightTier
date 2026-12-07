@@ -261,6 +261,23 @@
       }}</LtButton>
     </template>
   </CreamDialog>
+
+  <!-- 导入配置的 hostname 与本机名冲突：选择替换或保留 -->
+  <CreamDialog
+    v-model="hostnameReplaceVisible"
+    :title="t('newEdit.hostnameReplaceTitle')"
+    width="400px"
+  >
+    <p class="ed-discard-msg">{{ hostnameReplaceMessage }}</p>
+    <template #footer>
+      <LtButton variant="ghost" size="md" @click="resolveHostnameReplaceAsk(false)">{{
+        t('newEdit.hostnameKeepFile')
+      }}</LtButton>
+      <LtButton variant="primary" size="md" @click="resolveHostnameReplaceAsk(true)">{{
+        t('newEdit.hostnameUseLocal')
+      }}</LtButton>
+    </template>
+  </CreamDialog>
 </template>
 
 <script setup lang="ts">
@@ -333,6 +350,9 @@ const {
   discardFromRoute,
   resolveDiscard,
   confirmDiscard,
+  hostnameReplaceVisible,
+  hostnameReplaceMessage,
+  resolveHostnameReplaceAsk,
   handleSave,
   handleImportToml,
   switchToCode,

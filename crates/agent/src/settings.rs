@@ -22,6 +22,10 @@ pub struct Settings {
     pub core_mirror: String,
     /// 首次启动引导已完成；缺省 false，老配置文件反序列化时自动补齐。
     pub onboarding_done: bool,
+    /// 本机名：新建/导入配置时自动写入 hostname；空串表示未设置。
+    pub local_hostname: String,
+    /// 引导屏「设置本机名」提示已被用户勾选不再提示。
+    pub hostname_prompt_dismissed: bool,
 }
 
 impl Default for Settings {
@@ -32,6 +36,8 @@ impl Default for Settings {
             log_level: "info".into(),
             core_mirror: String::new(),
             onboarding_done: false,
+            local_hostname: String::new(),
+            hostname_prompt_dismissed: false,
         }
     }
 }
@@ -44,6 +50,8 @@ pub struct SettingsPatch {
     pub log_level: Option<String>,
     pub core_mirror: Option<String>,
     pub onboarding_done: Option<bool>,
+    pub local_hostname: Option<String>,
+    pub hostname_prompt_dismissed: Option<bool>,
 }
 
 pub struct SettingsStore {
@@ -139,6 +147,18 @@ impl SettingsStore {
         if let Some(value) = patch.onboarding_done {
             next.onboarding_done = value;
         }
+        if let Some(raw) = patch.local_hostname {
+            let value = raw.trim().to_string();
+            if value.chars().count() > 64 {
+                return Err(ApiError::InvalidSettings {
+                    detail: "localHostname must be at most 64 characters".into(),
+                });
+            }
+            next.local_hostname = value;
+        }
+        if let Some(value) = patch.hostname_prompt_dismissed {
+            next.hostname_prompt_dismissed = value;
+        }
         storage::write_json_atomic(&self.path, &next).await?;
         *self.value.write().unwrap_or_else(|err| err.into_inner()) = next.clone();
         Ok(next)
@@ -156,6 +176,8 @@ pub async fn record_update(audit: &Audit, request_id: Option<&str>, settings: &S
                 "logLevel": settings.log_level,
                 "coreMirror": settings.core_mirror,
                 "onboardingDone": settings.onboarding_done,
+                "localHostname": settings.local_hostname,
+                "hostnamePromptDismissed": settings.hostname_prompt_dismissed,
             }),
         )
         .await;

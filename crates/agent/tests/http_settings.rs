@@ -230,6 +230,47 @@ async fn onboarding_done_defaults_false_and_persists() {
 }
 
 #[tokio::test]
+async fn local_hostname_defaults_empty_and_persists() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, session) = app_with_session(dir.path()).await;
+
+    let res = app
+        .clone()
+        .oneshot(request("GET", "/api/v1/settings", None, Some(&session)))
+        .await
+        .unwrap();
+    let settings = json_body(res).await;
+    assert_eq!(settings["localHostname"], "");
+    assert_eq!(settings["hostnamePromptDismissed"], false);
+
+    let res = app
+        .clone()
+        .oneshot(request(
+            "PUT",
+            "/api/v1/settings",
+            Some(serde_json::json!({
+                "localHostname": "  home-nas  ",
+                "hostnamePromptDismissed": true
+            })),
+            Some(&session),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let updated = json_body(res).await;
+    assert_eq!(updated["localHostname"], "home-nas");
+    assert_eq!(updated["hostnamePromptDismissed"], true);
+
+    let res = app
+        .oneshot(request("GET", "/api/v1/settings", None, Some(&session)))
+        .await
+        .unwrap();
+    let reread = json_body(res).await;
+    assert_eq!(reread["localHostname"], "home-nas");
+    assert_eq!(reread["hostnamePromptDismissed"], true);
+}
+
+#[tokio::test]
 async fn invalid_log_level_returns_422() {
     let dir = tempfile::tempdir().unwrap();
     let (app, session) = app_with_session(dir.path()).await;

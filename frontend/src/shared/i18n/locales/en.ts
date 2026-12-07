@@ -804,6 +804,11 @@ export default {
       'Name unavailable: use Chinese, letters, numbers, spaces, . _ - only, and avoid reserved names',
     nameExists: 'Configuration name already exists',
     importToml: 'Import TOML',
+    hostnameReplaceTitle: 'Replace imported hostname?',
+    hostnameReplaceMsg:
+      'The imported hostname is {file}. Replace it with your local hostname {local}?',
+    hostnameKeepFile: 'Keep file value',
+    hostnameUseLocal: 'Use local hostname',
     generateSecret: 'Generate secret',
     importFail: 'Invalid TOML format, please check the file',
     codeInvalid: 'TOML syntax error at line {line}, column {column}',
@@ -1063,6 +1068,10 @@ export default {
     islandResetDesc: 'Restore all status island options to defaults',
     autoRun: 'Auto-run configuration after startup',
     autoRunDesc: 'Automatically run a network configuration when the app starts',
+    localHostname: 'Local hostname',
+    localHostnameDesc: 'Filled into new or imported configs automatically; editable anytime',
+    localHostnamePlaceholder: 'e.g. home-nas',
+    hostnameTooLong: 'Hostname must be at most 64 characters',
     autoRunConfig: 'Specify run configuration',
     autoRunConfigDesc: 'Leave empty to use the last run configuration',
     lastRunConfig: 'Last run configuration',
@@ -1441,6 +1450,10 @@ export default {
     welcomeDesc:
       'A lightweight, intuitive EasyTier network manager. Create and manage your virtual network in minutes.',
     featuresTitle: 'Key Features',
+    hostnameTitle: 'Set local hostname',
+    hostnameDesc: 'Used automatically for new or imported configs; editable later in Settings.',
+    hostnamePlaceholder: 'e.g. home-nas',
+    hostnameDontAsk: "Don't ask again",
     featuresDesc: 'Get started quickly — set up your first network in minutes',
     feature1Title: 'Network Config',
     feature1Desc:

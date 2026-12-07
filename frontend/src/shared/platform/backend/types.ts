@@ -183,6 +183,8 @@ export interface Backend {
       logLevel: string
       coreMirror: string
       onboardingDone: boolean
+      localHostname: string
+      hostnamePromptDismissed: boolean
     }>
     put(
       patch: Partial<{
@@ -191,6 +193,8 @@ export interface Backend {
         logLevel: string
         coreMirror: string
         onboardingDone: boolean
+        localHostname: string
+        hostnamePromptDismissed: boolean
       }>
     ): Promise<void>
   }

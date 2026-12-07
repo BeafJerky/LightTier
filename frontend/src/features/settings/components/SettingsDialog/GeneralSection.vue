@@ -54,6 +54,31 @@
 
     <div class="sd-row">
       <div class="sd-row-info">
+        <span class="sd-row-title">{{ t('newSettings.localHostname') }}</span>
+        <span class="sd-row-desc">{{ t('newSettings.localHostnameDesc') }}</span>
+      </div>
+      <div class="sd-hostname-wrap">
+        <LtInput
+          v-model="hostnameInput"
+          class="sd-hostname"
+          variant="filled"
+          :maxlength="64"
+          :placeholder="t('newSettings.localHostnamePlaceholder')"
+          :aria-label="t('newSettings.localHostname')"
+          :aria-invalid="!!hostnameError"
+          :aria-describedby="hostnameError ? 'sd-hostname-error' : undefined"
+          @input="hostnameError = ''"
+          @blur="commitHostname"
+          @keyup.enter="commitHostname"
+        />
+        <span id="sd-hostname-error" v-if="hostnameError" class="sd-field-error" role="alert">{{
+          hostnameError
+        }}</span>
+      </div>
+    </div>
+
+    <div class="sd-row">
+      <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.refreshInterval') }}</span>
         <span class="sd-row-desc">{{ t('newSettings.refreshIntervalDesc') }}</span>
       </div>
@@ -199,6 +224,9 @@ const {
   refreshInput,
   refreshError,
   commitRefreshInterval,
+  hostnameInput,
+  hostnameError,
+  commitHostname,
   minimizeOnStart,
   setMinimizeOnStart,
   agentNoTun,
@@ -234,6 +262,20 @@ const {
 .sd-number-wrap .sd-number {
   width: 90px;
   flex-shrink: 0;
+}
+
+/* 本机名 */
+.sd-hostname-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  width: 220px;
+  flex-shrink: 0;
+}
+
+.sd-hostname-wrap .sd-hostname {
+  width: 100%;
 }
 
 .sd-number-wrap .sd-number :deep(.n-input__input-el) {

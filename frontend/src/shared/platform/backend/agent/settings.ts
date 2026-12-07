@@ -15,6 +15,8 @@ type SettingsWire = {
   logLevel?: unknown
   coreMirror?: unknown
   onboardingDone?: unknown
+  localHostname?: unknown
+  hostnamePromptDismissed?: unknown
 }
 
 export type AgentSettings = Awaited<ReturnType<Backend['settings']['get']>>
@@ -26,7 +28,10 @@ const normalize = (payload: SettingsWire | undefined): AgentSettings => ({
   // 空串 = 官方直连；老 agent 未返回该字段时同样按直连处理
   coreMirror: typeof payload?.coreMirror === 'string' ? payload.coreMirror : '',
   // 老 agent 未返回该字段时按“未完成”处理，与旧版每次打开都提示的行为一致
-  onboardingDone: payload?.onboardingDone === true
+  onboardingDone: payload?.onboardingDone === true,
+  // 老 agent 未返回时按未设置处理：不干预新建/导入，也不弹引导提示
+  localHostname: typeof payload?.localHostname === 'string' ? payload.localHostname : '',
+  hostnamePromptDismissed: payload?.hostnamePromptDismissed === true
 })
 
 export const agentSettings: Backend['settings'] = {
@@ -41,6 +46,10 @@ export const agentSettings: Backend['settings'] = {
     if (patch.logLevel !== undefined) body.logLevel = patch.logLevel
     if (patch.coreMirror !== undefined) body.coreMirror = patch.coreMirror
     if (patch.onboardingDone !== undefined) body.onboardingDone = patch.onboardingDone
+    if (patch.localHostname !== undefined) body.localHostname = patch.localHostname
+    if (patch.hostnamePromptDismissed !== undefined) {
+      body.hostnamePromptDismissed = patch.hostnamePromptDismissed
+    }
     await request('/api/v1/settings', { method: 'PUT', body })
   }
 }

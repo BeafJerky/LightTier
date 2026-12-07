@@ -11,14 +11,14 @@
       <Transition name="og-step" mode="out-in">
         <div :key="step" class="og-body">
           <!-- 第 1 步：欢迎 -->
-          <div v-if="step === 1" class="og-welcome">
+          <div v-if="currentStep === 'welcome'" class="og-welcome">
             <img class="og-logo" src="/logo.png" alt="" />
             <h2 id="og-title" class="og-title">{{ t('newOnboarding.welcomeTitle') }}</h2>
             <p class="og-desc">{{ t('newOnboarding.welcomeDesc') }}</p>
           </div>
 
           <!-- 第 2 步：核心功能简介 -->
-          <div v-else-if="step === 2" class="og-features">
+          <div v-else-if="currentStep === 'features'" class="og-features">
             <h2 id="og-title" class="og-title">{{ t('newOnboarding.featuresTitle') }}</h2>
             <p class="og-sub">{{ t('newOnboarding.featuresDesc') }}</p>
             <div class="og-feature-grid">
@@ -33,8 +33,30 @@
             </div>
           </div>
 
-          <!-- 第 3 步：内核获取方式（桌面可快捷安装，Android 编译期内置，agent 随服务镜像内置） -->
-          <div v-else-if="step === 3" class="og-install">
+          <!-- 本机名（仅在未设置且未勾选不再提示时出现） -->
+          <div v-else-if="currentStep === 'hostname'" class="og-hostname">
+            <h2 id="og-title" class="og-title">{{ t('newOnboarding.hostnameTitle') }}</h2>
+            <p class="og-desc">{{ t('newOnboarding.hostnameDesc') }}</p>
+            <LtInput
+              v-model="hostnameInput"
+              class="og-hostname-input"
+              variant="filled"
+              :maxlength="64"
+              :placeholder="t('newOnboarding.hostnamePlaceholder')"
+              :aria-label="t('newOnboarding.hostnameTitle')"
+            />
+            <label class="og-hostname-dismiss">
+              <LtSwitch
+                v-model="dismissHostnamePrompt"
+                size="sm"
+                :aria-label="t('newOnboarding.hostnameDontAsk')"
+              />
+              <span>{{ t('newOnboarding.hostnameDontAsk') }}</span>
+            </label>
+          </div>
+
+          <!-- 内核获取方式（桌面可快捷安装，Android 编译期内置，agent 随服务镜像内置） -->
+          <div v-else-if="currentStep === 'core'" class="og-install">
             <div class="og-badge">{{ coreBadge }}</div>
             <h2 id="og-title" class="og-title">{{ coreTitle }}</h2>
             <p class="og-desc">{{ coreDesc }}</p>
@@ -104,16 +126,16 @@
 
       <!-- 底部操作区 -->
       <div class="og-footer">
-        <template v-if="step < 4">
+        <template v-if="currentStep !== 'done'">
           <div class="og-dots">
             <LtButton
-              v-for="i in 4"
+              v-for="i in stepOrder.length"
               :key="i"
               variant="text"
               size="md"
               circle
               class="og-dot-btn"
-              :disabled="i === 4"
+              :disabled="i === stepOrder.length"
               :aria-label="t('newOnboarding.stepLabel', { n: i })"
               :aria-current="i === step ? 'step' : undefined"
               @click="goToStep(i)"
@@ -157,8 +179,8 @@
 /**
  * OnboardingGuide — 首次启动引导（4 步流程）
  *
- * 步骤：1 欢迎 → 2 功能简介 → 3 内核获取方式（桌面可快捷安装，Android 编译期内置，
- * agent 随服务镜像内置）→ 4 完成；桌面内核不再随安装包内置，第 3 步支持一键测速
+ * 步骤：1 欢迎 → 2 功能简介 →（本机名，未设置且未跳过时）→ 内核获取方式（桌面可快捷
+ * 安装，Android 编译期内置，agent 随服务镜像内置）→ 完成；桌面内核不再随安装包内置，第 3 步支持一键测速
  * 加速源、下载并安装默认版本。
  * 结束时勾选“下次不再显示”则写入 localStorage（settings.onboardingDone）持久化，
  * finish 事件交由父组件控制显隐。
@@ -179,7 +201,7 @@ import {
 import { useCoreInstall } from '@/shared/composables/useCoreInstall'
 import { useMirrorProbe } from '@/shared/composables/useMirrorProbe'
 import { useEasyTierStore } from '@/shared/store/easytier'
-import { LtButton, LtSwitch } from '@/shared/ui'
+import { LtButton, LtInput, LtSwitch } from '@/shared/ui'
 import { formatBytes } from '@/shared/lib/monitorFormat'
 import {
   backendCapabilities,
@@ -197,8 +219,19 @@ const { t } = useI18n()
 const router = useRouter()
 const easyTierStore = useEasyTierStore()
 
-// 当前步骤（1-4）；圆点仅允许在 1–3 步之间跳转，第 4 步通过底部“下一步”到达
+// 当前步骤序号（1 起）；圆点仅允许在非完成步之间跳转，最后一步通过“下一步”到达
 const step = ref(1)
+// 本机名步骤仅在未设置且未勾选不再提示时出现
+const showHostnameStep =
+  !easyTierStore.localHostname.trim() && !easyTierStore.hostnamePromptDismissed
+// 步骤顺序：欢迎 → 功能 →（本机名）→ 内核 → 完成
+const stepOrder: readonly string[] = showHostnameStep
+  ? ['welcome', 'features', 'hostname', 'core', 'done']
+  : ['welcome', 'features', 'core', 'done']
+const currentStep = computed(() => stepOrder[step.value - 1])
+// 本机名输入与“不再提示”：留空且勾选不再提示时持久化，避免下次再弹
+const hostnameInput = ref(easyTierStore.localHostname)
+const dismissHostnamePrompt = ref(false)
 // Android：内核编译期内置，无需下载安装
 const isAndroidPlatform = isAndroid()
 // agent（浏览器直连 lighttier-agent）：内核随服务镜像内置，没有本机 Tauri 能力
@@ -419,9 +452,9 @@ const features = computed(() => {
   return [...common, ...platformFeatures]
 })
 
-// 圆点跳转：只允许 1–3 步，第 4 步通过底部“下一步”到达
+// 圆点跳转：只允许非完成步，完成步通过底部“下一步”到达
 const goToStep = (i: number) => {
-  if (i >= 1 && i <= 3) step.value = i
+  if (i >= 1 && i <= stepOrder.length - 1) step.value = i
 }
 
 // 键盘焦点圈定：Tab/Shift+Tab 在引导卡片内循环，不逃逸到背景页面
@@ -479,14 +512,37 @@ const persistOnboardingChoice = () => {
   }
 }
 
+// 本机名随引导保存：有值则写本机名；留空且勾选不再提示则记录跳过。
+// agent 以服务端为准（跨浏览器一致），写入失败不阻断关闭。
+const persistHostname = () => {
+  const previous = easyTierStore.localHostname
+  const value = hostnameInput.value.trim()
+  const dismissed = !value && dismissHostnamePrompt.value
+  easyTierStore.localHostname = value
+  if (dismissed) easyTierStore.hostnamePromptDismissed = true
+  if (!isAgentMode) return
+  const patch: { localHostname?: string; hostnamePromptDismissed?: boolean } = {}
+  if (value !== previous) patch.localHostname = value
+  if (dismissed) patch.hostnamePromptDismissed = true
+  if (Object.keys(patch).length) {
+    backendSettings()
+      .put(patch)
+      .catch(() => {
+        /* 服务端写入失败时本地已保存，下次打开设置可再改 */
+      })
+  }
+}
+
 // 结束引导
 const finish = () => {
+  persistHostname()
   persistOnboardingChoice()
   emit('finish')
 }
 
 // 结束引导并直达新建配置（桌面进入配置列表并打开新增弹窗，Android 进入新增页）
 const finishAndCreate = () => {
+  persistHostname()
   persistOnboardingChoice()
   emit('finish')
   router.push(isAndroidPlatform ? '/new/config-add' : '/new/config?create=1')
@@ -675,6 +731,33 @@ onBeforeUnmount(() => {
   font-size: 12px;
   line-height: 1.5;
   color: var(--theme-text-secondary, #7a6e5e);
+}
+
+/* 本机名步骤：输入 + 不再提示 */
+.og-hostname {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  text-align: center;
+}
+
+.og-hostname-input {
+  width: 300px;
+  max-width: 100%;
+  margin-top: 18px;
+}
+
+.og-hostname-dismiss {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--theme-text-secondary, #756a5b);
+  cursor: pointer;
+  user-select: none;
 }
 
 /* 第 3 步：安装核心 */

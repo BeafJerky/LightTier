@@ -521,7 +521,7 @@ export function useConfigList(options: UseConfigListOptions) {
     editConfigName.value = ''
     editConfigHash.value = ''
     // 初始草稿统一由 newConfigDraft 生成（含 instance_id，不写 rpc_portal）
-    editTomlContent.value = createNewConfigToml()
+    editTomlContent.value = createNewConfigToml(easyTierStore.localHostname)
     editVisible.value = true
   }
 

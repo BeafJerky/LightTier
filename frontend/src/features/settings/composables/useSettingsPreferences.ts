@@ -109,6 +109,33 @@ export function useSettingsPreferences() {
     }
   }
 
+  // 本机名：新建/导入配置时自动写入 hostname；失焦/回车提交，空串表示清除
+  const hostnameInput = ref(store.localHostname)
+  const hostnameError = ref('')
+  const syncHostnameInput = () => {
+    hostnameInput.value = store.localHostname
+    hostnameError.value = ''
+  }
+  const commitHostname = () => {
+    if (agentSettingsBusy.value) return
+    const value = hostnameInput.value.trim()
+    if (value.length > 64) {
+      hostnameError.value = t('newSettings.hostnameTooLong')
+      return
+    }
+    hostnameError.value = ''
+    const previous = store.localHostname
+    if (value === previous) return
+    store.localHostname = value
+    hostnameInput.value = value
+    if (isAgentMode) {
+      void saveAgentSetting({ localHostname: value }, () => {
+        store.localHostname = previous
+        hostnameInput.value = previous
+      })
+    }
+  }
+
   // agent：打开设置时以服务端设置为准（浏览器本地持久化不跨设备）
   const loadAgentSettings = async () => {
     if (!isAgentMode) return
@@ -116,6 +143,9 @@ export function useSettingsPreferences() {
     try {
       const settings = await backendSettings().get()
       store.autoRunNetworkSetting = settings.autoStartLastRunning
+      store.localHostname = settings.localHostname
+      store.hostnamePromptDismissed = settings.hostnamePromptDismissed
+      syncHostnameInput()
       agentNoTun.value = settings.noTun
       agentLogLevel.value = normalizeAgentLogLevel(settings.logLevel)
       agentSettingsError.value = ''
@@ -178,6 +208,10 @@ export function useSettingsPreferences() {
     refreshError,
     syncRefreshInput,
     commitRefreshInterval,
+    hostnameInput,
+    hostnameError,
+    syncHostnameInput,
+    commitHostname,
     minimizeOnStart,
     setMinimizeOnStart,
     agentNoTun,

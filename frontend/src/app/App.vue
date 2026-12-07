@@ -60,7 +60,11 @@ const syncAgentOnboarding = async () => {
   const localDone = localStorage.getItem('settings.onboardingDone') === 'true'
   let serverDone: boolean | null = null
   try {
-    serverDone = (await backendSettings().get()).onboardingDone
+    const settings = await backendSettings().get()
+    serverDone = settings.onboardingDone
+    // 本机名与引导提示状态以服务端为准，供新建/导入与引导屏同步读取
+    easytierStore.localHostname = settings.localHostname
+    easytierStore.hostnamePromptDismissed = settings.hostnamePromptDismissed
   } catch {
     /* 读取失败回退本地标记，不阻断进入应用 */
   }

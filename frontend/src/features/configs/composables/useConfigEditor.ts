@@ -46,6 +46,10 @@ import {
 } from '@/entities/config/defaultData'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import {
+  applyHostnameToToml,
+  decideImportHostname
+} from '@/features/configs/lib/hostnamePreference'
+import {
   checkConfigCompat,
   collectUnsupportedConfigEntries,
   compareCoreVersion,
@@ -796,6 +800,71 @@ export function useConfigEditor(options: UseConfigEditorOptions) {
       input.click()
     })
 
+  // 导入时文件已带 hostname 且与设置的本机名不同：先询问替换还是保留
+  const hostnameReplaceVisible = ref(false)
+  const hostnameReplaceMessage = ref('')
+  let resolveHostnameReplace: ((value: boolean) => void) | null = null
+  const askHostnameReplace = (fileValue: string, localValue: string): Promise<boolean> => {
+    hostnameReplaceMessage.value = t('newEdit.hostnameReplaceMsg', {
+      file: fileValue,
+      local: localValue
+    })
+    hostnameReplaceVisible.value = true
+    resolveHostnameReplace?.(false)
+    return new Promise<boolean>((resolve) => {
+      resolveHostnameReplace = resolve
+    })
+  }
+  const resolveHostnameReplaceAsk = (value: boolean) => {
+    const settle = resolveHostnameReplace
+    resolveHostnameReplace = null
+    hostnameReplaceVisible.value = false
+    settle?.(value)
+  }
+  // 遮罩/关闭按钮等外部关闭同样按“保留文件值”结算，避免 await 悬挂
+  watch(
+    hostnameReplaceVisible,
+    (v) => {
+      if (!v && resolveHostnameReplace) {
+        resolveHostnameReplace(false)
+        resolveHostnameReplace = null
+      }
+    },
+    { flush: 'sync' }
+  )
+
+  const resolveImportHostname = async (content: string): Promise<string> => {
+    const preferred = store.localHostname.trim()
+    if (!preferred) return content
+    let fileHostname: string
+    try {
+      const parsed = toml.parse(content) as { hostname?: unknown }
+      fileHostname = typeof parsed.hostname === 'string' ? parsed.hostname : ''
+    } catch {
+      return content
+    }
+    const action = decideImportHostname(preferred, fileHostname)
+    if (action === 'none') return content
+    if (action === 'fill') return applyHostnameToToml(content, preferred)
+    const replace = await askHostnameReplace(fileHostname, preferred)
+    return replace ? applyHostnameToToml(content, preferred) : content
+  }
+
+  // 导入落点：校验格式 → 按设置的本机名改写/询问 → 回填代码区与表单
+  const finalizeImport = async (content: string, nameWithoutExt: string) => {
+    toml.parse(content)
+    const next = await resolveImportHostname(content)
+    tomlContent.value = next
+    if (editMode.value === 'form') {
+      formParsedOk.value = parseFormData()
+      if (formParsedOk.value) codeIssue.value = ''
+    }
+    if (nameWithoutExt && !props.existingConfigNames?.includes(nameWithoutExt)) {
+      newConfigName.value = nameWithoutExt
+      nameError.value = ''
+    }
+  }
+
   // 从 TOML 文件导入（校验格式后填充代码区；文件名可用时自动作为配置名）
   const handleImportToml = async () => {
     try {
@@ -803,20 +872,8 @@ export function useConfigEditor(options: UseConfigEditorOptions) {
         // agent 模式无 Tauri 对话框：走浏览器 file input
         const picked = await pickTomlFileInBrowser()
         if (!picked) return
-        // 校验 TOML 格式
-        toml.parse(picked.content)
-        tomlContent.value = picked.content
-        // 表单模式下同步重解析，避免表单仍显示旧值并在保存时覆盖导入内容
-        if (editMode.value === 'form') {
-          formParsedOk.value = parseFormData()
-          if (formParsedOk.value) codeIssue.value = ''
-        }
-        // 从文件名提取配置名
         const nameWithoutExt = picked.fileName.replace(/\.toml$/i, '')
-        if (nameWithoutExt && !props.existingConfigNames?.includes(nameWithoutExt)) {
-          newConfigName.value = nameWithoutExt
-          nameError.value = ''
-        }
+        await finalizeImport(picked.content, nameWithoutExt)
         return
       }
       const selected = await open({
@@ -825,20 +882,7 @@ export function useConfigEditor(options: UseConfigEditorOptions) {
       })
       if (!selected) return
       const content = await readTextFile(selected)
-      // 校验 TOML 格式
-      toml.parse(content)
-      tomlContent.value = content
-      // 表单模式下同步重解析，避免表单仍显示旧值并在保存时覆盖导入内容
-      if (editMode.value === 'form') {
-        formParsedOk.value = parseFormData()
-        if (formParsedOk.value) codeIssue.value = ''
-      }
-      // 从文件名提取配置名
-      const nameWithoutExt = configNameFromSelection(selected)
-      if (nameWithoutExt && !props.existingConfigNames?.includes(nameWithoutExt)) {
-        newConfigName.value = nameWithoutExt
-        nameError.value = ''
-      }
+      await finalizeImport(content, configNameFromSelection(selected))
     } catch (e: any) {
       // 导入/解析失败必须可见：编辑模式没有名称输入栏，nameError 不会渲染
       if (!e?.message) return
@@ -940,6 +984,9 @@ export function useConfigEditor(options: UseConfigEditorOptions) {
     handleSave,
     handleImportToml,
     resetOnOpen,
+    hostnameReplaceVisible,
+    hostnameReplaceMessage,
+    resolveHostnameReplaceAsk,
     resolveDiscard,
     confirmDiscard
   }

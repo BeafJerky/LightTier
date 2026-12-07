@@ -80,7 +80,7 @@ onMounted(async () => {
     // 引导模式不预置 TOML，由向导生成草稿
   } else if (dialogMode === 'add') {
     // 与列表页新增入口一致的初始草稿（含 instance_id，不写 rpc_portal）
-    tomlContent.value = createNewConfigToml()
+    tomlContent.value = createNewConfigToml(easyTierStore.localHostname)
   } else {
     if (!easyTierStore.configListLoaded) await easyTierStore.loadConfigFiles()
     const name = String(route.query.name || '')

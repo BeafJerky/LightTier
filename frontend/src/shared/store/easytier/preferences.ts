@@ -27,6 +27,10 @@ export function createPreferencesDomain() {
   const defaultEnableAutostart = ref(true)
   // 服务卡在停止中时自动结束无响应的 NSSM 宿主（不删除服务）
   const autoForceCleanupStuckService = ref(false)
+  // 本机名：新建/导入配置时自动写入 hostname；空串表示未设置（agent 由服务端设置覆盖）
+  const localHostname = ref('')
+  // 引导屏「设置本机名」提示已被勾选不再提示
+  const hostnamePromptDismissed = ref(false)
 
   const setRefreshInterval = (val: number) => {
     refreshInterval.value = val
@@ -44,6 +48,8 @@ export function createPreferencesDomain() {
     defaultServiceInstallMethod,
     defaultEnableAutostart,
     autoForceCleanupStuckService,
+    localHostname,
+    hostnamePromptDismissed,
     setRefreshInterval
   }
 }
