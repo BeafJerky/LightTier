@@ -8,6 +8,19 @@ const mocks = vi.hoisted(() => {
     setMenu: vi.fn(async () => undefined),
     setIcon: vi.fn(async () => undefined)
   }
+  // 状态行 MenuItem：修复后摘要变化只调 setText，不再新建 Menu（避免 HMENU 泄漏）
+  const statusItem = { setText: vi.fn(async () => undefined) }
+  const storage = {
+    data: new Map<string, string>(),
+    getItem: vi.fn((key: string) => storage.data.get(key) ?? null),
+    setItem: vi.fn((key: string, value: string) => {
+      storage.data.set(key, value)
+    }),
+    removeItem: vi.fn((key: string) => {
+      storage.data.delete(key)
+    })
+  }
+  const resourceClose = vi.fn(async (_rid: number) => undefined)
   const win = {
     show: vi.fn(async () => undefined),
     unminimize: vi.fn(async () => undefined),
@@ -22,10 +35,17 @@ const mocks = vi.hoisted(() => {
   }
   return {
     tray,
+    statusItem,
+    storage,
+    resourceClose,
     win,
     getById: vi.fn(async () => null as typeof tray | null),
     trayNew: vi.fn(async (_options: unknown) => tray),
-    menuNew: vi.fn(async (_options: { items?: unknown[] }) => ({ items: _options.items })),
+    menuNew: vi.fn(async (_options: { items?: unknown[] }) => ({
+      items: _options.items,
+      rid: 101,
+      get: vi.fn(async (id: string) => (id === 'tray-status' ? statusItem : null))
+    })),
     getAppVersion: vi.fn(async () => '9.9.9'),
     saveWindowState: vi.fn(async () => undefined),
     store: {
@@ -34,6 +54,18 @@ const mocks = vi.hoisted(() => {
     }
   }
 })
+
+vi.mock('@tauri-apps/api/core', () => ({
+  Resource: class {
+    rid: number
+    constructor(rid: number) {
+      this.rid = rid
+    }
+    close() {
+      return mocks.resourceClose(this.rid)
+    }
+  }
+}))
 
 vi.mock('@tauri-apps/api/tray', () => ({
   TrayIcon: { getById: mocks.getById, new: mocks.trayNew }
@@ -87,6 +119,8 @@ describe('initTray 托盘菜单与 tooltip', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.getById.mockResolvedValue(null)
+    mocks.storage.data.clear()
+    vi.stubGlobal('sessionStorage', mocks.storage)
     mocks.store = reactive({ runningList: [], monitorSummaryMap: {} })
     dispatchEvent = vi.fn()
     vi.stubGlobal('window', { location: { hash: '#/new' }, dispatchEvent })
@@ -194,5 +228,53 @@ describe('initTray 托盘菜单与 tooltip', () => {
     expect(mocks.tray.setTooltip).toHaveBeenLastCalledWith(
       'LightTier 9.9.9 · 运行 1 · 节点 2 · 平均 12.0ms'
     )
+  })
+
+  it('运行摘要变化只更新状态行，不重建菜单（HMENU 泄漏回归）', async () => {
+    await initTray()
+    await flush()
+    expect(mocks.menuNew).toHaveBeenCalledTimes(1)
+    expect(mocks.statusItem.setText).not.toHaveBeenCalled()
+
+    mocks.store.runningList.push({ configFileName: 'home' })
+    mocks.store.monitorSummaryMap = { home: { nodeCount: 2, avgLatency: '12.0ms' } }
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    await flush()
+
+    expect(mocks.menuNew).toHaveBeenCalledTimes(1)
+    expect(mocks.statusItem.setText).toHaveBeenCalledTimes(1)
+    expect(mocks.statusItem.setText).toHaveBeenCalledWith('运行 1 · 节点 2 · 平均 12.0ms')
+  })
+
+  it('摘要对象被替换但状态文本未变化时不重复 setText', async () => {
+    await initTray()
+    await flush()
+
+    // 健康采样每轮替换引用，即使数值不变也不应触发原生写入
+    mocks.store.monitorSummaryMap = {}
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    await flush()
+
+    expect(mocks.statusItem.setText).not.toHaveBeenCalled()
+  })
+
+  it('首次启动没有遗留菜单资源时不调用 close，并记录本次 rid', async () => {
+    await initTray()
+    await flush()
+
+    expect(mocks.resourceClose).not.toHaveBeenCalled()
+    expect(mocks.storage.data.get('settings.trayMenuRid')).toBe('101')
+  })
+
+  it('页面重载后关闭上一次上下文遗留的菜单资源', async () => {
+    // 模拟上一轮页面上下文留下的 SessionStorage 记录
+    mocks.storage.data.set('settings.trayMenuRid', '7')
+
+    await initTray()
+    await flush()
+
+    expect(mocks.resourceClose).toHaveBeenCalledWith(7)
+    // 新菜单 rid 覆盖旧记录，供下一次重载回收
+    expect(mocks.storage.data.get('settings.trayMenuRid')).toBe('101')
   })
 })

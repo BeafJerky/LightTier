@@ -9,7 +9,8 @@
 import pkg from '@/../../package.json'
 import { watch } from 'vue'
 import { defaultWindowIcon } from '@tauri-apps/api/app'
-import { Menu } from '@tauri-apps/api/menu'
+import { Resource } from '@tauri-apps/api/core'
+import { Menu, type MenuItem } from '@tauri-apps/api/menu'
 import { TrayIcon, type TrayIconEvent } from '@tauri-apps/api/tray'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { saveWindowState, StateFlags } from '@tauri-apps/plugin-window-state'
@@ -152,6 +153,33 @@ const handleTrayEvent = async (event: TrayIconEvent) => {
 
 let stopSync: (() => void) | null = null
 let syncTimer: ReturnType<typeof setTimeout> | null = null
+// 菜单与状态行只创建一次：Tauri 的 Menu 资源不会随 JS GC 释放，重复 setMenu
+// 会持续泄漏 Win32 HMENU（USER 对象），状态变化只能走 MenuItem.setText 原地更新。
+let statusItem: MenuItem | null = null
+let lastStatusText = ''
+
+// 每次初始化都从零开始（页面重载后旧菜单的 JS 句柄已随上下文失效）
+const resetMenuCache = () => {
+  statusItem = null
+  lastStatusText = ''
+}
+
+const TRAY_MENU_RID_KEY = 'settings.trayMenuRid'
+
+// 重载后旧菜单在资源表中的 rid 已失联，但原生资源仍在；借 sessionStorage 记住它，
+// 新菜单替换到位后关闭旧资源，避免每次重载泄漏两个 HMENU（USER 对象）。
+const releaseStaleMenu = async () => {
+  const raw = sessionStorage.getItem(TRAY_MENU_RID_KEY)
+  sessionStorage.removeItem(TRAY_MENU_RID_KEY)
+  if (!raw) return
+  const rid = Number(raw)
+  if (!Number.isInteger(rid) || rid <= 0) return
+  try {
+    await new Resource(rid).close()
+  } catch {
+    /* 旧资源可能已随上次进程退出被释放 */
+  }
+}
 
 const stopSyncState = () => {
   stopSync?.()
@@ -165,13 +193,26 @@ const stopSyncState = () => {
 const applyTrayState = async (store: TrayStore, tray: TrayIcon) => {
   try {
     await tray.setTooltip(buildTooltip(store))
-    await tray.setMenu(await buildMenu(store))
+    const status = buildStatus(store)
+    if (!statusItem) {
+      const menu = await buildMenu(store)
+      await tray.setMenu(menu)
+      await releaseStaleMenu()
+      sessionStorage.setItem(TRAY_MENU_RID_KEY, String(menu.rid))
+      statusItem = (await menu.get(MENU_STATUS)) as MenuItem | null
+      lastStatusText = status
+      return
+    }
+    if (status !== lastStatusText) {
+      lastStatusText = status
+      await statusItem.setText(status)
+    }
   } catch (error) {
     console.warn('更新托盘状态失败:', error)
   }
 }
 
-// 运行列表/健康摘要变化后刷新 tooltip 与菜单状态行；1 秒防抖避免菜单频繁重建
+// 运行列表/健康摘要变化后刷新 tooltip 与状态行；1 秒防抖合并连续变化
 const startSync = (store: TrayStore, tray: TrayIcon) => {
   stopSyncState()
   void applyTrayState(store, tray)
@@ -194,6 +235,7 @@ const startSync = (store: TrayStore, tray: TrayIcon) => {
  */
 export const initTray = async (): Promise<void> => {
   const store = useEasyTierStore()
+  resetMenuCache()
   try {
     appVersion = await getAppVersion()
   } catch {
@@ -211,7 +253,6 @@ export const initTray = async (): Promise<void> => {
       id: TRAY_ID,
       title: pkg.displayName,
       tooltip: buildTooltip(store),
-      menu: await buildMenu(store),
       menuOnLeftClick: false,
       action: handleTrayEvent
     })
