@@ -1,6 +1,6 @@
 //! 运行态与监控采样服务。
 //!
-//! 单例持有运行中实例快照与监控采样结果，后台工作线程按固定节奏扫描进程，
+//! 单例持有运行中实例快照与监控采样结果，后台工作线程按节奏扫描进程（窗口隐藏时放宽一倍），
 //! 变化时通过 Tauri 事件推送（`runtime:snapshot` / `monitor:snapshot`）。
 //! 前端只做投影，不再各自轮询 PowerShell 或 CLI。
 
@@ -28,7 +28,8 @@ const FAILURE_BACKOFF_MS: [u64; 4] = [3_000, 6_000, 12_000, 30_000];
 const DEFAULT_INTERVAL_MS: u64 = 3_000;
 const MIN_INTERVAL_MS: u64 = 1_000;
 
-/// 后台健康采样：默认 10s、下限 5s、最多 8 个实例、单实例查询 2s 超时。
+/// 后台健康采样：默认 10s、下限 5s、最多 8 个实例、单实例查询 2s 超时；
+/// 窗口隐藏时节奏 ×2。
 const HEALTH_INTERVAL_MS: u64 = 10_000;
 const HEALTH_MIN_INTERVAL_MS: u64 = 5_000;
 const HEALTH_MAX_INSTANCES: usize = 8;

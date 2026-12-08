@@ -10,14 +10,14 @@
       <!-- 步骤内容 -->
       <Transition name="og-step" mode="out-in">
         <div :key="step" class="og-body">
-          <!-- 第 1 步：欢迎 -->
+          <!-- 欢迎步 -->
           <div v-if="currentStep === 'welcome'" class="og-welcome">
             <img class="og-logo" src="/logo.png" alt="" />
             <h2 id="og-title" class="og-title">{{ t('newOnboarding.welcomeTitle') }}</h2>
             <p class="og-desc">{{ t('newOnboarding.welcomeDesc') }}</p>
           </div>
 
-          <!-- 第 2 步：核心功能简介 -->
+          <!-- 功能简介步 -->
           <div v-else-if="currentStep === 'features'" class="og-features">
             <h2 id="og-title" class="og-title">{{ t('newOnboarding.featuresTitle') }}</h2>
             <p class="og-sub">{{ t('newOnboarding.featuresDesc') }}</p>
@@ -104,7 +104,7 @@
             </div>
           </div>
 
-          <!-- 第 4 步：完成 -->
+          <!-- 完成步 -->
           <div v-else class="og-done">
             <div class="og-done-icon">
               <svg
@@ -177,10 +177,10 @@
 
 <script setup lang="ts">
 /**
- * OnboardingGuide — 首次启动引导（4 步流程）
+ * OnboardingGuide — 首次启动引导（4–5 步，含可选的「设置本机名」）
  *
  * 步骤：1 欢迎 → 2 功能简介 →（本机名，未设置且未跳过时）→ 内核获取方式（桌面可快捷
- * 安装，Android 编译期内置，agent 随服务镜像内置）→ 完成；桌面内核不再随安装包内置，第 3 步支持一键测速
+ * 安装，Android 编译期内置，agent 随服务镜像内置）→ 完成；桌面内核不再随安装包内置，内核步骤支持一键测速
  * 加速源、下载并安装默认版本。
  * 结束时勾选“下次不再显示”则写入 localStorage（settings.onboardingDone）持久化，
  * finish 事件交由父组件控制显隐。
@@ -236,7 +236,7 @@ const dismissHostnamePrompt = ref(false)
 const isAndroidPlatform = isAndroid()
 // agent（浏览器直连 lighttier-agent）：内核随服务镜像内置，没有本机 Tauri 能力
 const isAgentMode = backendMode() === 'agent'
-// 平台分支：第 2/3/4 步的文案与操作按此选择
+// 平台分支：功能/内核/完成步的文案与操作按此选择
 const platform = resolveOnboardingPlatform({ android: isAndroidPlatform, agent: isAgentMode })
 // Web 配置只在服务端声明该能力时宣传；未放开时用另一项 agent 特性补位
 const agentWebCapable = isAgentMode && backendCapabilities().web
@@ -297,7 +297,7 @@ const quickInstallButtonText = computed(() => {
   }
 })
 
-// 第 3 步文案：桌面按探测结果切换就绪 / 待安装，Android 与 agent 内核已内置
+// 内核步文案：桌面按探测结果切换就绪 / 待安装，Android 与 agent 内核已内置
 const coreBadge = computed(() => {
   if (platform === 'agent') return t('newOnboarding.agentBuiltinBadge')
   if (platform === 'android') return t('newOnboarding.androidBuiltinBadge')
@@ -382,7 +382,7 @@ const quickInstallCore = async () => {
 const cardRef = ref<HTMLElement | null>(null)
 let prevFocus: HTMLElement | null = null
 
-// 第 2 步的 agent 平台特性：Web 配置（能力位放开后）与两项服务端形态特性
+// 功能步的 agent 平台特性：Web 配置（能力位放开后）与两项服务端形态特性
 const agentFeature = (kind: AgentFeatureKind) => {
   if (kind === 'web') {
     return {
@@ -654,7 +654,7 @@ onBeforeUnmount(() => {
   transform: translateX(-24px);
 }
 
-/* 第 1 步：欢迎 */
+/* 欢迎步 */
 .og-welcome {
   display: flex;
   flex-direction: column;
@@ -671,7 +671,7 @@ onBeforeUnmount(() => {
   object-fit: contain;
 }
 
-/* 第 2 步：功能简介 */
+/* 功能简介步 */
 .og-features {
   width: 100%;
 }
@@ -760,7 +760,7 @@ onBeforeUnmount(() => {
   user-select: none;
 }
 
-/* 第 3 步：安装核心 */
+/* 内核步 */
 .og-install {
   display: flex;
   flex-direction: column;
@@ -842,7 +842,7 @@ onBeforeUnmount(() => {
   color: var(--theme-text-secondary, #7a6e5e);
 }
 
-/* 第 4 步：完成 */
+/* 完成步 */
 .og-done {
   display: flex;
   flex-direction: column;
@@ -901,7 +901,7 @@ onBeforeUnmount(() => {
   gap: 0;
 }
 
-/* 第 4 步不能直接点击，保留进度指示 */
+/* 完成步不能直接点击，保留进度指示 */
 .og-dots .og-dot-btn:disabled {
   cursor: default;
   opacity: 1;

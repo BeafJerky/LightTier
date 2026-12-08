@@ -3,7 +3,8 @@
  *
  * - native（Tauri 桌面 / Android）：订阅后端 `runtime:snapshot` 事件，初始化一次后
  *   所有页面共享同一份快照；
- * - agent（HTTP 后端）：同一投影改为 3 秒轮询 `GET /instances`（服务端 1s 缓存兜底），
+ * - agent（HTTP 后端）：同一投影改为 3 秒轮询 `GET /instances`（服务端 1s 缓存兜底；
+ *   隐藏标签页暂停），
  *   页面挂载仍然只读投影；`dispose()` 负责清理定时器；
  * - 浏览器 Mock：不初始化，调用方继续使用 mock 扫描。
  */

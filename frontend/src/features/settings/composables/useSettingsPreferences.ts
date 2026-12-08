@@ -1,6 +1,6 @@
 /**
- * 通用设置：刷新间隔本地校验、自动运行默认项、默认服务安装方式、
- * 桌面启动最小化与 agent 服务端运行时设置（noTun / logLevel）。
+ * 通用设置：刷新间隔本地校验、自动运行默认项、默认服务安装方式、本机名、
+ * 桌面启动最小化与 agent 服务端运行时设置（noTun / logLevel / localHostname）。
  * 由设置弹窗统一实例化，经 provide/inject 交给通用分类子组件共享。
  */
 import { computed, ref } from 'vue'
