@@ -21,9 +21,10 @@
     @saved="handleSaved"
     @advanced="handleGuidedAdvanced"
   />
-  <!-- 配置编辑弹窗：仅桌面端；Android 进入独立编辑页面（config-edit-view） -->
+  <!-- 配置编辑弹窗：仅桌面端；Android 进入独立编辑页面（config-edit-view）。
+       首次打开前不挂载，避免进入配置页就拉取 monaco 大分包。 -->
   <EditDialog
-    v-if="!isAndroidPlatform"
+    v-if="!isAndroidPlatform && editEverOpened"
     v-model="editVisible"
     :config-name="editConfigName"
     :toml-content="editTomlContent"
@@ -69,7 +70,7 @@
  * 本组件只负责整体布局（master-detail 容器）、编辑/服务弹窗挂载与页面级确认弹窗。
  * 平台差异由 useConfigList 提供：桌面宽屏左右分栏，Android 列表与详情互斥展示。
  */
-import { onMounted, provide } from 'vue'
+import { defineAsyncComponent, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import CreamDialog from '@/shared/ui/CreamDialog.vue'
@@ -78,7 +79,8 @@ import { usePageConfirm } from '@/shared/ui/usePageConfirm'
 import { useConfigList } from '@/features/configs/composables/useConfigList'
 import ConfigList from './ConfigList.vue'
 import ConfigDetail from './ConfigDetail.vue'
-import EditDialog from './EditDialog.vue'
+// 编辑弹窗含 monaco（约 3.5MB 分包）：按需加载，首次打开编辑/新增时再拉取
+const EditDialog = defineAsyncComponent(() => import('./EditDialog.vue'))
 import AddModeChooser from './AddModeChooser.vue'
 import GuidedWizard from './guided/GuidedWizard.vue'
 import ServiceDialog from './ServiceDialog.vue'
@@ -126,6 +128,12 @@ const {
   handleServiceInstalled,
   openAdd
 } = listApi
+
+// 编辑弹窗懒挂载：首次打开后才实例化（monaco 分包也在此刻加载）
+const editEverOpened = ref(editVisible.value)
+watch(editVisible, (v) => {
+  if (v) editEverOpened.value = true
+})
 
 // ===== 支持空态/引导一键新建 =====
 // ?create=1 打开新增后清除 query，避免刷新重复弹出
