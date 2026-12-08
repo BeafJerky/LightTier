@@ -1232,6 +1232,20 @@ export default {
     updateAvailable: '发现新版本 {version}',
     goDownload: '前往下载',
     checkUpdateFail: '检查更新失败，请检查网络连接',
+    checkUpdateFailTimeout: '连接 GitHub 超时：系统网络、直连与镜像加速源均未响应',
+    checkUpdateFailNetwork: '无法建立到 GitHub 的连接：系统网络、直连与镜像加速源均失败',
+    checkUpdateFailRateLimit: 'GitHub 接口限流：当前出口 IP 的匿名请求额度已用完（每小时 60 次）',
+    checkUpdateFailHttp: 'GitHub 接口返回 HTTP {status}：请求被代理、网关或镜像拦截',
+    checkUpdateFailInvalid: 'GitHub 返回内容异常：响应被网络中间层或镜像改写，无法解析',
+    checkUpdateFailGeneric: '检查更新失败：返回数据不完整（缺少版本或安装包信息）',
+    checkUpdateFailAdviceNetwork:
+      '若使用代理，请确认已开启并允许本应用联网（TUN 或全局模式更可靠），或换出口节点重试；也可到项目仓库的 Releases 页手动下载',
+    checkUpdateFailAdviceRateLimit:
+      '等待配额恢复（几分钟到一小时），或更换代理节点换出口 IP 后重试',
+    checkUpdateFailAdviceHttp:
+      '检查代理软件是否拦截 api.github.com（可尝试 TUN/全局模式），或稍后重试',
+    checkUpdateFailAdviceInvalid: '更换代理模式（TUN/全局）或节点后重试',
+    checkUpdateFailAdviceGeneric: '稍后重试；仍失败可到项目仓库的 Releases 页手动下载',
     agentUpdateTitle: '版本更新',
     agentUpdateDesc:
       '当前为 fnOS 应用中心部署，版本随应用中心升级；可先到 Release 页查看更新说明，收到推送后在应用中心安装',

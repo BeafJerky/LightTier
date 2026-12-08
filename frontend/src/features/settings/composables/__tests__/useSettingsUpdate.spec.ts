@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { useSettingsUpdate } from '@/features/settings/composables/useSettingsUpdate'
+import { ManagerReleaseFetchError } from '@/shared/store/easytier/remote'
 import type { useMirrorProbe } from '@/shared/composables/useMirrorProbe'
 
 const mocks = vi.hoisted(() => ({
@@ -53,6 +54,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   isTauri: () => true,
   invoke: mocks.invoke
 }))
+vi.mock('@tauri-apps/plugin-http', () => ({ fetch: vi.fn() }))
 vi.mock('@tauri-apps/plugin-window-state', () => ({
   saveWindowState: vi.fn(),
   StateFlags: { ALL: 1 }
@@ -247,5 +249,43 @@ describe('useSettingsUpdate 安装包完整性', () => {
 
     expect(mocks.installApk).toHaveBeenCalledWith(fileName)
     expect(mocks.installApk.mock.calls[0]).toHaveLength(1)
+  })
+
+  it('检查失败按原因给出网络状态提示', async () => {
+    mocks.refreshManagerReleaseInfo.mockRejectedValue(
+      new ManagerReleaseFetchError('timeout', 'request timeout')
+    )
+    const update = createUpdate()
+    await update.loadAppVersion()
+    await update.handleCheckUpdate()
+
+    expect(update.updateCheckError.value).toBe(true)
+    expect(update.updateCheckHint.value).toBe('newSettings.checkUpdateFailTimeout')
+    expect(update.updateCheckAdvice.value).toBe('newSettings.checkUpdateFailAdviceNetwork')
+  })
+
+  it('HTTP 失败的提示携带状态码', async () => {
+    mocks.refreshManagerReleaseInfo.mockRejectedValue(
+      new ManagerReleaseFetchError('http', 'HTTP error! status: 502', 502)
+    )
+    const update = createUpdate()
+    await update.loadAppVersion()
+    await update.handleCheckUpdate()
+
+    expect(update.updateCheckHint.value).toBe('newSettings.checkUpdateFailHttp')
+    expect(update.updateCheckAdvice.value).toBe('newSettings.checkUpdateFailAdviceHttp')
+  })
+
+  it('未知错误给通用提示，重新检查成功后清除', async () => {
+    mocks.refreshManagerReleaseInfo.mockRejectedValueOnce(new Error('boom'))
+    const update = createUpdate()
+    await update.loadAppVersion()
+    await update.handleCheckUpdate()
+    expect(update.updateCheckHint.value).toBe('newSettings.checkUpdateFailGeneric')
+    expect(update.updateCheckAdvice.value).toBe('newSettings.checkUpdateFailAdviceGeneric')
+
+    await update.handleCheckUpdate()
+    expect(update.updateCheckHint.value).toBe('')
+    expect(update.updateCheckAdvice.value).toBe('')
   })
 })

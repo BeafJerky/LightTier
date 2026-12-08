@@ -49,6 +49,8 @@
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.checkUpdate') }}</span>
         <span class="sd-row-desc">{{ updateDesc }}</span>
+        <span v-if="updateCheckHint" class="sd-row-hint">{{ updateCheckHint }}</span>
+        <span v-if="updateCheckAdvice" class="sd-row-hint-advice">{{ updateCheckAdvice }}</span>
       </div>
       <div class="sd-btn-group">
         <span
@@ -95,6 +97,8 @@
         <span class="sd-row-desc">{{
           latestManagerVersion || updateCheckError ? updateDesc : t('newSettings.checkUpdateDesc')
         }}</span>
+        <span v-if="updateCheckHint" class="sd-row-hint">{{ updateCheckHint }}</span>
+        <span v-if="updateCheckAdvice" class="sd-row-hint-advice">{{ updateCheckAdvice }}</span>
       </div>
       <div class="sd-btn-group">
         <span
@@ -210,6 +214,8 @@ const {
   appVersion,
   checkingUpdate,
   updateCheckError,
+  updateCheckHint,
+  updateCheckAdvice,
   latestManagerVersion,
   hasManagerUpdate,
   updateDesc,

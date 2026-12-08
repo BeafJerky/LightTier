@@ -1295,6 +1295,26 @@ export default {
     updateAvailable: 'New version {version} available',
     goDownload: 'Go to download',
     checkUpdateFail: 'Update check failed. Check your network connection',
+    checkUpdateFailTimeout:
+      'Timed out reaching GitHub: system network, direct connection and mirrors all failed to respond',
+    checkUpdateFailNetwork:
+      'Cannot connect to GitHub: system network, direct connection and mirrors all failed',
+    checkUpdateFailRateLimit:
+      'GitHub API rate limit reached: the anonymous quota for the current IP is used up (60 per hour)',
+    checkUpdateFailHttp:
+      'GitHub API returned HTTP {status}: the request was intercepted by a proxy, gateway or mirror',
+    checkUpdateFailInvalid:
+      'GitHub returned unexpected content: rewritten by a network middlebox or mirror and cannot be parsed',
+    checkUpdateFailGeneric: 'Update check failed: incomplete data (missing version or asset info)',
+    checkUpdateFailAdviceNetwork:
+      'If you use a proxy, enable it and allow this app (TUN or global mode is more reliable), or switch nodes and retry; you can also download manually from the project Releases page',
+    checkUpdateFailAdviceRateLimit:
+      'Wait for the quota to reset (a few minutes to an hour), or switch proxy nodes to change the exit IP and retry',
+    checkUpdateFailAdviceHttp:
+      'Check whether your proxy blocks api.github.com (try TUN/global mode), or retry later',
+    checkUpdateFailAdviceInvalid: 'Switch proxy mode (TUN/global) or nodes, then retry',
+    checkUpdateFailAdviceGeneric:
+      'Retry later; if it still fails, download manually from the project Releases page',
     agentUpdateTitle: 'Version update',
     agentUpdateDesc:
       'Installed via the fnOS App Center, so updates arrive through the App Center. Check the release page for notes, then update from the App Center once available.',

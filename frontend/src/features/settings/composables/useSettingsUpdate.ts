@@ -9,6 +9,10 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCreamToast } from '@/shared/ui/useCreamToast'
 import { useEasyTierStore } from '@/shared/store/easytier'
+import {
+  ManagerReleaseFetchError,
+  type ManagerReleaseFailureKind
+} from '@/shared/store/easytier/remote'
 import { useIslandStore } from '@/shared/store/island'
 import { pickLatestManagerRelease } from '@/shared/lib/releaseUtil'
 import type { useMirrorProbe } from '@/shared/composables/useMirrorProbe'
@@ -75,6 +79,38 @@ export function useSettingsUpdate(options: SettingsUpdateOptions) {
   // 三态：有更新（版本号 + 前往下载）/ 已是最新 / 请求失败或空列表（错误提示，重试按钮复用检查按钮）
   const checkingUpdate = ref(false)
   const updateCheckError = ref(false)
+  const updateCheckHintKind = ref<ManagerReleaseFailureKind | ''>('')
+  const updateCheckHintStatus = ref<number | null>(null)
+  // 提示分两行：第一行说清失败发生在哪（哪几跳没通/被谁拦），第二行给用户可执行的动作
+  const UPDATE_CHECK_REASON_KEYS: Record<ManagerReleaseFailureKind | '', string> = {
+    timeout: 'newSettings.checkUpdateFailTimeout',
+    rateLimit: 'newSettings.checkUpdateFailRateLimit',
+    http: 'newSettings.checkUpdateFailHttp',
+    network: 'newSettings.checkUpdateFailNetwork',
+    invalid: 'newSettings.checkUpdateFailInvalid',
+    '': 'newSettings.checkUpdateFailGeneric'
+  }
+  const UPDATE_CHECK_ADVICE_KEYS: Record<ManagerReleaseFailureKind | '', string> = {
+    timeout: 'newSettings.checkUpdateFailAdviceNetwork',
+    rateLimit: 'newSettings.checkUpdateFailAdviceRateLimit',
+    http: 'newSettings.checkUpdateFailAdviceHttp',
+    network: 'newSettings.checkUpdateFailAdviceNetwork',
+    invalid: 'newSettings.checkUpdateFailAdviceInvalid',
+    '': 'newSettings.checkUpdateFailAdviceGeneric'
+  }
+  const updateCheckHint = computed(() => {
+    if (!updateCheckError.value) return ''
+    if (updateCheckHintKind.value === 'http' && updateCheckHintStatus.value)
+      return t('newSettings.checkUpdateFailHttp', { status: updateCheckHintStatus.value })
+    return t(UPDATE_CHECK_REASON_KEYS[updateCheckHintKind.value])
+  })
+  const updateCheckAdvice = computed(() =>
+    updateCheckError.value ? t(UPDATE_CHECK_ADVICE_KEYS[updateCheckHintKind.value]) : ''
+  )
+  const resetUpdateCheckHint = () => {
+    updateCheckHintKind.value = ''
+    updateCheckHintStatus.value = null
+  }
   const latestManagerVersion = ref('')
   const hasManagerUpdate = computed(() => {
     if (
@@ -100,6 +136,7 @@ export function useSettingsUpdate(options: SettingsUpdateOptions) {
     store.updateStableOnly = value
     latestManagerVersion.value = ''
     updateCheckError.value = false
+    resetUpdateCheckHint()
     // 切换通道后让灵动岛的 24h 缓存一并失效，避免旧通道结果继续提示
     island.invalidateManagerUpdate()
     island.dismissSource('update:manager')
@@ -109,6 +146,7 @@ export function useSettingsUpdate(options: SettingsUpdateOptions) {
   const handleCheckUpdate = async () => {
     checkingUpdate.value = true
     updateCheckError.value = false
+    resetUpdateCheckHint()
     // 每次重新检查都丢弃上一次的资产与下载状态，避免拿旧版本的包安装
     resetManagerUpdateState()
     const generation = managerUpdateGeneration
@@ -157,6 +195,10 @@ export function useSettingsUpdate(options: SettingsUpdateOptions) {
       console.error('检查更新失败:', e)
       latestManagerVersion.value = ''
       updateCheckError.value = true
+      if (e instanceof ManagerReleaseFetchError) {
+        updateCheckHintKind.value = e.kind
+        updateCheckHintStatus.value = e.status ?? null
+      }
       toast.error(t('newSettings.checkUpdateFail'))
     } finally {
       island.finishManagerUpdateCheck(islandGeneration)
@@ -415,6 +457,8 @@ export function useSettingsUpdate(options: SettingsUpdateOptions) {
     loadAppVersion,
     checkingUpdate,
     updateCheckError,
+    updateCheckHint,
+    updateCheckAdvice,
     latestManagerVersion,
     hasManagerUpdate,
     updateDesc,
