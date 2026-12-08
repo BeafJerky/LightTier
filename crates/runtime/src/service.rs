@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
@@ -79,6 +79,17 @@ pub struct RuntimeService {
 }
 
 impl RuntimeService {
+    /// 窗口隐藏（最小化/收进托盘）时把后台节奏放宽一倍，降低空闲期扫描与 CLI 调用。
+    fn idle_scale(&self) -> u32 {
+        match self.app.get_webview_window("main") {
+            Some(win) => match win.is_visible() {
+                Ok(true) => 1,
+                _ => 2,
+            },
+            None => 1,
+        }
+    }
+
     pub fn new(app: AppHandle) -> Self {
         Self {
             app,
@@ -105,7 +116,8 @@ impl RuntimeService {
             let mut last_scan: Option<Instant> = None;
             loop {
                 tokio::time::sleep(Duration::from_millis(WORKER_TICK_MS)).await;
-                let interval = Duration::from_millis(platform::SCAN_INTERVAL_MS);
+                let interval =
+                    Duration::from_millis(platform::SCAN_INTERVAL_MS * service.idle_scale() as u64);
                 let due = match last_scan {
                     None => true,
                     Some(at) => at.elapsed() >= interval,
@@ -239,6 +251,7 @@ impl RuntimeService {
     }
 
     async fn health_tick(self: &Arc<Self>) {
+        let scale = self.idle_scale();
         let mut state = self.health.lock().await;
         let Some(subscription) = state.subscription.clone() else {
             return;
@@ -278,7 +291,7 @@ impl RuntimeService {
 
         let due = match state.last_sample {
             None => true,
-            Some(at) => at.elapsed() >= state.next_delay,
+            Some(at) => at.elapsed() >= state.next_delay * scale,
         };
         if !due {
             return;
@@ -416,6 +429,7 @@ impl RuntimeService {
     }
 
     async fn monitor_tick(self: &Arc<Self>) {
+        let scale = self.idle_scale();
         let mut state = self.monitor.lock().await;
         let Some(subscription) = state.subscription.clone() else {
             return;
@@ -439,7 +453,7 @@ impl RuntimeService {
         };
         let due = match state.last_sample {
             None => true,
-            Some(at) => at.elapsed() >= state.next_delay,
+            Some(at) => at.elapsed() >= state.next_delay * scale,
         };
         if !due {
             return;
