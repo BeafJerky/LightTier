@@ -19,7 +19,17 @@ const api = vi.hoisted(() => ({
 
 const storeMock = vi.hoisted(() => ({ setRunningList: vi.fn() }))
 
+const backendMock = vi.hoisted(() => ({
+  mode: 'native' as 'native' | 'agent',
+  instances: vi.fn()
+}))
+
 vi.mock('@/shared/platform/runtimeApi', () => api)
+
+vi.mock('@/shared/platform/backend', () => ({
+  backendMode: () => backendMock.mode,
+  backendRuntime: () => ({ instances: backendMock.instances })
+}))
 
 vi.mock('@/shared/store/easytier', () => ({
   useEasyTierStore: () => storeMock
@@ -41,6 +51,7 @@ describe('useRuntimeStore', () => {
     vi.clearAllMocks()
     // clearAllMocks 不清除实现：逐个复位，避免上一个用例的返回值泄漏
     api.runtimeAvailable.mockReturnValue(true)
+    backendMock.mode = 'native'
     setActivePinia(createPinia())
   })
 
@@ -125,5 +136,48 @@ describe('useRuntimeStore', () => {
       { configFileName: 'a', pid: 100 },
       { configFileName: 'b', pid: 101 }
     ])
+  })
+
+  it('agent 轮询：页面隐藏暂停，恢复可见立即补拉一次', async () => {
+    vi.useFakeTimers()
+    const listeners = new Set<() => void>()
+    const doc = {
+      visibilityState: 'visible' as DocumentVisibilityState,
+      addEventListener: vi.fn((_type: string, handler: () => void) => listeners.add(handler)),
+      removeEventListener: vi.fn((_type: string, handler: () => void) => listeners.delete(handler))
+    }
+    vi.stubGlobal('document', doc)
+    const fireVisibility = (state: DocumentVisibilityState) => {
+      doc.visibilityState = state
+      listeners.forEach((handler) => handler())
+    }
+    const calls = () => backendMock.instances.mock.calls.length
+
+    try {
+      backendMock.mode = 'agent'
+      backendMock.instances.mockResolvedValue(snapshot(['a']))
+      const { useRuntimeStore } = await import('@/shared/store/runtime')
+      const store = useRuntimeStore()
+
+      await store.init()
+      expect(calls()).toBe(1)
+
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(calls()).toBe(2)
+
+      fireVisibility('hidden')
+      await vi.advanceTimersByTimeAsync(9000)
+      expect(calls()).toBe(2)
+
+      fireVisibility('visible')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(calls()).toBe(3)
+
+      store.dispose()
+      expect(doc.removeEventListener).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
   })
 })
