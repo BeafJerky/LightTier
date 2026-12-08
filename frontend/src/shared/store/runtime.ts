@@ -53,23 +53,38 @@ export const useRuntimeStore = defineStore('runtime', () => {
 
   const fetchAgentSnapshot = (): Promise<RuntimeSnapshot> => backendRuntime().instances()
 
+  let visibilityHandler: (() => void) | null = null
+
+  const pollAgentSnapshot = () => {
+    void fetchAgentSnapshot()
+      .then(applySnapshot)
+      .catch((e) => {
+        console.warn('[runtime] agent 运行态轮询失败，保留上一份状态:', e)
+      })
+  }
+
   const stopAgentPolling = () => {
     if (agentTimer) {
       clearInterval(agentTimer)
       agentTimer = null
     }
+    if (visibilityHandler) {
+      document.removeEventListener('visibilitychange', visibilityHandler)
+      visibilityHandler = null
+    }
   }
 
-  /** agent：3 秒轮询运行态；失败保留上一份投影，不打断页面 */
+  /** agent：3 秒轮询运行态；隐藏标签页暂停，回到前台立即补拉一次 */
   const startAgentPolling = () => {
     if (agentTimer) return
     agentTimer = setInterval(() => {
-      void fetchAgentSnapshot()
-        .then(applySnapshot)
-        .catch((e) => {
-          console.warn('[runtime] agent 运行态轮询失败，保留上一份状态:', e)
-        })
+      if (document.visibilityState !== 'visible') return
+      pollAgentSnapshot()
     }, AGENT_POLL_MS)
+    visibilityHandler = () => {
+      if (document.visibilityState === 'visible' && agentTimer) pollAgentSnapshot()
+    }
+    document.addEventListener('visibilitychange', visibilityHandler)
   }
 
   /** 初始化（幂等）：先挂事件监听再拉快照，避免窗口期丢事件 */

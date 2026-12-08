@@ -415,6 +415,8 @@ export function useMonitorQuery(options: UseMonitorQueryOptions) {
 
   // 开始订阅/轮询（先清理旧定时器与旧订阅；仅对运行中的选中实例生效）
   const startPolling = () => {
+    // 隐藏标签页/窗口不轮询：agent 的 HTTP 轮询、桌面后端采样都会暂停
+    if (typeof document !== 'undefined' && document.hidden) return
     stopPolling()
     const cfg = options.selectedConfig.value
     if (!cfg) return
@@ -519,12 +521,24 @@ export function useMonitorQuery(options: UseMonitorQueryOptions) {
     consecutiveFailures.value = 0
   }
 
+  // 可见性门控：隐藏即停（桌面会同时退订后端采样），回前台重新拉取
+  const visibilityHandler = () => {
+    if (typeof document === 'undefined') return
+    if (document.hidden) {
+      stopPolling()
+      return
+    }
+    if (isMounted) startPolling()
+  }
+
   onMounted(() => {
     isMounted = true
+    document.addEventListener('visibilitychange', visibilityHandler)
   })
 
   onUnmounted(() => {
     isMounted = false
+    document.removeEventListener('visibilitychange', visibilityHandler)
     stopPolling()
     const unlisten = monitorUnlisten
     monitorUnlisten = null
