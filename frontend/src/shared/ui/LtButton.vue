@@ -94,7 +94,7 @@ const handleClick = (event: MouseEvent) => {
   height: var(--lt-btn-height);
   min-height: var(--lt-btn-height);
   padding: 0 var(--lt-btn-padding);
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
   font-size: var(--lt-btn-font-size);
   font-weight: 500;
   line-height: 1;

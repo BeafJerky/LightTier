@@ -9,7 +9,7 @@ describe('aggregateRunningStats', () => {
     }
     expect(aggregateRunningStats(['a.toml', 'b.toml'], summary)).toEqual({
       nodeCount: 5,
-      avgLatency: '26.0ms'
+      avgLatency: '26.0 ms'
     })
   })
 
@@ -32,6 +32,6 @@ describe('aggregateRunningStats', () => {
         ...summary,
         'b.toml': { nodeCount: 1, avgLatency: '50.0ms' }
       })
-    ).toEqual({ nodeCount: 5, avgLatency: '26.0ms' })
+    ).toEqual({ nodeCount: 5, avgLatency: '26.0 ms' })
   })
 })

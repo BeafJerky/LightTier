@@ -102,7 +102,7 @@ defineExpose({
 <style scoped>
 .lt-input {
   width: 100%;
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
 }
 
 /* filled：浅底 + 1px 描边，用于设置项与轻量筛选 */

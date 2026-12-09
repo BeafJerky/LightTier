@@ -7,8 +7,12 @@
     @update:model-value="emit('update:visible', $event)"
   >
     <div class="sp-body" role="status" aria-live="polite">
-      <span v-if="error" class="sp-mark sp-mark-error" aria-hidden="true">!</span>
-      <span v-else-if="!running" class="sp-mark sp-mark-success" aria-hidden="true">✓</span>
+      <span v-if="error" class="sp-mark sp-mark-error" aria-hidden="true"
+        ><LtGlyph name="warning" :size="24"
+      /></span>
+      <span v-else-if="!running" class="sp-mark sp-mark-success" aria-hidden="true"
+        ><LtGlyph name="check" :size="24"
+      /></span>
       <span v-else class="sp-spinner" aria-hidden="true"></span>
       <p class="sp-text">{{ error || step }}</p>
     </div>
@@ -23,7 +27,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import CreamDialog from '@/shared/ui/CreamDialog.vue'
-import { LtButton } from '@/shared/ui'
+import { LtButton, LtGlyph } from '@/shared/ui'
 
 const props = defineProps<{
   visible: boolean

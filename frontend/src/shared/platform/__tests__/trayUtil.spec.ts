@@ -139,21 +139,21 @@ describe('initTray 托盘菜单与 tooltip', () => {
 
   it('有运行配置时 tooltip 与状态行显示汇总，状态行禁用', async () => {
     mocks.store.runningList = [{ configFileName: 'home' }]
-    mocks.store.monitorSummaryMap = { home: { nodeCount: 3, avgLatency: '20.0ms' } }
+    mocks.store.monitorSummaryMap = { home: { nodeCount: 3, avgLatency: '20.0 ms' } }
     await initTray()
     await flush()
 
     expect(mocks.tray.setTooltip).toHaveBeenLastCalledWith(
-      'LightTier 9.9.9 · 运行 1 · 节点 3 · 平均 20.0ms'
+      'LightTier 9.9.9 · 运行 1 · 节点 3 · 平均 20.0 ms'
     )
     const items = latestMenuItems()
     expect(items[0]).toMatchObject({
       id: 'tray-status',
-      text: '运行 1 · 节点 3 · 平均 20.0ms',
+      text: '运行 1 · 节点 3 · 平均 20.0 ms',
       enabled: false
     })
     expect(items.map((item) => ('text' in item ? item.text : item.item))).toEqual([
-      '运行 1 · 节点 3 · 平均 20.0ms',
+      '运行 1 · 节点 3 · 平均 20.0 ms',
       'Separator',
       '打开总览',
       '运行监控',
@@ -221,12 +221,12 @@ describe('initTray 托盘菜单与 tooltip', () => {
     expect(mocks.tray.setTooltip).toHaveBeenLastCalledWith('LightTier 9.9.9 · 未运行')
 
     mocks.store.runningList.push({ configFileName: 'home' })
-    mocks.store.monitorSummaryMap = { home: { nodeCount: 2, avgLatency: '12.0ms' } }
+    mocks.store.monitorSummaryMap = { home: { nodeCount: 2, avgLatency: '12.0 ms' } }
     await new Promise((resolve) => setTimeout(resolve, 1100))
     await flush()
 
     expect(mocks.tray.setTooltip).toHaveBeenLastCalledWith(
-      'LightTier 9.9.9 · 运行 1 · 节点 2 · 平均 12.0ms'
+      'LightTier 9.9.9 · 运行 1 · 节点 2 · 平均 12.0 ms'
     )
   })
 
@@ -237,13 +237,13 @@ describe('initTray 托盘菜单与 tooltip', () => {
     expect(mocks.statusItem.setText).not.toHaveBeenCalled()
 
     mocks.store.runningList.push({ configFileName: 'home' })
-    mocks.store.monitorSummaryMap = { home: { nodeCount: 2, avgLatency: '12.0ms' } }
+    mocks.store.monitorSummaryMap = { home: { nodeCount: 2, avgLatency: '12.0 ms' } }
     await new Promise((resolve) => setTimeout(resolve, 1100))
     await flush()
 
     expect(mocks.menuNew).toHaveBeenCalledTimes(1)
     expect(mocks.statusItem.setText).toHaveBeenCalledTimes(1)
-    expect(mocks.statusItem.setText).toHaveBeenCalledWith('运行 1 · 节点 2 · 平均 12.0ms')
+    expect(mocks.statusItem.setText).toHaveBeenCalledWith('运行 1 · 节点 2 · 平均 12.0 ms')
   })
 
   it('摘要对象被替换但状态文本未变化时不重复 setText', async () => {

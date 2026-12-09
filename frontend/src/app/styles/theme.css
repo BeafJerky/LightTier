@@ -81,16 +81,17 @@
   --theme-space-12: 48px;
 
   /* ===== 字体 ===== */
-  /* Sora / Quicksand 经 Google Fonts 外链加载；离线或受限网络下按栈内顺序降级，
-     故显式补齐各平台 CJK 字体（否则中英混排时中文回退结果不可控） */
+  /* Inter / JetBrains Mono 由 @fontsource 自托管（Latin 子集），离线可用；
+     中文按栈内顺序回退到各平台 CJK 字体 */
   --theme-font-display:
-    'Quicksand', ui-rounded, 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei',
-    'Noto Sans CJK SC', sans-serif;
+    'Inter', 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Noto Sans CJK SC',
+    sans-serif;
   --theme-font-body:
-    'Sora', 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'PingFang SC', 'HarmonyOS Sans SC',
+    'Inter', 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'PingFang SC', 'HarmonyOS Sans SC',
     'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
-  /* 等宽字体（监控页 RPC 地址等等宽展示场景） */
-  --theme-font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  /* 等宽字体（IP / 版本 / 时间戳 / 日志 / RPC 地址） */
+  --theme-font-mono:
+    'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
 
   /* ===== 动效 =====
      统一节奏：悬停/按压 150ms，浮层/提示 200ms，弹窗/抽屉 280ms。

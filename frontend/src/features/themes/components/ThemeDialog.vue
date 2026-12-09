@@ -504,7 +504,7 @@ watch(locale, () => {
 }
 
 .td-sidebar-title {
-  font-family: var(--theme-font-display, 'Quicksand', sans-serif);
+  font-family: var(--theme-font-display, 'Inter', sans-serif);
   font-size: 13px;
   font-weight: 500;
   color: var(--theme-text-primary, #4a3728);
@@ -606,7 +606,7 @@ watch(locale, () => {
 }
 
 .td-item-label {
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
 }
 
 .td-item-badge {

@@ -209,7 +209,7 @@
       <!-- 搜索无结果：与“无配置”区分，提供清除入口 -->
       <LtEmptyState
         v-else-if="filteredConfigList.length === 0 && !easyTierStore.configListLoading"
-        icon="⌕"
+        icon="search"
         :title="t('newCommon.noSearchResult')"
       >
         <LtButton variant="text" size="sm" @click="configSearch = ''">{{

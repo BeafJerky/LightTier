@@ -617,7 +617,7 @@ const {
 .bk-tab {
   display: flex;
   padding: var(--theme-space-2) var(--theme-space-3);
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
   font-size: 12px;
   font-weight: 500;
   color: var(--theme-text-secondary, #8b7355);
@@ -1118,7 +1118,7 @@ const {
 
 .bk-choice button {
   padding: 3px 9px;
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
   font-size: 11px;
   color: var(--theme-text-secondary, #8b7355);
   white-space: nowrap;

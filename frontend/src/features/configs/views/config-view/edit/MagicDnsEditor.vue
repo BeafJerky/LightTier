@@ -1,9 +1,9 @@
 <template>
   <!-- v2.7.1 Magic DNS：顶层 [dns] 表，按内核版本门控（旧内核由未兼容栏只读保留） -->
   <details v-if="dnsSupported" class="ed-adv-collapse ed-dns-section" open>
-    <summary class="ed-form-section-title ed-adv-summary"
-      >✦ {{ t('newEdit.magicDnsSection') }}</summary
-    >
+    <summary class="ed-form-section-title ed-adv-summary">{{
+      t('newEdit.magicDnsSection')
+    }}</summary>
     <p class="ed-dns-hint">{{ t('newEdit.dnsTip') }}</p>
 
     <div class="ed-form-field">
@@ -42,8 +42,8 @@
           :title="t('newEdit.dnsRemoveZone')"
           :aria-label="t('newEdit.dnsRemoveZone')"
           @click="removeZone(zoneIndex)"
-          >✕</LtButton
-        >
+          ><LtGlyph name="close" :size="14"
+        /></LtButton>
       </div>
 
       <div class="ed-dns-records">
@@ -81,25 +81,27 @@
             :title="t('newEdit.dnsRemoveRecord')"
             :aria-label="t('newEdit.dnsRemoveRecord')"
             @click="removeRecord(zoneIndex, recordIndex)"
-            >✕</LtButton
-          >
+            ><LtGlyph name="close" :size="14"
+          /></LtButton>
         </div>
         <LtButton variant="ghost" size="sm" @click="zone.records.push(emptyDnsRecord())"
-          >＋ {{ t('newEdit.dnsAddRecord') }}</LtButton
+          ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+          {{ t('newEdit.dnsAddRecord') }}</LtButton
         >
       </div>
     </div>
 
     <div v-if="!formDns.zones.length" class="ed-compat-note">{{ t('newEdit.dnsEmptyHint') }}</div>
     <LtButton variant="ghost" size="sm" @click="formDns.zones.push(emptyDnsZone())"
-      >＋ {{ t('newEdit.dnsAddZone') }}</LtButton
+      ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+      {{ t('newEdit.dnsAddZone') }}</LtButton
     >
   </details>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { LtButton, LtInput, LtSelect } from '@/shared/ui'
+import { LtButton, LtGlyph, LtInput, LtSelect } from '@/shared/ui'
 import { injectRequired } from '@/shared/lib/inject'
 import {
   emptyDnsRecord,

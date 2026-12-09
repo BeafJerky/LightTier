@@ -347,7 +347,7 @@ const handleSave = async () => {
 .wcf-section-title {
   padding-bottom: 6px;
   margin-bottom: 10px;
-  font-family: var(--theme-font-display, 'Quicksand', sans-serif);
+  font-family: var(--theme-font-display, 'Inter', sans-serif);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 1px;

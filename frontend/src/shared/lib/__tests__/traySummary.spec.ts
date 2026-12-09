@@ -43,7 +43,7 @@ describe('summarizeTray', () => {
 
 describe('formatTrayLatency', () => {
   it('保留一位小数，无样本显示占位符', () => {
-    expect(formatTrayLatency(23.44)).toBe('23.4ms')
+    expect(formatTrayLatency(23.44)).toBe('23.4 ms')
     expect(formatTrayLatency(null)).toBe('—')
   })
 })

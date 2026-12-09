@@ -172,6 +172,9 @@
             </div>
           </div>
 
+          <div v-if="!isAndroidPlatform && selectedRunning" class="nm-data-caption">
+            {{ dataCaption }}
+          </div>
           <NodeTable :node-info="selectedData.nodeInfo" />
         </template>
 
@@ -186,7 +189,7 @@
           />
           <div class="nm-state" aria-live="polite">
             <template v-if="!selectedRunning">
-              <span class="nm-state-icon">○</span>
+              <span class="nm-state-icon"><LtGlyph name="power" :size="28" /></span>
               <p class="nm-state-title">{{ t('newMonitor.emptyNoRunning') }}</p>
               <span class="nm-empty-desc">{{ t('newMonitor.emptyNoRunningDesc') }}</span>
               <LtButton
@@ -198,7 +201,7 @@
               >
             </template>
             <template v-else-if="pollFailed">
-              <span class="nm-state-icon">!</span>
+              <span class="nm-state-icon"><LtGlyph name="warning" :size="28" /></span>
               <p class="nm-state-title">{{ t('newMonitor.fetchFailed') }}</p>
               <span class="nm-empty-desc">{{ t('newMonitor.fetchFailedDesc') }}</span>
               <LtButton
@@ -221,7 +224,8 @@
         <!-- 5.16：趋势（固定点距的速率/延迟曲线，折叠） -->
         <details class="nm-trend-collapse" open>
           <summary class="nm-trend-summary">
-            <span class="nm-trend-label">{{ t('newMonitor.trend') }}</span>
+            <span class="nm-trend-label">{{ trendTitle }}</span>
+            <span v-if="trendMeta" class="nm-trend-meta">{{ trendMeta }}</span>
           </summary>
           <div class="nm-trend-body">
             <TrendChart :points="trendPoints" />
@@ -245,7 +249,6 @@
           <p class="nm-state-title">{{ t('newMonitor.loadingData') }}</p>
         </div>
         <div v-else class="nm-empty-cards">
-          <span class="nm-empty-icon">✦</span>
           <p>{{
             easyTierStore.configList.length === 0
               ? t('newMonitor.emptyNoConfig')
@@ -266,7 +269,6 @@
         </div>
       </template>
       <div v-else class="nm-empty">
-        <span class="nm-empty-icon">✦</span>
         <p>{{ t('newMonitor.selectConfig') }}</p>
       </div>
     </div>
@@ -304,7 +306,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useCreamToast } from '@/shared/ui/useCreamToast'
 import { useWideLandscape } from '@/shared/composables/useWideLandscape'
 import TrendChart from '@/features/instances/components/TrendChart.vue'
-import { LtButton, LtEmptyState } from '@/shared/ui'
+import { LtButton, LtEmptyState, LtGlyph } from '@/shared/ui'
 import LoadingOverlay from '@/shared/ui/LoadingOverlay.vue'
 import { useRunningListSync } from '@/shared/composables/useRunningListSync'
 import {
@@ -393,6 +395,39 @@ const formatTime = (ts: number): string => {
 const { trendPoints, syncTrend, recordTrend, resetBaseline, clearConfigTrend } = useTrendSeries({
   selectedConfig
 })
+
+// 趋势标题/口径：窗口按实际采样跨度计算，峰值/均值取下载速率
+const trendWindowMin = computed(() => {
+  const pts = trendPoints.value
+  if (pts.length < 2) return 0
+  return Math.max(1, Math.round((pts[pts.length - 1].ts - pts[0].ts) / 60000))
+})
+const trendTitle = computed(() =>
+  trendWindowMin.value > 0
+    ? t('newMonitor.trendTitle', { n: trendWindowMin.value })
+    : t('newMonitor.trend')
+)
+const trendMeta = computed(() => {
+  const pts = trendPoints.value
+  if (pts.length < 2) return ''
+  let peak = 0
+  let sum = 0
+  for (const p of pts) {
+    peak = Math.max(peak, p.rxRate)
+    sum += p.rxRate
+  }
+  return t('newMonitor.trendMeta', {
+    sec: easyTierStore.refreshInterval || 3,
+    peak: `${formatBytes(peak)}/s`,
+    avg: `${formatBytes(sum / pts.length)}/s`
+  })
+})
+const dataCaption = computed(() =>
+  t('newMonitor.dataCaption', {
+    sec: easyTierStore.refreshInterval || 3,
+    source: isAndroidPlatform ? t('newMonitor.dataSourceRpc') : t('newMonitor.dataSourceCli')
+  })
+)
 
 // --- 快照落地：写总览摘要（5.2）+ P2P 全直连通知（5.4） ---
 const handleSnapshotSuccess = (configName: string, snapshot: MonitorSnapshot) => {

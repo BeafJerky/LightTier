@@ -60,7 +60,7 @@ const naiveSize = computed(() =>
 <style scoped>
 .lt-select {
   width: 100%;
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
 }
 
 .lt-select--outline :deep(.n-base-selection-label) {

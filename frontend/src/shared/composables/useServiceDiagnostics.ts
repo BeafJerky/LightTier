@@ -54,7 +54,7 @@ export const serviceEventSummary = (event: ServiceEvent): string => {
     case 1014:
       return [data[1] ? `exit=${data[1]}` : '', data[2], data[3]].filter(Boolean).join(' | ')
     case 1034:
-      return data[1] && data[2] ? `${data[1]}ms → ${data[2]}ms` : data.join(' | ')
+      return data[1] && data[2] ? `${data[1]} ms → ${data[2]} ms` : data.join(' | ')
     case 1040:
     case 1041:
       return data[1] || ''

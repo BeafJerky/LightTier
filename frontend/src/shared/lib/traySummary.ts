@@ -38,4 +38,4 @@ export function summarizeTray(
 }
 
 export const formatTrayLatency = (ms: number | null): string =>
-  ms === null ? '—' : `${ms.toFixed(1)}ms`
+  ms === null ? '—' : `${ms.toFixed(1)} ms`

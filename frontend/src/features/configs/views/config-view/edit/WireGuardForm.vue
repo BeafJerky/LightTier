@@ -100,16 +100,17 @@
           :aria-label="t('newEdit.removeItem', { label: t('newEdit.vpnClients') })"
           @click="formVpnPortal.clients.splice(i, 1)"
         >
-          ✕
+          <LtGlyph name="close" :size="14" />
         </LtButton>
       </div>
       <p v-if="clientIpIssue" class="ed-form-hint">{{ t('newEdit.vpnClientIpNeedsCidr') }}</p>
       <p v-if="undeclaredGroups.length" class="ed-form-hint">
         {{ t('newEdit.vpnClientGroupsUndeclared', { groups: undeclaredGroups.join(', ') }) }}
       </p>
-      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addClient">{{
-        t('newEdit.addVpnClient')
-      }}</LtButton>
+      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addClient"
+        ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+        {{ t('newEdit.addVpnClient') }}</LtButton
+      >
     </div>
   </div>
 </template>
@@ -117,7 +118,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { LtButton, LtInput, LtSwitch } from '@/shared/ui'
+import { LtButton, LtGlyph, LtInput, LtSwitch } from '@/shared/ui'
 import { injectRequired } from '@/shared/lib/inject'
 import { CONFIG_EDITOR_KEY } from './context'
 

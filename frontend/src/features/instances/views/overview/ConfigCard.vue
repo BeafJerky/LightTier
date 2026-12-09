@@ -22,7 +22,8 @@
               t('newConfig.serviceManaged')
             }}</span>
             <span v-if="cfg.conflictPorts.length > 0" class="ndc-conflict-badge"
-              >⚠ {{ cfg.conflictPorts.join(', ') }}</span
+              ><LtGlyph name="warning" class="lt-glyph--lead" :size="12" />
+              {{ cfg.conflictPorts.join(', ') }}</span
             >
             <span v-if="cfg.pid" class="ndc-pid">PID {{ cfg.pid }}</span>
             <svg
@@ -68,7 +69,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { LtButton } from '@/shared/ui'
+import { LtButton, LtGlyph } from '@/shared/ui'
 import type { OverviewConfigItem, OverviewSummary } from './types'
 
 const props = defineProps<{

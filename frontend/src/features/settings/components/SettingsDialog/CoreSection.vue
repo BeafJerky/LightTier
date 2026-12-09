@@ -391,7 +391,7 @@ const {
 }
 
 .sd-row-desc-mono {
-  font-family: var(--theme-font-body, 'Sora', monospace);
+  font-family: var(--theme-font-body, 'Inter', monospace);
   font-size: 12px;
   word-break: break-all;
 }
@@ -520,7 +520,7 @@ const {
   display: flex;
   width: 100%;
   padding: var(--theme-space-2) var(--theme-space-3);
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
   font-size: 12px;
   color: var(--theme-text-secondary, #7a6e5e);
   text-align: left;

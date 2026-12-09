@@ -720,7 +720,7 @@ onBeforeUnmount(() => {
 }
 
 .og-feature-title {
-  font-family: var(--theme-font-display, 'Quicksand', sans-serif);
+  font-family: var(--theme-font-display, 'Inter', sans-serif);
   font-size: 13px;
   font-weight: 600;
   color: var(--theme-text-primary, #4a3728);
@@ -773,7 +773,7 @@ onBeforeUnmount(() => {
 .og-badge {
   padding: 5px 16px;
   margin-bottom: 16px;
-  font-family: var(--theme-font-display, 'Quicksand', sans-serif);
+  font-family: var(--theme-font-display, 'Inter', sans-serif);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.5px;
@@ -872,7 +872,7 @@ onBeforeUnmount(() => {
 /* 通用标题与描述 */
 .og-title {
   margin: 0 0 8px;
-  font-family: var(--theme-font-display, 'Quicksand', sans-serif);
+  font-family: var(--theme-font-display, 'Inter', sans-serif);
   font-size: 20px;
   font-weight: 600;
   color: var(--theme-text-primary, #4a3728);

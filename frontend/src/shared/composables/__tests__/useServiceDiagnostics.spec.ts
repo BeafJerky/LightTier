@@ -158,7 +158,7 @@ describe('useServiceDiagnostics（服务诊断）', () => {
         level: 3,
         data: ['easytier-a', '1500', '8000']
       })
-    ).toBe('1500ms → 8000ms')
+    ).toBe('1500 ms → 8000 ms')
     expect(
       serviceEventSummary({
         time: '',

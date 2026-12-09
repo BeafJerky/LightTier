@@ -445,7 +445,7 @@ onBeforeUnmount(() => {
   bottom: calc(24px + var(--lt-safe-area-bottom, 0px));
   z-index: 8900;
   overflow: hidden;
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
   color: var(--theme-text-primary, #4a3728);
   background: linear-gradient(
     180deg,

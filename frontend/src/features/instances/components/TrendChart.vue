@@ -43,21 +43,6 @@
         aria-hidden="true"
         focusable="false"
       >
-        <defs>
-          <linearGradient id="tc-grad-tx" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" class="tc-stop-tx-top" />
-            <stop offset="100%" class="tc-stop-tx-bottom" />
-          </linearGradient>
-          <linearGradient id="tc-grad-rx" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" class="tc-stop-rx-top" />
-            <stop offset="100%" class="tc-stop-rx-bottom" />
-          </linearGradient>
-          <linearGradient id="tc-grad-lat" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" class="tc-stop-lat-top" />
-            <stop offset="100%" class="tc-stop-lat-bottom" />
-          </linearGradient>
-        </defs>
-
         <!-- 速率窗格：上限 / 中位 / 零三条刻度 -->
         <g>
           <line
@@ -80,17 +65,12 @@
           >
             {{ tick.label }}
           </text>
+          <text :x="PLOT_LEFT + 4" :y="RATE_TOP + 3.5" class="tc-axis-unit" text-anchor="start">
+            {{ rateAxisLabel }}
+          </text>
         </g>
 
         <!-- 时间刻度跟随真实采样点：数据未铺满时只出现在右侧，不悬在空白区域 -->
-        <line
-          v-if="midPoint"
-          :x1="midPoint.x"
-          :x2="midPoint.x"
-          :y1="RATE_TOP"
-          :y2="LAT_BOTTOM"
-          class="tc-grid tc-grid-v"
-        />
         <text
           v-if="firstPoint && showStartTime"
           :x="firstPoint.x"
@@ -115,8 +95,8 @@
 
         <!-- 上传 / 下载共享字节轴（面积衬底 + 折线，按采样中断分段） -->
         <template v-for="(seg, index) in segmentPaths" :key="`rate-${index}`">
-          <path :d="seg.rxArea" class="tc-area" fill="url(#tc-grad-rx)" />
-          <path :d="seg.txArea" class="tc-area" fill="url(#tc-grad-tx)" />
+          <path :d="seg.rxArea" class="tc-area tc-area-rx" />
+          <path :d="seg.txArea" class="tc-area tc-area-tx" />
           <path :d="seg.txLine" class="tc-line tc-line-tx" />
           <path :d="seg.rxLine" class="tc-line tc-line-rx" />
         </template>
@@ -131,7 +111,7 @@
           class="tc-lat-bg"
         />
         <template v-for="(seg, index) in segmentPaths" :key="`lat-${index}`">
-          <path v-if="seg.latArea" :d="seg.latArea" class="tc-area" fill="url(#tc-grad-lat)" />
+          <path v-if="seg.latArea" :d="seg.latArea" class="tc-area tc-area-lat" />
           <path v-if="hasLatency && seg.latLine" :d="seg.latLine" class="tc-line tc-line-lat" />
         </template>
         <text :x="PLOT_LEFT - 7" :y="LAT_TOP + 3.5" class="tc-axis-text" text-anchor="end">
@@ -479,10 +459,21 @@ const segmentPaths = computed(() =>
   })
 )
 
+// 纵轴统一单位：先按上限选单位，三个刻度共用同一量纲
+const rateAxisUnit = computed(() => {
+  if (maxBytes.value >= 1024 * 1024) return { div: 1024 * 1024, label: 'MB/s' }
+  if (maxBytes.value >= 1024) return { div: 1024, label: 'KB/s' }
+  return { div: 1, label: 'B/s' }
+})
+const rateAxisLabel = computed(() => rateAxisUnit.value.label)
+const tickLabel = (v: number): string => {
+  const n = v / rateAxisUnit.value.div
+  return Number.isInteger(n) ? String(n) : n.toFixed(1)
+}
 const rateTicks = computed(() => [
-  { key: 'max', y: RATE_TOP, label: fmtRate(maxBytes.value) },
-  { key: 'mid', y: (RATE_TOP + RATE_BOTTOM) / 2, label: fmtRate(maxBytes.value / 2) },
-  { key: 'zero', y: RATE_BOTTOM, label: fmtRate(0) }
+  { key: 'max', y: RATE_TOP, label: tickLabel(maxBytes.value) },
+  { key: 'mid', y: (RATE_TOP + RATE_BOTTOM) / 2, label: tickLabel(maxBytes.value / 2) },
+  { key: 'zero', y: RATE_BOTTOM, label: tickLabel(0) }
 ])
 
 // 字节速率格式化（自适应精度）：B/s → KB/s → MB/s
@@ -692,9 +683,10 @@ const summary = computed(() =>
   stroke-opacity: 0.85;
 }
 
-.tc-grid-v {
-  stroke-dasharray: 3 5;
-  stroke-opacity: 0.4;
+.tc-axis-unit {
+  font-family: var(--theme-font-body);
+  font-size: 10px;
+  fill: var(--theme-text-muted, #c8bdb2);
 }
 
 .tc-axis-text {
@@ -704,6 +696,21 @@ const summary = computed(() =>
 
   /* 轴刻度和时间标签是要读的信息，用次级文字色保证 10px 下仍可辨认 */
   fill: var(--theme-text-secondary, #7a6e5e);
+}
+
+.tc-area-tx {
+  fill: var(--theme-color-success, #7fba8a);
+  fill-opacity: 0.1;
+}
+
+.tc-area-rx {
+  fill: var(--theme-color-info, #8fb8d8);
+  fill-opacity: 0.1;
+}
+
+.tc-area-lat {
+  fill: var(--theme-color-warning, #e6a23c);
+  fill-opacity: 0.12;
 }
 
 .tc-line {
@@ -724,36 +731,6 @@ const summary = computed(() =>
 .tc-line-lat {
   stroke: var(--theme-color-warning, #e6a23c);
   stroke-width: 1.75;
-}
-
-.tc-stop-tx-top {
-  stop-color: var(--theme-color-success, #7fba8a);
-  stop-opacity: 0.18;
-}
-
-.tc-stop-tx-bottom {
-  stop-color: var(--theme-color-success, #7fba8a);
-  stop-opacity: 0.01;
-}
-
-.tc-stop-rx-top {
-  stop-color: var(--theme-color-info, #8fb8d8);
-  stop-opacity: 0.14;
-}
-
-.tc-stop-rx-bottom {
-  stop-color: var(--theme-color-info, #8fb8d8);
-  stop-opacity: 0.01;
-}
-
-.tc-stop-lat-top {
-  stop-color: var(--theme-color-warning, #e6a23c);
-  stop-opacity: 0.16;
-}
-
-.tc-stop-lat-bottom {
-  stop-color: var(--theme-color-warning, #e6a23c);
-  stop-opacity: 0.01;
 }
 
 /* 延迟窄条底：用主题标签色轻染，形成独立量纲分区但不喧宾夺主 */

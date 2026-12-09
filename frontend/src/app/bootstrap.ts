@@ -17,6 +17,14 @@ import { setupI18n } from '@/shared/i18n'
 // 引入状态管理
 import { setupStore } from '@/shared/store'
 
+// 自托管字体（Latin 子集，离线可用）
+import '@fontsource/inter/latin-400.css'
+import '@fontsource/inter/latin-500.css'
+import '@fontsource/inter/latin-600.css'
+import '@fontsource/jetbrains-mono/latin-400.css'
+import '@fontsource/jetbrains-mono/latin-500.css'
+import '@fontsource/jetbrains-mono/latin-600.css'
+
 // 引入全局样式
 import '@/app/styles/index.less'
 

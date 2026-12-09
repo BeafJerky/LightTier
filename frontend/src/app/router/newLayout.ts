@@ -18,7 +18,7 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewMonitor',
     meta: {
       title: '运行监控',
-      subtitle: '实时查看节点状态与网络拓扑',
+      subtitle: '查看运行实例的节点、延迟与吞吐',
       titleKey: 'newLayout.monitor',
       subtitleKey: 'newLayout.monitorSub',
       icon: 'ep:monitor',

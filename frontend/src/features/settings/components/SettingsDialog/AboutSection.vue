@@ -266,7 +266,7 @@ const {
 
 .sd-about-name {
   margin: 0;
-  font-family: var(--theme-font-display, 'Quicksand', sans-serif);
+  font-family: var(--theme-font-display, 'Inter', sans-serif);
   font-size: 15px;
   font-weight: 600;
   color: var(--theme-text-primary, #4a3728);

@@ -52,7 +52,8 @@ export const formatBytes = (bytes: string | number | null | undefined): string =
 export const formatMetric = (val: string | number | null | undefined, unit: string): string => {
   if (val === null || val === undefined || val === '' || val === '-' || val === 'null') return '—'
   const text = String(val)
-  return text.endsWith(unit) ? text : `${text}${unit}`
+  const num = text.endsWith(unit) ? text.slice(0, -unit.length).trim() : text
+  return unit === '%' ? `${num}%` : `${num} ${unit}`
 }
 
 /** 路由开销类型 → 当前语言文案（比较时须使用同一函数） */

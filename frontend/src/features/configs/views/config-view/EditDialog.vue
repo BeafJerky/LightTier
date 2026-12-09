@@ -544,7 +544,7 @@ defineExpose({
   display: flex;
   height: 29px;
   padding: 0 10px 0 12px;
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
   font-size: 12px;
   font-weight: 500;
   color: var(--theme-text-secondary, #7a6e5e);
@@ -606,7 +606,7 @@ defineExpose({
   display: flex;
   width: 100%;
   padding: 8px 10px;
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
   text-align: left;
   cursor: pointer;
   background: transparent;
@@ -697,7 +697,7 @@ defineExpose({
 .ed-core-target {
   padding: 3px 10px;
   margin-left: auto;
-  font-family: var(--theme-font-body, 'Sora', monospace);
+  font-family: var(--theme-font-body, 'Inter', monospace);
   font-size: 11px;
   color: var(--theme-text-secondary, #7a6e5e);
   background: var(--theme-bg-hover, rgb(232 160 160 / 6%));
@@ -738,7 +738,7 @@ defineExpose({
 
 .ed-tab {
   padding: 6px 18px;
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
   font-size: 12px;
   font-weight: 500;
   color: var(--theme-text-secondary, #7a6e5e);

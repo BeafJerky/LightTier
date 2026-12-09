@@ -191,7 +191,7 @@ const handleMotionSelect = (value: string | number | null) => {
   align-items: center;
   min-height: 32px;
   padding: 6px 10px;
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
   font-size: 12px;
   color: var(--theme-text-secondary, #756a5b);
   cursor: pointer;

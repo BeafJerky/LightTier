@@ -245,7 +245,7 @@ describe('useIslandBridge agent 健康采样', () => {
     await flush()
     expect(mocks.easy.setMonitorSummary).toHaveBeenCalledWith('home', {
       nodeCount: 3,
-      avgLatency: '200.0ms'
+      avgLatency: '200.0 ms'
     })
 
     mocks.easy.runningList.splice(0)

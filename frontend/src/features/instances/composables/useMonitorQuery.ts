@@ -304,7 +304,7 @@ export function useMonitorQuery(options: UseMonitorQueryOptions) {
     const valid = peers.filter((p) => p.lat_ms && p.lat_ms !== '-').map((p) => Number(p.lat_ms))
     if (valid.length === 0) return '—'
     const avg = valid.reduce((a, b) => a + b, 0) / valid.length
-    return avg.toFixed(1) + 'ms'
+    return avg.toFixed(1) + ' ms'
   }
 
   /** 后端快照归一化：NAT 数字映射 + peer 格式化 + 流量/延迟汇总 */

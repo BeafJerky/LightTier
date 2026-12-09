@@ -27,7 +27,8 @@
             selectedConfig?.configFileName
           }}</h3>
           <span class="nw-badge" :class="selectedRunning ? 'on' : 'off'">
-            {{ selectedRunning ? '● ' + t('newCommon.running') : '○ ' + t('newCommon.stopped') }}
+            <i class="lt-status-dot" :class="{ on: selectedRunning }"></i>
+            {{ selectedRunning ? t('newCommon.running') : t('newCommon.stopped') }}
           </span>
           <span v-if="detailState === 'demo'" class="nw-badge nw-badge-demo">{{
             t('newCommon.demoData')
@@ -181,9 +182,15 @@
         <div class="nw-grid">
           <div class="nw-field" v-for="(val, key) in selectedDetail.flags" :key="key">
             <span class="nw-label">{{ flagLabel(key) }}</span>
-            <span class="nw-val">{{
-              typeof val === 'boolean' ? (val ? '✓' : '✗') : val || '—'
-            }}</span>
+            <span class="nw-val">
+              <LtGlyph
+                v-if="typeof val === 'boolean'"
+                :name="val ? 'check' : 'close'"
+                :size="14"
+                :class="val ? 'is-ok' : 'is-off'"
+              />
+              <template v-else>{{ val || '—' }}</template>
+            </span>
           </div>
         </div>
       </div>
@@ -431,7 +438,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { LtButton, LtInput, LtEmptyState } from '@/shared/ui'
+import { LtButton, LtEmptyState, LtGlyph, LtInput } from '@/shared/ui'
 import ServiceDiagnosticsDialog from '@/shared/ui/ServiceDiagnosticsDialog.vue'
 import { backendCapabilities, backendMode } from '@/shared/platform/backend'
 import { injectRequired } from '@/shared/lib/inject'

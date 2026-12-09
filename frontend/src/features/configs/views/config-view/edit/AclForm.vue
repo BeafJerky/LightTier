@@ -41,12 +41,13 @@
               :aria-label="t('newEdit.removeItem', { label: t('newEdit.aclGroupSection') })"
               @click="formAcl.declares.splice(i, 1)"
             >
-              ✕
+              <LtGlyph name="close" :size="14" />
             </LtButton>
           </div>
-          <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addDeclare">{{
-            t('newEdit.aclAddGroup')
-          }}</LtButton>
+          <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addDeclare"
+            ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+            {{ t('newEdit.aclAddGroup') }}</LtButton
+          >
           <div class="ed-form-field">
             <label class="ed-form-label">{{ t('newEdit.aclMembers') }}</label>
             <LtInput
@@ -97,7 +98,7 @@
               :aria-label="t('newEdit.removeItem', { label: t('newEdit.aclChains') })"
               @click="formAcl.chains.splice(ci, 1)"
             >
-              ✕
+              <LtGlyph name="close" :size="14" />
             </LtButton>
           </div>
           <LtInput
@@ -124,7 +125,7 @@
                   :aria-label="t('newEdit.removeItem', { label: t('newEdit.aclRules') })"
                   @click.stop.prevent="chain.rules.splice(ri, 1)"
                 >
-                  ✕
+                  <LtGlyph name="close" :size="14" />
                 </LtButton>
               </span>
             </summary>
@@ -257,13 +258,15 @@
               </div>
             </div>
           </details>
-          <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addRule(chain)">{{
-            t('newEdit.aclAddRule')
-          }}</LtButton>
+          <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addRule(chain)"
+            ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+            {{ t('newEdit.aclAddRule') }}</LtButton
+          >
         </div>
-        <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addChain">{{
-          t('newEdit.aclAddChain')
-        }}</LtButton>
+        <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addChain"
+          ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+          {{ t('newEdit.aclAddChain') }}</LtButton
+        >
       </div>
     </template>
   </div>
@@ -271,7 +274,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { LtButton, LtInput, LtSelect, LtSwitch } from '@/shared/ui'
+import { LtButton, LtGlyph, LtInput, LtSelect, LtSwitch } from '@/shared/ui'
 import { injectRequired } from '@/shared/lib/inject'
 import {
   emptyAclChain,

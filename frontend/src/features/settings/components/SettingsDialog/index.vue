@@ -612,7 +612,7 @@ defineExpose({ focusAboutAndCheck })
   display: flex;
   width: 100%;
   padding: var(--theme-space-2) var(--theme-space-3);
-  font-family: var(--theme-font-body, 'Sora', sans-serif);
+  font-family: var(--theme-font-body, 'Inter', sans-serif);
   font-size: 13px;
   font-weight: 500;
   color: var(--theme-text-secondary, #7a6e5e);

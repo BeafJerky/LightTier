@@ -74,7 +74,7 @@ export function useIslandBridge() {
       if (!item.ok || !running.has(item.configFileName)) continue
       easy.setMonitorSummary(item.configFileName, {
         nodeCount: item.peerCount + 1,
-        avgLatency: item.avgLatencyMs === undefined ? '—' : `${item.avgLatencyMs.toFixed(1)}ms`
+        avgLatency: item.avgLatencyMs === undefined ? '—' : `${item.avgLatencyMs.toFixed(1)} ms`
       })
     }
   }

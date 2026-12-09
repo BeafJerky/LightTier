@@ -137,8 +137,9 @@
           :for="fieldId('rpc_portal')"
           :title="unsupportedTitle('rpc_portal')"
           >{{ t('newConfig.rpcPortal')
-          }}<span v-if="!rpcPortalSupported" class="ed-field-warn">⚠</span></label
-        >
+          }}<span v-if="!rpcPortalSupported" class="ed-field-warn"
+            ><LtGlyph name="warning" :size="14" /></span
+        ></label>
         <LtInput
           v-model="formData.rpc_portal"
           variant="outline"
@@ -179,12 +180,13 @@
           :aria-label="t('newEdit.removeItem', { label: t('newEdit.listenSection') })"
           @click="formListeners.splice(i, 1)"
         >
-          ✕
+          <LtGlyph name="close" :size="14" />
         </LtButton>
       </div>
-      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="formListeners.push('')">{{
-        t('newEdit.addListen')
-      }}</LtButton>
+      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="formListeners.push('')"
+        ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+        {{ t('newEdit.addListen') }}</LtButton
+      >
     </div>
   </div>
 
@@ -221,15 +223,12 @@
           :aria-label="t('newEdit.removeItem', { label: t('newEdit.mappedSection') })"
           @click="formMappedListeners.splice(i, 1)"
         >
-          ✕
+          <LtGlyph name="close" :size="14" />
         </LtButton>
       </div>
-      <LtButton
-        variant="ghost"
-        size="sm"
-        class="ed-tag-add"
-        @click="formMappedListeners.push('')"
-        >{{ t('newEdit.addMapped') }}</LtButton
+      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="formMappedListeners.push('')"
+        ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+        {{ t('newEdit.addMapped') }}</LtButton
       >
     </div>
   </div>
@@ -263,12 +262,13 @@
           :aria-label="t('newEdit.removeItem', { label: t('newEdit.peerSection') })"
           @click="removePeer(i)"
         >
-          ✕
+          <LtGlyph name="close" :size="14" />
         </LtButton>
       </div>
-      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addPeer">{{
-        t('newEdit.addPeer')
-      }}</LtButton>
+      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addPeer"
+        ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+        {{ t('newEdit.addPeer') }}</LtButton
+      >
     </div>
   </div>
 
@@ -296,12 +296,13 @@
           :aria-label="t('newEdit.removeItem', { label: t('newEdit.proxySection') })"
           @click="removeProxy(i)"
         >
-          ✕
+          <LtGlyph name="close" :size="14" />
         </LtButton>
       </div>
-      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addProxy">{{
-        t('newEdit.addProxy')
-      }}</LtButton>
+      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addProxy"
+        ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+        {{ t('newEdit.addProxy') }}</LtButton
+      >
       <p v-if="hasProxyIssue" :id="`${fieldId('proxy')}-hint`" class="ed-form-hint">
         {{ t('newEdit.proxyCidrInvalid') }}
       </p>
@@ -328,12 +329,13 @@
           :aria-label="t('newEdit.removeItem', { label: t('newEdit.routeSection') })"
           @click="formRoutes.splice(i, 1)"
         >
-          ✕
+          <LtGlyph name="close" :size="14" />
         </LtButton>
       </div>
-      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="formRoutes.push('')">{{
-        t('newEdit.addRoute')
-      }}</LtButton>
+      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="formRoutes.push('')"
+        ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+        {{ t('newEdit.addRoute') }}</LtButton
+      >
     </div>
   </div>
 
@@ -356,12 +358,13 @@
           :aria-label="t('newEdit.removeItem', { label: t('newEdit.exitSection') })"
           @click="formExitNodes.splice(i, 1)"
         >
-          ✕
+          <LtGlyph name="close" :size="14" />
         </LtButton>
       </div>
-      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="formExitNodes.push('')">{{
-        t('newEdit.addExit')
-      }}</LtButton>
+      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="formExitNodes.push('')"
+        ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+        {{ t('newEdit.addExit') }}</LtButton
+      >
     </div>
   </div>
 
@@ -402,12 +405,13 @@
           :aria-label="t('newEdit.removeItem', { label: t('newEdit.portForwardSection') })"
           @click="formPortForwards.splice(i, 1)"
         >
-          ✕
+          <LtGlyph name="close" :size="14" />
         </LtButton>
       </div>
-      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addPortForward">{{
-        t('newEdit.addPortForward')
-      }}</LtButton>
+      <LtButton variant="ghost" size="sm" class="ed-tag-add" @click="addPortForward"
+        ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+        {{ t('newEdit.addPortForward') }}</LtButton
+      >
     </div>
   </div>
 
@@ -437,7 +441,7 @@
           :aria-label="t('newEdit.removeItem', { label: t('newEdit.flagsSection') })"
           @click="removeFlag(i)"
         >
-          ✕
+          <LtGlyph name="close" :size="14" />
         </LtButton>
       </div>
       <LtButton
@@ -445,7 +449,8 @@
         size="sm"
         class="ed-tag-add"
         @click="(formFlagsKeys.push(''), formFlagsVals.push(''))"
-        >{{ t('newEdit.addFlag') }}</LtButton
+        ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
+        {{ t('newEdit.addFlag') }}</LtButton
       >
     </div>
   </div>
@@ -454,7 +459,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { LtButton, LtInput, LtSelect, LtSwitch } from '@/shared/ui'
+import { LtButton, LtGlyph, LtInput, LtSelect, LtSwitch } from '@/shared/ui'
 import { injectRequired } from '@/shared/lib/inject'
 import { joinTunnelUri, splitTunnelUri, TUNNEL_PROTOCOLS } from '@/features/configs/lib/tunnelUri'
 import { generateNetworkSecret } from '@/features/configs/lib/secret'

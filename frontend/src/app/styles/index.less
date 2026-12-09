@@ -70,3 +70,18 @@ html[data-input='keyboard']
 ::-webkit-scrollbar-thumb:hover {
   background: var(--theme-text-muted, #c8bdb2);
 }
+
+/* 状态点（替代 ● / ○ 字符） */
+.lt-status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  background: var(--theme-text-muted, #8e8272);
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.lt-status-dot.on {
+  background: var(--theme-color-success, #468c61);
+}

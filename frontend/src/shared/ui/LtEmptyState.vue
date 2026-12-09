@@ -1,6 +1,8 @@
 <template>
   <div class="lt-empty" :class="`lt-empty--${variant}`" role="status">
-    <span v-if="icon" class="lt-empty__icon" aria-hidden="true">{{ icon }}</span>
+    <span v-if="icon" class="lt-empty__icon" aria-hidden="true"
+      ><LtGlyph :name="icon" :size="22"
+    /></span>
     <p class="lt-empty__title">{{ title }}</p>
     <span v-if="description" class="lt-empty__desc">{{ description }}</span>
     <div v-if="$slots.default" class="lt-empty__cta">
@@ -14,14 +16,16 @@
  * 统一空态：card（卡片式，列表整块为空）/ inline（内联占位，详情未选中）。
  * 结构固定为「图标 + 标题 + 说明 + 操作」，全部走主题 token，暗色自适配。
  */
+import LtGlyph, { type GlyphName } from './LtGlyph.vue'
+
 withDefaults(
   defineProps<{
     variant?: 'card' | 'inline'
-    icon?: string
+    icon?: GlyphName | ''
     title: string
     description?: string
   }>(),
-  { variant: 'card', icon: '✦', description: '' }
+  { variant: 'card', icon: '', description: '' }
 )
 </script>
 

@@ -9,7 +9,7 @@
 import ConfigGlobal from '@/app/providers/ConfigGlobal/index.vue'
 import OnboardingGuide from '@/app/onboarding/OnboardingGuide.vue'
 import StartupTasks from '@/app/StartupTasks.vue'
-import { LtButton, LtInput } from '@/shared/ui'
+import { LtButton, LtGlyph, LtInput } from '@/shared/ui'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { checkDir } from '@/shared/platform/fileUtil'
 import { initTray } from '@/shared/platform/trayUtil'
@@ -257,7 +257,7 @@ onUnmounted(() => {
     <RouterView v-if="!isLocked" />
     <div v-else class="lock-screen">
       <div class="lock-card">
-        <div class="lock-icon">✦</div>
+        <div class="lock-icon"><LtGlyph name="lock" :size="22" /></div>
         <h2 class="lock-title">{{ t('newLock.title') }}</h2>
         <p class="lock-sub">{{ t('newLock.subtitle') }}</p>
         <LtInput
@@ -376,7 +376,7 @@ body {
 
 .lock-title {
   margin: 0 0 6px;
-  font-family: var(--theme-font-display, 'Quicksand', sans-serif);
+  font-family: var(--theme-font-display, 'Inter', sans-serif);
   font-size: 17px;
   font-weight: 600;
   color: var(--theme-text-primary, #4a3728);

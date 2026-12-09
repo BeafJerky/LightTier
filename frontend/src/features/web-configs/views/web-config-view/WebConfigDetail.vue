@@ -32,12 +32,16 @@
             isWebChecking(config, isAndroid) ? 'checking' : isWebRunning(config) ? 'on' : 'off'
           "
         >
+          <i
+            class="lt-status-dot"
+            :class="{ on: !isWebChecking(config, isAndroid) && isWebRunning(config) }"
+          ></i>
           {{
             isWebChecking(config, isAndroid)
               ? t('newCommon.checking')
               : isWebRunning(config)
-                ? '● ' + t('newCommon.running')
-                : '○ ' + t('newCommon.stopped')
+                ? t('newCommon.running')
+                : t('newCommon.stopped')
           }}
         </span>
       </div>

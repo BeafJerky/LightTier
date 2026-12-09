@@ -17,7 +17,8 @@
       <h3 class="nm-detail-title">{{ name }}</h3>
       <template v-if="showStatus">
         <span class="nm-badge" :class="running ? 'on' : 'off'">
-          {{ running ? '● ' + t('newCommon.running') : '○ ' + t('newCommon.stopped') }}
+          <i class="lt-status-dot" :class="{ on: running }"></i>
+          {{ running ? t('newCommon.running') : t('newCommon.stopped') }}
         </span>
         <span v-if="rpcPortal" class="nm-detail-rpc">
           RPC {{ rpcPortal.replace('127.0.0.1', 'localhost') }}

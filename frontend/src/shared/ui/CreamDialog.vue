@@ -341,7 +341,7 @@ onUnmounted(() => {
 }
 
 .cd-title {
-  font-family: var(--theme-font-display, 'Quicksand', sans-serif);
+  font-family: var(--theme-font-display, 'Inter', sans-serif);
   font-size: 17px;
   font-weight: 600;
   color: var(--theme-text-primary, #4a3728);

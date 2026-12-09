@@ -26,8 +26,8 @@
           :title="t('newGuided.removePeer')"
           :aria-label="t('newGuided.removePeer')"
           @click="removePeer(index)"
-          >✕</LtButton
-        >
+          ><LtGlyph name="close" :size="14"
+        /></LtButton>
       </div>
       <LtButton variant="ghost" size="sm" class="gw-add" @click="addPeer">{{
         t('newGuided.addPeer')
@@ -68,7 +68,7 @@
 <script setup lang="ts">
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { LtButton, LtInput, LtSelect } from '@/shared/ui'
+import { LtButton, LtGlyph, LtInput, LtSelect } from '@/shared/ui'
 import { joinTunnelUri, splitTunnelUri } from '@/features/configs/lib/tunnelUri'
 import { injectRequired } from '@/shared/lib/inject'
 import { GUIDED_MODEL_KEY } from './context'

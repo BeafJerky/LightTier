@@ -53,6 +53,6 @@ export function aggregateRunningStats(
   }
   return {
     nodeCount: hasNodes ? nodeCount : null,
-    avgLatency: hasLatency ? `${(latencyAcc / latencyWeight).toFixed(1)}ms` : null
+    avgLatency: hasLatency ? `${(latencyAcc / latencyWeight).toFixed(1)} ms` : null
   }
 }

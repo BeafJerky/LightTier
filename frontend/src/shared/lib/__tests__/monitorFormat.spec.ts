@@ -54,9 +54,9 @@ describe('formatBytes（字节格式化）', () => {
 
 describe('formatMetric（带单位指标）', () => {
   it('补单位后缀，已带单位则原样返回', () => {
-    expect(formatMetric(12, 'ms')).toBe('12ms')
+    expect(formatMetric(12, 'ms')).toBe('12 ms')
     expect(formatMetric('0.0%', '%')).toBe('0.0%')
-    expect(formatMetric(0, 'ms')).toBe('0ms')
+    expect(formatMetric(0, 'ms')).toBe('0 ms')
   })
 
   it('空值返回占位符', () => {

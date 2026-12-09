@@ -32,7 +32,7 @@
     "security": {
       // 脚本只允许来自应用自身；Vue 动态样式需要 style-src 的 unsafe-inline；
       // connect-src 放开 https 用于内核/更新/镜像测速，并放行开发服务器 HMR
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: asset: http://asset.localhost; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost http://localhost:4000 ws://localhost:4000 https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: asset: http://asset.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost http://localhost:4000 ws://localhost:4000 https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'"
     },
     "withGlobalTauri": false
   },

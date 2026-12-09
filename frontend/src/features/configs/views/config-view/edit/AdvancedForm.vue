@@ -1,9 +1,9 @@
 <template>
   <!-- 5.6：高级选项（折叠分组，布尔开关 2 列 + 文本输入） -->
   <details class="ed-adv-collapse" open>
-    <summary class="ed-form-section-title ed-adv-summary"
-      >✦ {{ t('newEdit.advancedSection') }}</summary
-    >
+    <summary class="ed-form-section-title ed-adv-summary">{{
+      t('newEdit.advancedSection')
+    }}</summary>
     <div class="ed-form-grid ed-adv-grid">
       <div
         class="ed-form-field"
@@ -101,7 +101,9 @@
   <!-- 安全模式：位于未兼容栏之前，开启后才展开字段并写入 [secure_mode] 表 -->
   <div v-if="securitySectionVisible" class="ed-form-section ed-secure-section">
     <div class="ed-secure-head" :title="t('newEdit.tipSecureMode')">
-      <span class="ed-secure-title">🔒 {{ t('newEdit.securitySection') }}</span>
+      <span class="ed-secure-title"
+        ><LtGlyph name="lock" class="lt-glyph--lead" /> {{ t('newEdit.securitySection') }}</span
+      >
       <LtSwitch v-model="secureModeEnabled" :aria-label="t('newEdit.securitySection')" />
     </div>
     <div v-if="secureModeEnabled" class="ed-form-grid">
@@ -145,7 +147,7 @@
             :title="t('newEdit.pickFile')"
             :aria-label="t('newEdit.pickFile')"
             @click="pickCredentialFile"
-            >📁 {{ t('newEdit.pickFile') }}</LtButton
+            ><LtGlyph name="folder" class="lt-glyph--lead" /> {{ t('newEdit.pickFile') }}</LtButton
           >
         </div>
       </div>
@@ -155,7 +157,8 @@
   <!-- 当前内核未兼容：配置文件中有、但当前内核不支持/已移除的配置项（只读，保存原样保留） -->
   <details v-if="lockedEntries.length" class="ed-adv-collapse ed-locked-collapse">
     <summary class="ed-form-section-title ed-adv-summary">
-      ⚠ {{ t('newEdit.unsupportedSection') }} ({{ lockedEntries.length }})
+      <LtGlyph name="warning" class="lt-glyph--lead" :size="14" />
+      {{ t('newEdit.unsupportedSection') }} ({{ lockedEntries.length }})
     </summary>
     <div class="ed-locked-hint">
       {{
@@ -175,7 +178,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { LtButton, LtInput, LtSelect, LtSwitch } from '@/shared/ui'
+import { LtButton, LtGlyph, LtInput, LtSelect, LtSwitch } from '@/shared/ui'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { injectRequired } from '@/shared/lib/inject'
 import type { AdvancedFieldDef } from '@/entities/config/defaultData'
