@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.19.0 (2026-12-09)
+
+> Android 内嵌内核迁移至 EasyTier 2.7.1，支持多网络共享一个 VPN；放开入站监听/端口转发，补齐端口预检与网段重叠提示。
+
+### 新增
+
+- Android：进程内内核由 v2.6.4 迁移到 v2.7.1（`NativeInstanceManager` + Ring RPC + 移动端共享 TUN），`cfg(mobile)` 由内核构建脚本自动注入；桌面多版本选择不变
+- Android：多网络并行，一个 VpnService 承载多个网络（共享 `tun0`，地址/路由由内核 claims 合并）；总览聚合、监控页运行实例切换、独立启停与停止全部
+- Android：放开监听地址与端口转发表单限制，引导流程可选服务端；新增启动前端口冲突预检（TCP/UDP 分协议）
+- Android：自动运行恢复会话结束时运行的全部网络（1.5 秒间隔），显式指定配置时仍单选；桌面保持单选语义
+- Android：内核事件补全（DHCPv4 冲突、DHCPv6/公网 IPv6 变化、广播丢包兜底）统一触发 VPN 归一
+
+### 优化与修复
+
+- Android：启动失败实例在重试前自动清理（对齐 overwrite），解决同一 `instance_id` 重试报 AlreadyExists
+- Android：VPN 停止/系统回收时按挂载代际解绑 TUN fd，避免误伤刚挂载的新连接
+- Android：共享 TUN 网段重叠（如两个配置都代理 `192.168.5.0/24`）提示改为可读文案并指明冲突配置与网段；被拒成员在配置行常驻“VPN 未接入（网段冲突）”，hero 追加未接入数量并优先展示已接入实例
+- 全局：toast 限制最大高度（40vh/320px）并支持内部滚动；长文案改用卡片圆角、左对齐，不再撑成巨型胶囊
+- 依赖：为满足 2.7.1 定向解锁 async-trait/chrono/zbus/socket2/quinn/reqwest 等，锁文件共约 143 包漂移；桌面 `cargo check` 与 `pnpm build:win64`（MSI+NSIS）均通过
+
+### 升级注意
+
+- Android 本地多网络下，同一 VPN 内多个配置声明相同/重叠网段时只会接入一个；请只保留一个负责该网段的配置，或调整其中一个的子网代理/路由
+- 旧版 `vpn_portal_config`（含 `client_cidr`）在 2.7.x 会被内核拒绝启动，兼容检查会提示改用 `clients` 列表
+- Android 测试包仍为 debug 签名；正式发布前需按发布流程重新签名
+
+### 验证
+
+- 前端：97 个测试文件 / 931 用例通过；`vue-tsc`、ESLint 通过
+- Rust：aarch64-linux-android / x86_64-linux-android / Windows 宿主 `cargo check` 通过
+- MuMu Android 15：3 网络共享 tun0、DHCP 获取（桌面 no_tun 静态节点）、对端离线租约保持与恢复重连、失败启动重试、端口冲突预检、放开监听（39010/39011）、多网络自动运行恢复、网段重叠提示与持久状态、toast 形状均实测通过
+- 未覆盖：Android 真机 VpnService/厂商网络；正式 APK 签名
+
 ## 2.18.5 (2026-12-07)
 
 > 修复托盘菜单造成的 Windows USER 对象泄漏；agent 会话与引导持久化优化；fnOS 商店包名对齐。

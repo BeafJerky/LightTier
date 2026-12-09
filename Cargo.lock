@@ -4215,7 +4215,7 @@ dependencies = [
 
 [[package]]
 name = "lighttier"
-version = "2.18.5"
+version = "2.19.0"
 dependencies = [
  "lighttier-android",
  "lighttier-core",
@@ -4241,7 +4241,7 @@ dependencies = [
 
 [[package]]
 name = "lighttier-android"
-version = "2.18.5"
+version = "2.19.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4261,7 +4261,7 @@ dependencies = [
 
 [[package]]
 name = "lighttier-core"
-version = "2.18.5"
+version = "2.19.0"
 dependencies = [
  "chrono",
  "log",
@@ -4273,7 +4273,7 @@ dependencies = [
 
 [[package]]
 name = "lighttier-desktop"
-version = "2.18.5"
+version = "2.19.0"
 dependencies = [
  "chrono",
  "encoding_rs",
@@ -4289,7 +4289,7 @@ dependencies = [
 
 [[package]]
 name = "lighttier-runtime"
-version = "2.18.5"
+version = "2.19.0"
 dependencies = [
  "lighttier-android",
  "lighttier-core",
