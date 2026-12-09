@@ -4,7 +4,7 @@
  * 总览页与配置管理页共用的「预检 → 启动 → 失败回滚 → 停止清理」流程：
  * - 兼容性预检：当前内核会拒绝的配置（如 v2.7.0 未知 flag）需确认后才启动；
  * - 端口冲突预检（可选）：运行中配置占用监听/RPC 端口时直接跳过并提示；
- * - Android 单实例：已有其他配置运行时确认后「停旧起新」；
+ * - Android 多实例：各配置独立启停，共享同一 VPN，启动不影响其他运行中的配置；
  * - autoMetric：启动前记录、失败/停止后恢复网卡自动跃点；
  * - 停止后清理趋势缓冲与出口路由。
  *
@@ -133,37 +133,7 @@ export function useInstanceActions(options: InstanceActionsOptions) {
       }
     }
 
-    // Android 单实例模型：已有其他配置运行时，二次确认后停旧起新
-    if (isAndroidPlatform) {
-      const current = easyTierStore.runningList.find(
-        (r) => r.configFileName !== item.configFileName
-      )
-      if (current) {
-        const confirmed = await options.confirm(
-          t('newOverview.androidSwitchTitle'),
-          t('newOverview.androidSwitchConfirm', {
-            current: current.configFileName,
-            next: item.configFileName
-          })
-        )
-        if (!confirmed) throw new Error('switch-cancelled')
-        island.expectStop(current.configFileName)
-        let stopped: boolean
-        try {
-          stopped = await coreApi.stopConfig(current)
-        } catch (error) {
-          island.cancelExpectedStop(current.configFileName)
-          throw error
-        }
-        if (!stopped) {
-          island.cancelExpectedStop(current.configFileName)
-          toast(t('newCommon.stoppedFail'), 'error')
-          throw new Error('stop-old-failed')
-        }
-        easyTierStore.removeRunningList(current.configFileName)
-      }
-    }
-
+    // Android 多实例：各配置独立启停（共享同一 VPN），启动不再需要停掉其他配置
     try {
       await autoMetricBeforeStart(fileName)
       if (isAgentMode()) {

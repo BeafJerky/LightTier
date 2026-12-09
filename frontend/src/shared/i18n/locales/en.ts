@@ -154,9 +154,11 @@ export default {
     queueStarting: 'Starting {name}, {left} remaining in queue',
     portConflict: 'Port {port} is in use by config "{config}", skipped',
     nodes: 'peers',
-    androidSwitchTitle: 'Switch running configuration',
-    androidSwitchConfirm:
-      'Config "{current}" is running. Switching will disconnect it and start "{next}". Continue?',
+    vpnMemberRejected: 'Some configs were not attached to the VPN: {detail}',
+    multiRunningHint: '{n} networks running over one VPN',
+    stopAll: 'Stop all',
+    stopAllTitle: 'Stop all networks',
+    stopAllConfirm: 'This disconnects all {n} running configs. Continue?',
     startFailAndroid: 'Start failed',
     androidVpnNotAttached: 'Config started; VPN not attached. Check peers or VPN permission.',
     compatBlockConfirm:

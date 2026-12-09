@@ -150,8 +150,11 @@ export default {
     queueStarting: '正在启动 {name}，队列中还有 {left} 个',
     portConflict: '端口 {port} 已被配置「{config}」占用，已跳过该配置',
     nodes: '对等节点',
-    androidSwitchTitle: '切换运行配置',
-    androidSwitchConfirm: '配置「{current}」正在运行，切换将断开其连接并启动「{next}」，是否继续？',
+    vpnMemberRejected: '部分配置未接入 VPN：{detail}',
+    multiRunningHint: '{n} 个网络运行中，共享同一 VPN',
+    stopAll: '停止全部',
+    stopAllTitle: '停止全部网络',
+    stopAllConfirm: '将断开全部 {n} 个运行中配置，是否继续？',
     startFailAndroid: '启动失败',
     androidVpnNotAttached: '配置已启动；VPN 暂未接管，请检查对等节点或授权设置',
     compatBlockConfirm:

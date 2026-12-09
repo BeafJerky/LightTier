@@ -1,5 +1,5 @@
 /**
- * useInstanceActions 单测：启动预检（兼容/端口/Android 停旧起新）、失败回滚、停止清理
+ * useInstanceActions 单测：启动预检（兼容/端口/Android 多实例）、失败回滚、停止清理
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useInstanceActions } from '@/shared/composables/useInstanceActions'
@@ -187,41 +187,15 @@ describe('useInstanceActions.startInstance', () => {
     )
   })
 
-  it('Android 单实例：确认后停旧起新', async () => {
+  it('Android 多实例：启动新配置不再要求停止旧配置', async () => {
     platform.android = true
-    storeMock.runningList = [{ configFileName: 'old.toml', fileName: 'old.toml' }]
+    storeMock.runningList = [{ configFileName: 'a.toml', pid: undefined } as unknown as RunningItem]
     const confirm = vi.fn(async () => true)
     const { startInstance } = useInstanceActions({ confirm })
-
-    await startInstance(item)
-
-    expect(api.stopConfig).toHaveBeenCalledWith(storeMock.runningList[0])
-    expect(storeMock.removeRunningList).toHaveBeenCalledWith('old.toml')
-    expect(api.startConfig).toHaveBeenCalledWith('home.toml')
-  })
-
-  it('Android 停旧起新失败时取消旧实例的预期停止', async () => {
-    platform.android = true
-    storeMock.runningList = [{ configFileName: 'old.toml', fileName: 'old.toml' }]
-    api.stopConfig.mockResolvedValueOnce(false)
-    const { startInstance } = useInstanceActions({ confirm: async () => true })
-
-    await expect(startInstance(item)).rejects.toThrow('stop-old-failed')
-
-    expect(islandMock.cancelExpectedStop).toHaveBeenCalledWith('old.toml')
-    expect(api.startConfig).not.toHaveBeenCalled()
-  })
-
-  it('Android 停旧起新取消时不启动', async () => {
-    platform.android = true
-    storeMock.runningList = [{ configFileName: 'old.toml', fileName: 'old.toml' }]
-    const confirm = vi.fn(async () => false)
-    const { startInstance } = useInstanceActions({ confirm })
-
-    await expect(startInstance(item)).rejects.toThrow('switch-cancelled')
-
+    await startInstance({ configFileName: 'b.toml', fileName: 'b.toml' } as RunningItem)
+    expect(confirm).not.toHaveBeenCalled()
     expect(api.stopConfig).not.toHaveBeenCalled()
-    expect(api.startConfig).not.toHaveBeenCalled()
+    expect(api.startConfig).toHaveBeenCalledWith('b.toml')
   })
 })
 
@@ -272,6 +246,18 @@ describe('useInstanceActions.stopInstance', () => {
     expect(cream.show).toHaveBeenCalled()
     expect(islandMock.notify).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'error', quiet: true })
+    )
+  })
+
+  it('Android 停止只影响当前配置', async () => {
+    platform.android = true
+    const confirm = vi.fn(async () => true)
+    const { stopInstance } = useInstanceActions({ confirm })
+    const ok = await stopInstance({ configFileName: 'a.toml', fileName: 'a.toml' } as RunningItem)
+    expect(ok).toBe(true)
+    expect(api.stopConfig).toHaveBeenCalledTimes(1)
+    expect(api.stopConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ configFileName: 'a.toml' })
     )
   })
 
