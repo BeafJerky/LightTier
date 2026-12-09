@@ -14,13 +14,14 @@
       <!-- 安卓：连接状态优先，配置列表作为切换入口 -->
       <OverviewHero
         v-if="displayList.length > 0"
-        :active="!!activeConfig"
-        :virtual-ip="activeConfig?.virtualIp"
+        :active="!!primaryRunning"
+        :virtual-ip="heroVirtualIp"
         :caption="quickConnectCaption"
         :name="heroConfig?.configFileName"
         :description="heroDescription"
-        :node-count="activeSummary?.nodeCount"
-        :avg-latency="activeSummary?.avgLatency"
+        :node-count="aggregate.nodeCount ?? undefined"
+        :avg-latency="aggregate.avgLatency ?? undefined"
+        :stop-label="runningConfigs.length > 1 ? t('newOverview.stopAll') : undefined"
         :running-count="runningCount"
         :stopped-count="stoppedCount"
         :total-count="totalCount"
@@ -175,9 +176,12 @@
  *
  * 核心职责：展示各配置的运行状态与监控摘要（5.2 monitorSummary），提供启动/停止入口。
  * 启动链路（与 config-view 的差异）：入队串行启动（useStartQueue）→ 端口冲突预检
- * → Android 单实例“停旧起新”→ autoMetric 记录 → 失败回滚兜底。
+ * → Android 多网络独立启停（共享同一 VPN，启动不影响其他运行配置）→ autoMetric 记录
+ * → 失败回滚兜底。
  * 自动运行：首次加载时按持久化设置（store.autoRunNetworkSetting）自动启动指定配置。
  * 平台差异：Android 卡片展示虚拟 IP（无 PID）；桌面展示 PID。
+ * Android hero（连接卡片）聚合全部运行配置：虚拟 IP 取首个运行配置并标注 +N 个额外网络，
+ * 节点数/延迟跨网络汇总，多个运行配置时停止按钮变为「停止全部」。
  */
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -195,6 +199,8 @@ import { applyExitRouteFromFile } from '@/shared/platform/routeUtil'
 import { useInstanceActions } from '@/shared/composables/useInstanceActions'
 import { useRunningListSync } from '@/shared/composables/useRunningListSync'
 import { pickAutoRunTarget } from '@/features/instances/lib/autoRunTarget'
+import { aggregateRunningStats } from '@/features/instances/lib/runningAggregate'
+import { stopMobileVpn } from '@/shared/platform/mobileVpn'
 import OverviewHeader from './OverviewHeader.vue'
 import OverviewHero from './OverviewHero.vue'
 import ConfigCard from './ConfigCard.vue'
@@ -265,29 +271,41 @@ const displayList = computed(() => {
   }))
 })
 
-// Android 单实例：同一时刻至多一个运行中配置，作为顶部连接卡片的主对象
-const activeConfig = computed(() => displayList.value.find((c) => c.running) || null)
+// Android 多网络：多个配置可同时运行（共享同一 VPN），hero 以首个运行配置为主对象并聚合其余配置
+const runningConfigs = computed(() => displayList.value.filter((c) => c.running))
+const primaryRunning = computed(() => runningConfigs.value[0] || null)
+const runningNames = computed(() => runningConfigs.value.map((c) => c.configFileName))
+const aggregate = computed(() => aggregateRunningStats(runningNames.value, summaryMap.value))
 const lastUsedName = computed(() => easyTierStore.lastRunConfig?.configFileName || '')
 // 未连接时的推荐配置：优先上次使用，其次列表首项
 const quickConnectConfig = computed(() => {
-  if (activeConfig.value) return activeConfig.value
+  if (primaryRunning.value) return primaryRunning.value
   return (
     displayList.value.find((c) => c.configFileName === lastUsedName.value) ||
     displayList.value[0] ||
     null
   )
 })
-const heroConfig = computed(() => activeConfig.value || quickConnectConfig.value)
+const heroConfig = computed(() => primaryRunning.value || quickConnectConfig.value)
 const quickConnectCaption = computed(() =>
   quickConnectConfig.value?.configFileName === lastUsedName.value
     ? t('newOverview.lastUsed')
     : t('newOverview.recommended')
 )
+// hero 主对象（首个运行配置）的单独摘要：仅用于判断「已连接但摘要未就绪」
 const activeSummary = computed(() =>
-  activeConfig.value ? summaryMap.value[activeConfig.value.configFileName] : undefined
+  primaryRunning.value ? summaryMap.value[primaryRunning.value.configFileName] : undefined
 )
+// 多网络时虚拟 IP 只展示主网络并标注额外网络数（各网络地址不同，无法合并成单个地址）
+const heroVirtualIp = computed(() => {
+  if (!primaryRunning.value?.virtualIp) return undefined
+  const extra = runningConfigs.value.length - 1
+  return extra > 0 ? `${primaryRunning.value.virtualIp} +${extra}` : primaryRunning.value.virtualIp
+})
 const heroDescription = computed(() => {
-  if (!activeConfig.value) return t('newOverview.connectHint')
+  if (!primaryRunning.value) return t('newOverview.connectHint')
+  if (runningConfigs.value.length > 1)
+    return t('newOverview.multiRunningHint', { n: runningConfigs.value.length })
   return activeSummary.value ? t('newOverview.connectedHint') : t('newOverview.summaryPending')
 })
 
@@ -358,7 +376,7 @@ const goConfigDetail = (item: RunningItem) => {
 }
 const goMonitorDetail = (item: RunningItem) => {
   // 桌面监控页可切换实例，带入 ?name= 定位点击的运行实例；
-  // Android 单实例由监控页自动跟随当前运行配置
+  // Android 监控页无 ?name=，按运行态自动对齐选中实例（多网络时在页内切换）
   router.push(
     isAndroidPlatform
       ? { name: 'NewMonitor' }
@@ -372,11 +390,29 @@ const toggleConfig = (item: RunningItem & { running: boolean }) => {
 const connectHero = () => {
   if (quickConnectConfig.value) void startAction(quickConnectConfig.value)
 }
-const stopHero = () => {
-  if (activeConfig.value) void stopAction(activeConfig.value)
+// 断开：仅一个运行配置时停该配置；多网络时确认后一次停止全部实例并拆除共享 VPN
+const stopHero = async () => {
+  if (!runningConfigs.value.length) return
+  if (runningConfigs.value.length === 1) {
+    await stopAction(runningConfigs.value[0])
+    return
+  }
+  const confirmed = await showConfirm(
+    t('newOverview.stopAllTitle'),
+    t('newOverview.stopAllConfirm', { n: runningConfigs.value.length })
+  )
+  if (!confirmed) return
+  const ok = await stopMobileVpn()
+  if (ok) {
+    easyTierStore.runningList.forEach((r) => easyTierStore.removeRunningList(r.configFileName))
+    await updateRunningList({ force: true })
+    toast(t('newCommon.stoppedSuccess'), 'success')
+  } else {
+    toast(t('newCommon.stoppedFail'), 'error')
+  }
 }
 const openHeroMonitor = () => {
-  if (activeConfig.value) goMonitorDetail(activeConfig.value)
+  if (primaryRunning.value) goMonitorDetail(primaryRunning.value)
 }
 const openHeroConfig = () => {
   if (quickConnectConfig.value) goConfigDetail(quickConnectConfig.value)
