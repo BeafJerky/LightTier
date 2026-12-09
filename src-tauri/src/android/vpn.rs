@@ -21,10 +21,21 @@ where
         .map_err(|err| err.to_string())?
 }
 
-/// 将 VpnService 建立的 TUN fd 注入内核（单实例模型取唯一运行中实例）。
-#[tauri::command]
-pub async fn set_tun_fd(fd: i32) -> Result<(), String> {
-    lighttier_android::vpn::set_tun_fd(fd).await
+/// 将 VpnService 建立的 TUN fd 注入内核（移动端共享 TUN，可指定实例集合）。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_tun_fd(
+    fd: i32,
+    instance_ids: Option<Vec<String>>,
+) -> Result<lighttier_android::vpn::MobileTunConfig, String> {
+    lighttier_android::vpn::set_tun_fd(fd, instance_ids).await
+}
+
+/// 计算给定实例的合并 TUN 配置。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_mobile_tun_config(
+    instance_ids: Vec<String>,
+) -> Result<lighttier_android::vpn::MobileTunConfig, String> {
+    lighttier_android::vpn::get_mobile_tun_config(instance_ids).await
 }
 
 /// 申请 VPN 授权（系统弹框）；结果中的 `errorMsg` 非空表示失败。

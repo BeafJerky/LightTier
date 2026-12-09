@@ -1,72 +1,128 @@
-//! 进程内 RPC：内核实例管理器、Ring Tunnel 客户端与查询接口。
+//! 进程内 RPC：内核实例管理器、Ring 桥接与查询接口。
 //!
 //! 对前端暴露与 `easytier-cli --output json node/peer` 一致的数据结构。
 
 use std::cmp::Ordering;
 use std::net::{IpAddr, Ipv4Addr};
-use std::ops::Deref;
 use std::sync::Arc;
 
-use easytier::instance_manager::NetworkInstanceManager;
+use easytier::instance::factory::{native_instance_manager_with_runtime, NativeInstanceManager};
 use easytier::proto::api::instance::{
     instance_identifier::Selector, list_peer_route_pair, InstanceIdentifier, ListPeerRequest,
     ListRouteRequest, NodeInfo, PeerManageRpc, PeerManageRpcClientFactory, ShowNodeInfoRequest,
 };
-use easytier::proto::rpc_impl::standalone::StandAloneClient;
 use easytier::proto::rpc_types::controller::BaseController;
 use easytier::rpc_service::ApiRpcServer;
-use easytier::tunnel::ring::{RingTunnelConnector, RingTunnelListener};
-use easytier::tunnel::TunnelListener;
-use easytier::utils::{string::cost_to_str, PeerRoutePair};
+use easytier_core::connectivity::protocol::raw::TunnelDialer;
+use easytier_core::rpc::standalone::StandAloneClient;
+use easytier_core::socket::SocketListener;
+use easytier_core::tunnel::ring::create_ring_tunnel_pair;
+use easytier_core::tunnel::Tunnel;
 
 use once_cell::sync::Lazy;
 use serde::Serialize;
-use tokio::sync::{Mutex, OnceCell};
+use tokio::sync::{mpsc, Mutex, OnceCell};
 use uuid::Uuid;
 
-type BoxedTunnelListener = Box<dyn TunnelListener>;
+/// 实例管理器（首次使用时初始化，避免与启动预热竞态）。
+static INSTANCE_MANAGER: Lazy<OnceCell<Arc<NativeInstanceManager>>> = Lazy::new(OnceCell::new);
 
-/// 进程内内核实例管理器（首次使用时确定性初始化，避免与启动预热竞态）。
-static INSTANCE_MANAGER: Lazy<OnceCell<Arc<NetworkInstanceManager>>> = Lazy::new(OnceCell::new);
-
-/// 进程内 RPC 的 Ring Tunnel 地址标识（每次进程启动随机生成）。
+/// 进程内 RPC 的 Ring 地址（每次进程启动随机生成）。
 static RPC_RING_UUID: Lazy<Uuid> = Lazy::new(Uuid::new_v4);
 
+/// 服务端隧道接收端（服务端与客户端共享同一 bridge）。
+static RING_DIALER: Lazy<OnceCell<RingDialer>> = Lazy::new(OnceCell::new);
+
 /// 进程内 RPC 服务端（持有引用以防被 drop 后服务停止）。
-static RPC_SERVER: Lazy<Mutex<Option<ApiRpcServer<BoxedTunnelListener>>>> =
+static RPC_SERVER: Lazy<Mutex<Option<ApiRpcServer<RingListener>>>> =
     Lazy::new(|| Mutex::new(None));
 
-/// 进程内 RPC 客户端（惰性建立，连接出错时自动重连）。
-static RPC_CLIENT: Lazy<Mutex<Option<StandAloneClient<RingTunnelConnector>>>> =
+/// 进程内 RPC 客户端（惰性建立，StandAloneClient 自带重连）。
+static RPC_CLIENT: Lazy<Mutex<Option<StandAloneClient<RingDialer>>>> =
     Lazy::new(|| Mutex::new(None));
 
-async fn init_kernel() -> Result<Arc<NetworkInstanceManager>, String> {
-    let instance_manager = Arc::new(NetworkInstanceManager::new());
+/// Ring 监听端：accept 从 channel 取走本次连接的服务端 Tunnel。
+#[derive(Debug)]
+struct RingListener {
+    rx: mpsc::UnboundedReceiver<Box<dyn Tunnel>>,
+    url: url::Url,
+}
 
-    // ring://<uuid> 固定格式，解析不会失败
-    let tunnel: BoxedTunnelListener = Box::new(RingTunnelListener::new(
-        format!("ring://{}", RPC_RING_UUID.deref())
-            .parse()
-            .expect("invalid ring tunnel url"),
+#[async_trait::async_trait]
+impl SocketListener for RingListener {
+    type Accepted = Box<dyn Tunnel>;
+
+    async fn listen(&mut self) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn accept(&mut self) -> anyhow::Result<Self::Accepted> {
+        self.rx
+            .recv()
+            .await
+            .ok_or_else(|| anyhow::anyhow!("ring rpc bridge closed"))
+    }
+
+    fn local_url(&self) -> url::Url {
+        self.url.clone()
+    }
+}
+
+/// Ring 拨号端：每次 connect 现造一对 ring 隧道，服务端侧送入 channel。
+#[derive(Debug, Clone)]
+struct RingDialer {
+    tx: mpsc::UnboundedSender<Box<dyn Tunnel>>,
+    url: url::Url,
+}
+
+#[async_trait::async_trait]
+impl TunnelDialer for RingDialer {
+    async fn connect(&self) -> anyhow::Result<Box<dyn Tunnel>> {
+        let (client, server) = create_ring_tunnel_pair();
+        self.tx
+            .send(server)
+            .map_err(|_| anyhow::anyhow!("ring rpc bridge closed"))?;
+        Ok(client)
+    }
+
+    fn remote_url(&self) -> url::Url {
+        self.url.clone()
+    }
+}
+
+async fn init_kernel() -> Result<Arc<NativeInstanceManager>, String> {
+    let manager = Arc::new(native_instance_manager_with_runtime(
+        tokio::runtime::Handle::current(),
     ));
 
-    let rpc_server = ApiRpcServer::from_tunnel(tunnel, instance_manager.clone())
-        .with_rx_timeout(None)
-        .serve()
-        .await
-        .map_err(|e| format!("failed to start in-process rpc server: {e}"))?;
+    let url: url::Url = format!("ring://{}", *RPC_RING_UUID)
+        .parse()
+        .expect("invalid ring tunnel url");
+    let (tx, rx) = mpsc::unbounded_channel();
+    RING_DIALER
+        .set(RingDialer {
+            tx,
+            url: url.clone(),
+        })
+        .map_err(|_| "ring dialer already initialized".to_string())?;
+
+    let rpc_server = ApiRpcServer::from_tunnel(
+        RingListener { rx, url },
+        manager.clone(),
+    )
+    .with_rx_timeout(None)
+    .serve()
+    .await
+    .map_err(|e| format!("failed to start in-process rpc server: {e}"))?;
 
     *RPC_SERVER.lock().await = Some(rpc_server);
 
-    log::info!(
-        "easytier kernel initialized, version v{}",
-        easytier::VERSION
-    );
-    Ok(instance_manager)
+    log::info!("easytier kernel initialized, version v{}", easytier::VERSION);
+    Ok(manager)
 }
 
-/// 获取内核实例管理器；首次调用时同步完成初始化（初始化失败可在下次调用时重试）。
-pub(crate) async fn instance_manager() -> Result<Arc<NetworkInstanceManager>, String> {
+/// 获取内核实例管理器；首次调用时同步完成初始化（失败可在下次调用时重试）。
+pub(crate) async fn instance_manager() -> Result<Arc<NativeInstanceManager>, String> {
     INSTANCE_MANAGER.get_or_try_init(init_kernel).await.cloned()
 }
 
@@ -75,7 +131,7 @@ async fn resolve_instance_id(instance_id: Option<String>) -> Result<Uuid, String
         Some(raw) => Uuid::parse_str(&raw).map_err(|e| format!("invalid instance id: {e}")),
         None => instance_manager()
             .await?
-            .list_network_instance_ids()
+            .instance_ids()
             .into_iter()
             .next()
             .ok_or_else(|| "no running instance".to_string()),
@@ -85,15 +141,13 @@ async fn resolve_instance_id(instance_id: Option<String>) -> Result<Uuid, String
 /// 通过进程内 RPC 一次性获取节点信息、对等连接与路由。
 async fn fetch_node_and_peer_routes(
     instance_id: &Uuid,
-) -> Result<(NodeInfo, Vec<PeerRoutePair>), String> {
+) -> Result<(NodeInfo, Vec<easytier::utils::PeerRoutePair>), String> {
     let mut guard = RPC_CLIENT.lock().await;
-    let client = guard.get_or_insert_with(|| {
-        StandAloneClient::new(RingTunnelConnector::new(
-            format!("ring://{}", RPC_RING_UUID.deref())
-                .parse()
-                .expect("invalid ring tunnel url"),
-        ))
-    });
+    let dialer = RING_DIALER
+        .get()
+        .cloned()
+        .ok_or_else(|| "ring dialer is not initialized".to_string())?;
+    let client = guard.get_or_insert_with(|| StandAloneClient::new(dialer));
 
     let peer_client = client
         .scoped_client::<PeerManageRpcClientFactory<BaseController>>(String::new())
@@ -186,8 +240,8 @@ struct PeerTableItem {
     version: String,
 }
 
-impl From<PeerRoutePair> for PeerTableItem {
-    fn from(pair: PeerRoutePair) -> Self {
+impl From<easytier::utils::PeerRoutePair> for PeerTableItem {
+    fn from(pair: easytier::utils::PeerRoutePair) -> Self {
         let route = pair.route.clone().unwrap_or_default();
         let lat_ms = if route.cost == 1 {
             pair.get_latency_ms().unwrap_or(0.0)
@@ -207,7 +261,7 @@ impl From<PeerRoutePair> for PeerTableItem {
                 .map(|addr| addr.to_string())
                 .unwrap_or_default(),
             hostname: route.hostname.clone(),
-            cost: cost_to_str(route.cost),
+            cost: easytier::utils::string::cost_to_str(route.cost),
             lat_ms: format!("{:.2}", lat_ms),
             loss_rate: format!("{:.1}%", pair.get_loss_rate().unwrap_or(0.0) * 100.0),
             rx_bytes: humansize::format_size(pair.get_rx_bytes().unwrap_or(0), humansize::DECIMAL),
@@ -265,10 +319,10 @@ fn compare_peer_items(a: &PeerTableItem, b: &PeerTableItem) -> Ordering {
 
     let a_is_public = a
         .hostname
-        .starts_with(easytier::peers::PUBLIC_SERVER_HOSTNAME_PREFIX);
+        .starts_with(easytier_core::peers::foreign_network::PUBLIC_SERVER_HOSTNAME_PREFIX);
     let b_is_public = b
         .hostname
-        .starts_with(easytier::peers::PUBLIC_SERVER_HOSTNAME_PREFIX);
+        .starts_with(easytier_core::peers::foreign_network::PUBLIC_SERVER_HOSTNAME_PREFIX);
     if a_is_public != b_is_public {
         return if a_is_public {
             Ordering::Less
