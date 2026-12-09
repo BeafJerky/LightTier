@@ -60,17 +60,23 @@
       </div>
     </div>
 
-    <!-- 右侧详情 -->
-    <div class="nm-right" v-if="selectedData" v-scroll-fade>
+    <!-- 右侧详情：chips 位于快照分支之外，轮询失败 / 切换实例时仍可切换目标 -->
+    <div class="nm-right" v-if="selectedData || selectedConfig" v-scroll-fade>
       <div class="nm-main-col">
         <!-- Android 多实例运行：横向 chips 切换监控目标（仅一个运行实例时无需切换入口） -->
-        <div v-if="isAndroidPlatform && runningChoices.length > 1" class="nm-android-chips">
+        <div
+          v-if="isAndroidPlatform && runningChoices.length > 1"
+          class="nm-android-chips"
+          role="group"
+          :aria-label="t('newCommon.running')"
+        >
           <button
             v-for="choice in runningChoices"
             :key="choice.configFileName"
             type="button"
             class="nm-android-chip"
             :class="{ active: selectedConfig?.configFileName === choice.configFileName }"
+            :aria-pressed="selectedConfig?.configFileName === choice.configFileName"
             @click="selectConfig(choice)"
           >
             <span class="nmc-dot on"></span>
@@ -78,97 +84,140 @@
           </button>
         </div>
 
-        <!-- Android：总览式主卡展示当前选中（运行中）配置 -->
-        <MonitorHero
-          v-if="isAndroidPlatform"
-          :name="selectedConfig?.configFileName"
-          :running="selectedRunning"
-          :virtual-ip="selectedVirtualIp"
-          :description="heroDescription"
-          :peer-count="selectedData.peerList.length"
-          :avg-latency="selectedData.avgLatency"
-          :last-update-text="formatTime(selectedData.lastUpdate)"
-          :refresh-interval="easyTierStore.refreshInterval || 3"
-          :stopping="stopping"
-          @stop="stopSelected"
-          @config="openSelectedConfig"
-        />
+        <template v-if="selectedData">
+          <!-- Android：总览式主卡展示当前选中（运行中）配置 -->
+          <MonitorHero
+            v-if="isAndroidPlatform"
+            :name="selectedConfig?.configFileName"
+            :running="selectedRunning"
+            :virtual-ip="selectedVirtualIp"
+            :description="heroDescription"
+            :peer-count="selectedData.peerList.length"
+            :avg-latency="selectedData.avgLatency"
+            :last-update-text="formatTime(selectedData.lastUpdate)"
+            :refresh-interval="easyTierStore.refreshInterval || 3"
+            :stopping="stopping"
+            @stop="stopSelected"
+            @config="openSelectedConfig"
+          />
 
-        <MonitorHeader
-          v-else
-          :name="selectedConfig?.configFileName"
-          :running="selectedRunning"
-          :rpc-portal="selectedConfig?.rpcPortal"
-          :show-back="true"
-          :show-status="true"
-          @back="closeMonitorDetail"
-        />
+          <MonitorHeader
+            v-else
+            :name="selectedConfig?.configFileName"
+            :running="selectedRunning"
+            :rpc-portal="selectedConfig?.rpcPortal"
+            :show-back="true"
+            :show-status="true"
+            @back="closeMonitorDetail"
+          />
 
-        <!-- UX-108：失败时保留最后一次快照，明确提示数据可能过期，可手动重试 -->
-        <div
-          v-if="consecutiveFailures > 0"
-          class="nm-stale-banner"
-          :class="{ warn: pollFailed }"
-          role="alert"
-        >
-          <span class="nm-stale-text">
-            {{
-              pollFailed
-                ? t('newMonitor.staleBanner', { count: consecutiveFailures })
-                : t('newMonitor.retrying')
-            }}
-          </span>
-          <span class="nm-stale-time">{{
-            t('newCommon.lastUpdated', { time: formatTime(selectedData.lastUpdate) })
-          }}</span>
-          <LtButton
-            v-if="pollFailed"
-            variant="primary"
-            size="xs"
-            class="nm-stale-retry"
-            @click="retryPolling"
+          <!-- UX-108：失败时保留最后一次快照，明确提示数据可能过期，可手动重试 -->
+          <div
+            v-if="consecutiveFailures > 0"
+            class="nm-stale-banner"
+            :class="{ warn: pollFailed }"
+            role="alert"
           >
-            {{ t('newCommon.retry') }}
-          </LtButton>
-        </div>
+            <span class="nm-stale-text">
+              {{
+                pollFailed
+                  ? t('newMonitor.staleBanner', { count: consecutiveFailures })
+                  : t('newMonitor.retrying')
+              }}
+            </span>
+            <span class="nm-stale-time">{{
+              t('newCommon.lastUpdated', { time: formatTime(selectedData.lastUpdate) })
+            }}</span>
+            <LtButton
+              v-if="pollFailed"
+              variant="primary"
+              size="xs"
+              class="nm-stale-retry"
+              @click="retryPolling"
+            >
+              {{ t('newCommon.retry') }}
+            </LtButton>
+          </div>
 
-        <div v-if="isAndroidPlatform && selectedRunning" class="nm-traffic">
-          <div class="nm-traffic-card">
-            <span class="nm-traffic-label">{{ t('newMonitor.totalUpload') }}</span>
-            <strong class="nm-traffic-value">{{ formatBytes(selectedData.txTotal) }}</strong>
+          <div v-if="isAndroidPlatform && selectedRunning" class="nm-traffic">
+            <div class="nm-traffic-card">
+              <span class="nm-traffic-label">{{ t('newMonitor.totalUpload') }}</span>
+              <strong class="nm-traffic-value">{{ formatBytes(selectedData.txTotal) }}</strong>
+            </div>
+            <div class="nm-traffic-card">
+              <span class="nm-traffic-label">{{ t('newMonitor.totalDownload') }}</span>
+              <strong class="nm-traffic-value">{{ formatBytes(selectedData.rxTotal) }}</strong>
+            </div>
           </div>
-          <div class="nm-traffic-card">
-            <span class="nm-traffic-label">{{ t('newMonitor.totalDownload') }}</span>
-            <strong class="nm-traffic-value">{{ formatBytes(selectedData.rxTotal) }}</strong>
-          </div>
-        </div>
 
-        <div
-          v-if="!isAndroidPlatform && selectedRunning && selectedData.peerList.length > 0"
-          class="nm-peer-summary"
-        >
-          <div class="nm-peer-stat">
-            <span class="nm-ps-num">{{ formatBytes(selectedData.txTotal) }}</span>
-            <span class="nm-ps-lbl">{{ t('newMonitor.totalUpload') }}</span>
+          <div
+            v-if="!isAndroidPlatform && selectedRunning && selectedData.peerList.length > 0"
+            class="nm-peer-summary"
+          >
+            <div class="nm-peer-stat">
+              <span class="nm-ps-num">{{ formatBytes(selectedData.txTotal) }}</span>
+              <span class="nm-ps-lbl">{{ t('newMonitor.totalUpload') }}</span>
+            </div>
+            <div class="nm-peer-stat">
+              <span class="nm-ps-num">{{ formatBytes(selectedData.rxTotal) }}</span>
+              <span class="nm-ps-lbl">{{ t('newMonitor.totalDownload') }}</span>
+            </div>
+            <div class="nm-peer-stat">
+              <span class="nm-ps-num">{{ selectedData.avgLatency }}</span>
+              <span class="nm-ps-lbl">{{ t('newMonitor.avgLatency') }}</span>
+            </div>
+            <div class="nm-peer-stat">
+              <span class="nm-ps-num">{{ selectedData.peerList.length }}</span>
+              <span class="nm-ps-lbl">{{ t('newMonitor.peerNodes') }}</span>
+            </div>
           </div>
-          <div class="nm-peer-stat">
-            <span class="nm-ps-num">{{ formatBytes(selectedData.rxTotal) }}</span>
-            <span class="nm-ps-lbl">{{ t('newMonitor.totalDownload') }}</span>
-          </div>
-          <div class="nm-peer-stat">
-            <span class="nm-ps-num">{{ selectedData.avgLatency }}</span>
-            <span class="nm-ps-lbl">{{ t('newMonitor.avgLatency') }}</span>
-          </div>
-          <div class="nm-peer-stat">
-            <span class="nm-ps-num">{{ selectedData.peerList.length }}</span>
-            <span class="nm-ps-lbl">{{ t('newMonitor.peerNodes') }}</span>
-          </div>
-        </div>
 
-        <NodeTable :node-info="selectedData.nodeInfo" />
+          <NodeTable :node-info="selectedData.nodeInfo" />
+        </template>
+
+        <!-- 已选中但尚未拿到快照：明确区分加载中 / 未运行 / 从未成功，避免空白误导 -->
+        <template v-if="!selectedData">
+          <MonitorHeader
+            :name="selectedConfig?.configFileName"
+            :running="selectedRunning"
+            :show-back="!isAndroidPlatform"
+            :show-status="false"
+            @back="closeMonitorDetail"
+          />
+          <div class="nm-state">
+            <template v-if="!selectedRunning">
+              <span class="nm-state-icon">○</span>
+              <p class="nm-state-title">{{ t('newMonitor.emptyNoRunning') }}</p>
+              <span class="nm-empty-desc">{{ t('newMonitor.emptyNoRunningDesc') }}</span>
+              <LtButton
+                variant="primary"
+                :size="isAndroidPlatform ? 'lg' : 'md'"
+                class="nm-empty-cta"
+                @click="goConfigPage"
+                >{{ t('newCommon.goConfig') }}</LtButton
+              >
+            </template>
+            <template v-else-if="pollFailed">
+              <span class="nm-state-icon">!</span>
+              <p class="nm-state-title">{{ t('newMonitor.fetchFailed') }}</p>
+              <span class="nm-empty-desc">{{ t('newMonitor.fetchFailedDesc') }}</span>
+              <LtButton
+                variant="primary"
+                :size="isAndroidPlatform ? 'lg' : 'md'"
+                class="nm-empty-cta"
+                @click="retryPolling"
+                >{{ t('newCommon.retry') }}</LtButton
+              >
+            </template>
+            <template v-else>
+              <span class="nm-state-spinner" aria-hidden="true"></span>
+              <p class="nm-state-title">{{ t('newMonitor.loadingData') }}</p>
+            </template>
+          </div>
+        </template>
       </div>
 
-      <div class="nm-side-col">
+      <div v-if="selectedData" class="nm-side-col">
         <!-- 5.16：趋势（固定点距的速率/延迟曲线，折叠） -->
         <details class="nm-trend-collapse" open>
           <summary class="nm-trend-summary">
@@ -187,47 +236,7 @@
       </div>
     </div>
 
-    <!-- 已选中但尚未拿到快照：明确区分加载中 / 未运行 / 从未成功，避免空白误导 -->
-    <div class="nm-right" v-else-if="selectedConfig" v-scroll-fade>
-      <MonitorHeader
-        :name="selectedConfig.configFileName"
-        :running="selectedRunning"
-        :show-back="!isAndroidPlatform"
-        :show-status="false"
-        @back="closeMonitorDetail"
-      />
-      <div class="nm-state">
-        <template v-if="!selectedRunning">
-          <span class="nm-state-icon">○</span>
-          <p class="nm-state-title">{{ t('newMonitor.emptyNoRunning') }}</p>
-          <span class="nm-empty-desc">{{ t('newMonitor.emptyNoRunningDesc') }}</span>
-          <LtButton
-            variant="primary"
-            :size="isAndroidPlatform ? 'lg' : 'md'"
-            class="nm-empty-cta"
-            @click="goConfigPage"
-            >{{ t('newCommon.goConfig') }}</LtButton
-          >
-        </template>
-        <template v-else-if="pollFailed">
-          <span class="nm-state-icon">!</span>
-          <p class="nm-state-title">{{ t('newMonitor.fetchFailed') }}</p>
-          <span class="nm-empty-desc">{{ t('newMonitor.fetchFailedDesc') }}</span>
-          <LtButton
-            variant="primary"
-            :size="isAndroidPlatform ? 'lg' : 'md'"
-            class="nm-empty-cta"
-            @click="retryPolling"
-            >{{ t('newCommon.retry') }}</LtButton
-          >
-        </template>
-        <template v-else>
-          <span class="nm-state-spinner" aria-hidden="true"></span>
-          <p class="nm-state-title">{{ t('newMonitor.loadingData') }}</p>
-        </template>
-      </div>
-    </div>
-
+    <!-- 未选中实例：Android 给出空态与去配置入口，桌面提示选择配置 -->
     <div class="nm-right" v-else v-scroll-fade>
       <!-- Android：无运行配置时给出空态与去配置入口 -->
       <template v-if="isAndroidPlatform">
@@ -716,8 +725,8 @@ onUnmounted(() => {
 
 .nm-android-chip {
   display: inline-flex;
-  min-height: 36px;
-  padding: 0 14px;
+  min-height: 48px;
+  padding: 0 var(--theme-space-4);
   font-family: var(--theme-font-body);
   font-size: 13px;
   color: var(--theme-text-secondary);

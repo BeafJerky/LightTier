@@ -49,4 +49,15 @@ describe('resolveAndroidMonitorTarget', () => {
   it('无运行实例返回 undefined', () => {
     expect(resolveAndroidMonitorTarget([], 'a.toml', 'a.toml')).toBeUndefined()
   })
+  it('?name= 未命中运行实例时回退到上次选中的运行实例', () => {
+    expect(resolveAndroidMonitorTarget(running, 'stopped.toml', 'b.toml')?.configFileName).toBe(
+      'b.toml'
+    )
+  })
+  it('?name= 指向已停止配置时落到运行实例（与桌面 resolveMonitorTarget 分叉）', () => {
+    // Android：目标必须运行中，深链指向已停止配置时改选另一个运行实例
+    expect(resolveAndroidMonitorTarget([runningOffice], 'home', '')?.configFileName).toBe('office')
+    // 桌面：深链允许停留在已停止配置的详情（展示未运行状态）
+    expect(resolveMonitorTarget([home, office], [runningOffice], 'home', '', true)).toEqual(home)
+  })
 })
