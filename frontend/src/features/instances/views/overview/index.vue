@@ -14,13 +14,14 @@
       <!-- 安卓：连接状态优先，配置列表作为切换入口 -->
       <OverviewHero
         v-if="displayList.length > 0"
-        :active="!!activeConfig"
-        :virtual-ip="activeConfig?.virtualIp"
+        :active="!!primaryRunning"
+        :virtual-ip="heroVirtualIp"
         :caption="quickConnectCaption"
         :name="heroConfig?.configFileName"
         :description="heroDescription"
-        :node-count="activeSummary?.nodeCount"
-        :avg-latency="activeSummary?.avgLatency"
+        :node-count="aggregate.nodeCount ?? undefined"
+        :avg-latency="aggregate.avgLatency ?? undefined"
+        :stop-label="runningConfigs.length > 1 ? t('newOverview.stopAll') : undefined"
         :running-count="runningCount"
         :stopped-count="stoppedCount"
         :total-count="totalCount"
@@ -175,9 +176,13 @@
  *
  * 核心职责：展示各配置的运行状态与监控摘要（5.2 monitorSummary），提供启动/停止入口。
  * 启动链路（与 config-view 的差异）：入队串行启动（useStartQueue）→ 端口冲突预检
- * → Android 单实例“停旧起新”→ autoMetric 记录 → 失败回滚兜底。
+ * → Android 多网络独立启停（共享同一 VPN，启动不影响其他运行配置）→ autoMetric 记录
+ * → 失败回滚兜底。
  * 自动运行：首次加载时按持久化设置（store.autoRunNetworkSetting）自动启动指定配置。
  * 平台差异：Android 卡片展示虚拟 IP（无 PID）；桌面展示 PID。
+ * Android hero（连接卡片）聚合全部运行配置：虚拟 IP 取首个运行配置并标注 +N 个额外网络，
+ * 节点数/延迟跨网络汇总（任一运行配置摘要未就绪时整体显示占位符），多个运行配置时停止按钮
+ * 变为「停止全部」。
  */
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -194,7 +199,11 @@ import { isTauri } from '@tauri-apps/api/core'
 import { applyExitRouteFromFile } from '@/shared/platform/routeUtil'
 import { useInstanceActions } from '@/shared/composables/useInstanceActions'
 import { useRunningListSync } from '@/shared/composables/useRunningListSync'
-import { pickAutoRunTarget } from '@/features/instances/lib/autoRunTarget'
+import { useTrendBuffer } from '@/shared/composables/useTrendBuffer'
+import { pickAutoRunTargets } from '@/features/instances/lib/autoRunTarget'
+import { sleep } from '@/shared/platform/sysUtil'
+import { aggregateRunningStats } from '@/features/instances/lib/runningAggregate'
+import { stopMobileVpn, vpnMemberState } from '@/shared/platform/mobileVpn'
 import OverviewHeader from './OverviewHeader.vue'
 import OverviewHero from './OverviewHero.vue'
 import ConfigCard from './ConfigCard.vue'
@@ -253,42 +262,88 @@ const summaryMap = computed(() => easyTierStore.monitorSummaryMap)
 const displayList = computed(() => {
   const runningSet = new Set(easyTierStore.runningList.map((r) => r.configFileName))
   const runMap = new Map(easyTierStore.runningList.map((r) => [r.configFileName, r]))
-  return easyTierStore.configList.map((c) => ({
-    ...c,
-    running: runningSet.has(c.configFileName),
-    pid: runMap.get(c.configFileName)?.pid,
-    // Android：实例虚拟 IP（桌面恒为 undefined）
-    virtualIp: runMap.get(c.configFileName)?.virtualIp,
-    serviceName: runMap.get(c.configFileName)?.serviceName,
-    // 端口冲突定位：非空时卡片描红闪烁（conflictMap 由启动预检写入）
-    conflictPorts: conflictMap.value[c.configFileName] || []
-  }))
+  const rejectedMap = new Map(vpnMemberState.rejected.map((item) => [item.instanceId, item]))
+  return easyTierStore.configList.map((c) => {
+    const run = runMap.get(c.configFileName)
+    const rejected = run?.instanceId ? rejectedMap.get(run.instanceId) : undefined
+    return {
+      ...c,
+      running: runningSet.has(c.configFileName),
+      pid: run?.pid,
+      instanceId: run?.instanceId,
+      // Android：实例虚拟 IP（桌面恒为 undefined）
+      virtualIp: run?.virtualIp,
+      serviceName: run?.serviceName,
+      // 运行但被内核拒绝接入共享 TUN（如网段重叠）
+      vpnRejected: !!rejected,
+      vpnRejectedReason: rejected?.message,
+      vpnRejectedDetail: rejected?.detail,
+      // 端口冲突定位：非空时卡片描红闪烁（conflictMap 由启动预检写入）
+      conflictPorts: conflictMap.value[c.configFileName] || []
+    }
+  })
 })
 
-// Android 单实例：同一时刻至多一个运行中配置，作为顶部连接卡片的主对象
-const activeConfig = computed(() => displayList.value.find((c) => c.running) || null)
+// Android 多网络：多个配置可同时运行（共享同一 VPN），hero 以首个运行配置为主对象并聚合其余配置
+const runningConfigs = computed(() => displayList.value.filter((c) => c.running))
+// hero 主对象优先取已接入 VPN 的实例：被网段冲突拒绝的成员不应代表"已连接"状态
+const primaryRunning = computed(() => {
+  const attached = new Set(vpnMemberState.attachedIds)
+  return (
+    runningConfigs.value.find((c) => c.instanceId && attached.has(c.instanceId)) ||
+    runningConfigs.value[0] ||
+    null
+  )
+})
+const rejectedCount = computed(() => vpnMemberState.rejected.length)
+const runningNames = computed(() => runningConfigs.value.map((c) => c.configFileName))
+const aggregate = computed(() => aggregateRunningStats(runningNames.value, summaryMap.value))
+// 摘要完整性：任一运行配置还没有摘要时聚合值全为 null，hero 显示占位符并提示待获取
+const aggregatePending = computed(
+  () => runningNames.value.length > 0 && !runningNames.value.every((name) => summaryMap.value[name])
+)
 const lastUsedName = computed(() => easyTierStore.lastRunConfig?.configFileName || '')
 // 未连接时的推荐配置：优先上次使用，其次列表首项
 const quickConnectConfig = computed(() => {
-  if (activeConfig.value) return activeConfig.value
+  if (primaryRunning.value) return primaryRunning.value
   return (
     displayList.value.find((c) => c.configFileName === lastUsedName.value) ||
     displayList.value[0] ||
     null
   )
 })
-const heroConfig = computed(() => activeConfig.value || quickConnectConfig.value)
+const heroConfig = computed(() => primaryRunning.value || quickConnectConfig.value)
 const quickConnectCaption = computed(() =>
   quickConnectConfig.value?.configFileName === lastUsedName.value
     ? t('newOverview.lastUsed')
     : t('newOverview.recommended')
 )
+// hero 主对象（首个运行配置）的单独摘要：仅用于判断「已连接但摘要未就绪」
 const activeSummary = computed(() =>
-  activeConfig.value ? summaryMap.value[activeConfig.value.configFileName] : undefined
+  primaryRunning.value ? summaryMap.value[primaryRunning.value.configFileName] : undefined
 )
+// 多网络时虚拟 IP 只展示主网络并标注额外网络数（各网络地址不同，无法合并成单个地址）
+const heroVirtualIp = computed(() => {
+  if (!primaryRunning.value?.virtualIp) return undefined
+  const extra = runningConfigs.value.length - 1
+  return extra > 0 ? `${primaryRunning.value.virtualIp} +${extra}` : primaryRunning.value.virtualIp
+})
 const heroDescription = computed(() => {
-  if (!activeConfig.value) return t('newOverview.connectHint')
-  return activeSummary.value ? t('newOverview.connectedHint') : t('newOverview.summaryPending')
+  if (!primaryRunning.value) return t('newOverview.connectHint')
+  const rejectedHint =
+    rejectedCount.value > 0
+      ? ` · ${t('newOverview.vpnRejectedHint', { n: rejectedCount.value })}`
+      : ''
+  if (runningConfigs.value.length > 1) {
+    const hint = t('newOverview.multiRunningHint', { n: runningConfigs.value.length })
+    // 摘要未齐（Android 只轮询首个实例）：附带待获取提示，避免把占位符当成真实数据
+    const text = aggregatePending.value ? `${hint} · ${t('newOverview.summaryPending')}` : hint
+    return `${text}${rejectedHint}`
+  }
+  return (
+    (activeSummary.value ? t('newOverview.connectedHint') : t('newOverview.summaryPending')) +
+    rejectedHint
+  )
 })
 
 // 队列提示：正在启动的配置名与剩余排队数
@@ -308,10 +363,12 @@ const clearConflictTimer = () => {
 
 const { updateRunningList } = useRunningListSync()
 
-// 启动/停止链路（预检、Android 停旧起新、失败回滚与清理由 useInstanceActions 统一实现）
+// 启动/停止链路（预检、失败回滚与清理由 useInstanceActions 统一实现）
 const { startInstance, stopInstance } = useInstanceActions({
   confirm: showConfirm,
   compatMessageKey: 'newOverview.compatBlockConfirm',
+  // Android 上 checkPortConflicts 恒返回空（进程内内核无进程表，见 coreApi），此项为空操作；
+  // 手工写入 listeners 造成的冲突由内核启动报错兜底（已接受限制）。
   portConflictCheck: true,
   onPortConflict: (occupied) => {
     conflictMap.value = { ...conflictMap.value, ...occupied }
@@ -358,7 +415,7 @@ const goConfigDetail = (item: RunningItem) => {
 }
 const goMonitorDetail = (item: RunningItem) => {
   // 桌面监控页可切换实例，带入 ?name= 定位点击的运行实例；
-  // Android 单实例由监控页自动跟随当前运行配置
+  // Android 监控页无 ?name=，按运行态自动对齐选中实例（多网络时在页内切换）
   router.push(
     isAndroidPlatform
       ? { name: 'NewMonitor' }
@@ -372,11 +429,51 @@ const toggleConfig = (item: RunningItem & { running: boolean }) => {
 const connectHero = () => {
   if (quickConnectConfig.value) void startAction(quickConnectConfig.value)
 }
-const stopHero = () => {
-  if (activeConfig.value) void stopAction(activeConfig.value)
+// 断开：仅一个运行配置时停该配置；多网络时确认后一次停止全部实例并拆除共享 VPN
+const stopHero = async () => {
+  if (!runningConfigs.value.length) return
+  if (runningConfigs.value.length === 1) {
+    await stopAction(runningConfigs.value[0])
+    return
+  }
+  const confirmed = await showConfirm(
+    t('newOverview.stopAllTitle'),
+    t('newOverview.stopAllConfirm', { n: runningConfigs.value.length })
+  )
+  if (!confirmed) return
+  // 先取快照：随后 runningList 会被清空，逐个配置名是清理趋势缓冲的唯一依据
+  const stoppedNames = runningNames.value
+  const nativeRuntime = isTauri()
+  let ok: boolean
+  if (nativeRuntime) {
+    ok = await stopMobileVpn()
+  } else {
+    // 浏览器 Mock（?platform=android 布局验收）没有 Tauri 运行时，
+    // stopMobileVpn 内的 invoke 会抛错：退回逐个走 stopInstance 的降级实现。
+    // stopInstance 已逐项提示成功/失败，这里不再补一次汇总 toast，避免重复弹窗。
+    try {
+      const targets = [...runningConfigs.value]
+      const results = await Promise.all(targets.map((item) => stopAction(item)))
+      ok = results.every(Boolean)
+    } catch {
+      ok = false
+    }
+  }
+  if (ok) {
+    stoppedNames.forEach((name) => easyTierStore.removeRunningList(name))
+    await updateRunningList({ force: true })
+    // 趋势缓冲是模块级 Map 且无 TTL，不清理会让下次打开监控时拼入上一轮采样点
+    const { clearTrend } = useTrendBuffer()
+    stoppedNames.forEach((name) => clearTrend(name))
+    if (nativeRuntime) toast(t('newCommon.stoppedSuccess'), 'success')
+  } else {
+    // 可能只停了一部分：先按后端真实运行态重同步，再提示失败
+    await updateRunningList({ force: true })
+    toast(t('newCommon.stoppedFail'), 'error')
+  }
 }
 const openHeroMonitor = () => {
-  if (activeConfig.value) goMonitorDetail(activeConfig.value)
+  if (primaryRunning.value) goMonitorDetail(primaryRunning.value)
 }
 const openHeroConfig = () => {
   if (quickConnectConfig.value) goConfigDetail(quickConnectConfig.value)
@@ -408,18 +505,33 @@ onMounted(async () => {
       if (easyTierStore.runningList.length > 0) return
 
       // 确定要自动运行的配置：显式指定 > 会话结束时仍在运行者 > 上次运行/选择/首项
-      const targetFileName =
-        pickAutoRunTarget({
+      // Android 多网络：恢复会话结束时仍在运行的全部配置（按钮/设备只共用一个 VPN）
+      const targets = pickAutoRunTargets(
+        {
           configured: easyTierStore.autoRunConfigName,
           lastSessionRunning,
           available: easyTierStore.configList.map((c) => c.configFileName)
-        }) || easyTierStore.getLastRunConfigName()
-      if (!targetFileName) return
+        },
+        isAndroidPlatform
+      )
+      const fallback = easyTierStore.getLastRunConfigName()
+      const names = targets.length ? targets : fallback ? [fallback] : []
+      const items = names
+        .map((name) => easyTierStore.configList.find((c) => c.configFileName === name))
+        .filter((item): item is NonNullable<typeof item> => !!item)
+      if (!items.length) return
 
-      const target = easyTierStore.configList.find((c) => c.configFileName === targetFileName)
-      if (target) {
-        toast(t('newOverview.autoRunning'), 'success', 3000)
-        await startAction(target, { auto: true })
+      toast(
+        items.length > 1
+          ? t('newOverview.autoRunningMulti', { n: items.length })
+          : t('newOverview.autoRunning'),
+        'success',
+        3000
+      )
+      for (let i = 0; i < items.length; i++) {
+        await startAction(items[i], { auto: true })
+        // 逐个启动，给内核/VPN 归一留出间隔（与 agent 恢复多实例一致）
+        if (i < items.length - 1) await sleep(1500)
       }
     } catch (e) {
       console.warn('[AutoRun] 自动运行失败:', e)

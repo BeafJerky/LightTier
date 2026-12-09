@@ -7,10 +7,12 @@
  */
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { DEFAULT_CORE_VERSION } from '@/entities/kernel/kernelCompat'
+import type { BindPort } from '@/entities/config/portBindings'
 import { useMockData } from '@/shared/platform/mockData'
 import { isAndroid } from './platformUtil'
 import { startMobileVpn, stopMobileVpn, type RunningInstance } from './mobileVpn'
 import { t } from '@/shared/i18n/t'
+import { info, warn } from '@tauri-apps/plugin-log'
 
 /** 非 Android 实现（Tauri 桌面走 shellUtil，浏览器走 mock；由 useMockData 分发） */
 let baseImpl: ReturnType<typeof useMockData> | null = null
@@ -36,8 +38,8 @@ const desktopRpcPortal = (item: RunningItem): string =>
   (item.rpcPortal || '127.0.0.1:15888').replace('0.0.0.0', '127.0.0.1')
 
 /**
- * 启动配置（Android：内核实例 + VPN 接管；桌面：拉起 easytier-core 子进程）
- * Android 单实例约束（停旧起新与二次确认）由调用方负责
+ * 启动配置（Android：内核实例 + 共享 VPN 接管；桌面：拉起 easytier-core 子进程）
+ * Android 多实例模型：各配置独立启停，启动不影响其他运行中的配置
  */
 export const startConfig = async (fileName: string): Promise<void> => {
   // ?platform=android 浏览器预览无 Tauri 运行时，回退 mock 实现
@@ -58,7 +60,8 @@ export const startConfig = async (fileName: string): Promise<void> => {
  */
 export const stopConfig = async (item: RunningItem): Promise<boolean> => {
   if (isAndroid() && isTauri()) {
-    return await stopMobileVpn(true)
+    // 多实例模型：只停这份配置的实例，共享 TUN 由 reconcile 按剩余成员重建
+    return await stopMobileVpn(item.configFileName)
   }
   // 持久化恢复的记录会清空 PID（PID 可能已被系统复用）：按配置名重新扫描定位真实进程
   if (!item.pid || !Number.isInteger(item.pid) || item.pid <= 0) {
@@ -94,7 +97,7 @@ export const getRunningList = async (configNames: string[]): Promise<RunningItem
 /** 查询节点信息（与 `easytier-cli --output json node` 结构一致） */
 export const queryNode = async (item: RunningItem): Promise<any> => {
   if (isAndroid()) {
-    // Android 单实例模型：instance_id 可省略（Rust 侧自动选择唯一实例）
+    // Android 多实例：instance_id 指定目标实例；缺省时 Rust 侧回退到首个运行中实例
     const args = item.instanceId ? { instance_id: item.instanceId } : {}
     return await invoke('query_node', args)
   }
@@ -119,10 +122,62 @@ export const queryPeer = async (item: RunningItem): Promise<any[] | null> => {
   return Array.isArray(parsed) ? parsed : null
 }
 
-/** 启动前端口冲突预检（Android 单实例模型无并行配置，恒无冲突） */
+/**
+ * 启动前端口冲突预检
+ *
+ * Android（已接受限制）：进程内多实例共享同一 VPN，但引导式配置默认 role=client，
+ * `buildGuidedToml` 只写 peer、不写 listeners（并强制 bind_device=false），客户端配置
+ * 没有入站监听端口，因此这类配置恒无冲突——预检在 Android 上直接返回空，属空操作。
+ * 手工编辑 TOML 写入 listeners 的配置仍可能与运行实例冲突，这类冲突不做预检，由内核
+ * 启动报错暴露（`crates/android` 的 `start_instance` 返回 Err / `list_instances.error_msg`，
+ * 前端在启动失败提示中带上内核详情）。
+ */
 export const checkPortConflicts = async (fileName: string): Promise<PortConflict[]> => {
+  // 浏览器 Mock 的 android 布局预览没有 Tauri 运行时，跳过预检
+  if (isAndroid() && isTauri()) return checkAndroidPortConflicts(fileName)
   if (isAndroid()) return []
   return base().checkPortConflicts(fileName)
+}
+
+/** Android 多实例：从运行中配置与本配置的 TOML 计算本地绑定端口冲突 */
+const checkAndroidPortConflicts = async (fileName: string): Promise<PortConflict[]> => {
+  try {
+    const { collectBindPorts, findPortConflicts } = await import('@/entities/config/portBindings')
+    // 与兼容预检一致：走平台分发的读取（Android 读 appData/config，桌面/Mock 各自实现）
+    const { readFileContent } = useMockData()
+    const { CONFIG_PATH } = await import('@/shared/constants/easytier')
+    const toml = await import('smol-toml')
+
+    const instances = await invoke<RunningInstance[]>('list_instances')
+    const others = instances.filter(
+      (item) => item.running && item.config_file && item.config_file !== fileName
+    )
+    info(`端口预检:${fileName} 运行实例=${instances.length} 其他运行=${others.length}`)
+    if (!others.length) return []
+
+    const targetRaw = (await readFileContent(`${CONFIG_PATH}/${fileName}`)) as string
+    const targetPorts = collectBindPorts(toml.parse(targetRaw))
+    info(`端口预检:${fileName} 目标端口=${JSON.stringify(targetPorts)}`)
+    if (!targetPorts.length) return []
+
+    const running: { configFile: string; ports: BindPort[] }[] = []
+    for (const item of others) {
+      try {
+        const raw = (await readFileContent(`${CONFIG_PATH}/${item.config_file}`)) as string
+        const ports = collectBindPorts(toml.parse(raw))
+        info(`端口预检:${item.config_file} 端口=${JSON.stringify(ports)}`)
+        running.push({ configFile: item.config_file!, ports })
+      } catch (e: any) {
+        warn(`端口预检读取失败:${item.config_file}:${JSON.stringify(e)}`)
+      }
+    }
+    const conflicts = findPortConflicts(targetPorts, running)
+    info(`端口预检:${fileName} 冲突=${JSON.stringify(conflicts)}`)
+    return conflicts
+  } catch (e: any) {
+    warn(`端口预检失败:${fileName}:${JSON.stringify(e)}`)
+    return []
+  }
 }
 
 /** 内核版本（Android：内置内核编译版本；桌面：easytier-cli -V；浏览器 mock：默认稳定版本） */

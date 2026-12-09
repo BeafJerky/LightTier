@@ -1,14 +1,14 @@
-//! 实例生命周期：启动、停止与列出运行中实例。
-//!
-//! 受系统单 VPN 限制采用单实例模型：启动新配置前自动停掉旧实例。
+//! 实例生命周期：多实例启动、停止与列举。
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use easytier::common::config::{ConfigFileControl, ConfigLoader, TomlConfigLoader};
+use easytier::common::config::{
+    config_file_control_from_path, load_toml_config_from_path, ConfigLoader,
+};
 use easytier::common::global_ctx::GlobalCtxEvent;
-use easytier::instance_manager::NetworkInstanceManager;
+use easytier::instance::factory::{subscribe_native_instance_event, NativeInstanceManager};
 
 use once_cell::sync::Lazy;
 use serde::Serialize;
@@ -30,19 +30,16 @@ fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| format!("failed to resolve app data dir: {e}"))
 }
 
-/// 订阅实例事件（DHCP 虚拟 IP / 代理网段变化），推送给前端更新 VPN 配置。
+/// 订阅实例事件（DHCP 虚拟 IP / 代理网段变化），推送给前端触发 VPN reconcile。
 fn subscribe_instance_events(
     app: AppHandle,
-    instance_manager: &Arc<NetworkInstanceManager>,
+    instance_manager: &Arc<NativeInstanceManager>,
     instance_id: Uuid,
 ) {
-    let Some(instance) = instance_manager
-        .iter()
-        .find(|item| *item.key() == instance_id)
-    else {
+    let Some(instance) = instance_manager.instance(instance_id) else {
         return;
     };
-    let Some(mut event_receiver) = instance.value().subscribe_event() else {
+    let Some(mut event_receiver) = subscribe_native_instance_event(instance.as_ref()) else {
         return;
     };
 
@@ -50,15 +47,27 @@ fn subscribe_instance_events(
         let instance_id_str = instance_id.to_string();
         loop {
             match event_receiver.recv().await {
-                Ok(GlobalCtxEvent::DhcpIpv4Changed(_, _)) => {
+                Ok(GlobalCtxEvent::DhcpIpv4Changed(_, _))
+                | Ok(GlobalCtxEvent::DhcpIpv4Conflicted(_)) => {
                     let _ = app.emit("dhcp_ip_changed", &instance_id_str);
                 }
                 Ok(GlobalCtxEvent::ProxyCidrsUpdated(_, _)) => {
                     let _ = app.emit("proxy_cidrs_updated", &instance_id_str);
                 }
+                // IPv6 / 公网地址变化同样改变共享 TUN 的地址/路由集合
+                Ok(
+                    GlobalCtxEvent::DhcpIpv6Changed(_, _)
+                    | GlobalCtxEvent::DhcpIpv6Conflicted(_)
+                    | GlobalCtxEvent::PublicIpv6Changed(_, _)
+                    | GlobalCtxEvent::PublicIpv6RoutesUpdated(_, _),
+                ) => {
+                    let _ = app.emit("vpn_members_changed", &instance_id_str);
+                }
                 Ok(_) => {}
                 Err(broadcast::error::RecvError::Closed) => break,
                 Err(broadcast::error::RecvError::Lagged(_)) => {
+                    // 事件被丢弃时主动触发一次归一，避免前端错过地址/路由变化
+                    let _ = app.emit("vpn_members_changed", &instance_id_str);
                     event_receiver = event_receiver.resubscribe();
                 }
             }
@@ -66,7 +75,7 @@ fn subscribe_instance_events(
     });
 }
 
-/// 启动一个配置（单实例模型：启动前自动停掉旧实例）。
+/// 启动一个配置（多实例模型：不再自动停止其他实例）。
 pub async fn start_instance(app: AppHandle, config_file: String) -> Result<String, String> {
     // 仅接受纯文件名，避免路径穿越
     let file_name = std::path::Path::new(&config_file)
@@ -80,26 +89,23 @@ pub async fn start_instance(app: AppHandle, config_file: String) -> Result<Strin
         return Err(format!("config file not found: {}", config_path.display()));
     }
 
-    let config = TomlConfigLoader::new(&config_path).map_err(|e| e.to_string())?;
+    let config = load_toml_config_from_path(&config_path).map_err(|e| e.to_string())?;
     let instance_id = config.get_id();
 
     let instance_manager = instance_manager().await?;
-
-    let stale = instance_manager.list_network_instance_ids();
-    if !stale.is_empty() {
-        log::info!(
-            "stopping {} stale instance(s) before starting new one",
-            stale.len()
-        );
+    // 对齐上游 overwrite 语义：同一配置的 TOML instance_id 稳定不变，启动失败的实例会
+    // 以 Stopped 状态残留在管理器里；不先删除的话重试会直接返回 AlreadyExists。
+    if instance_manager.instance(instance_id).is_some() {
+        log::info!("instance {instance_id} already exists, removing before restart");
         instance_manager
-            .delete_network_instance(stale)
+            .delete_network_instances([instance_id])
+            .await
             .map_err(|e| e.to_string())?;
-        INSTANCE_CONFIG_FILES.write().await.clear();
+        INSTANCE_CONFIG_FILES.write().await.remove(&instance_id);
     }
-
-    let control = ConfigFileControl::from_path(config_path).await;
+    let control = config_file_control_from_path(config_path).await;
     instance_manager
-        .run_network_instance(config, true, control)
+        .run_network_instance(config, control)
         .map_err(|e| e.to_string())?;
 
     INSTANCE_CONFIG_FILES
@@ -118,7 +124,7 @@ pub async fn stop_instance(instance_id: Option<String>) -> Result<(), String> {
     let instance_manager = instance_manager().await?;
     let ids = match instance_id {
         Some(raw) => vec![Uuid::parse_str(&raw).map_err(|e| format!("invalid instance id: {e}"))?],
-        None => instance_manager.list_network_instance_ids(),
+        None => instance_manager.instance_ids(),
     };
 
     if ids.is_empty() {
@@ -126,7 +132,8 @@ pub async fn stop_instance(instance_id: Option<String>) -> Result<(), String> {
     }
 
     instance_manager
-        .delete_network_instance(ids.clone())
+        .delete_network_instances(ids.clone())
+        .await
         .map_err(|e| e.to_string())?;
 
     let mut files = INSTANCE_CONFIG_FILES.write().await;
@@ -147,9 +154,11 @@ pub struct InstanceInfo {
     /// "10.126.126.1/24"，实例未就绪时为 None。
     pub virtual_ipv4: Option<String>,
     pub error_msg: Option<String>,
+    /// 配置 `flags.no_tun`：VPN 编排需要排除。
+    pub no_tun: bool,
 }
 
-/// 列出当前运行中的实例（单实例模型下最多一条）。
+/// 列出当前运行中的实例。
 pub async fn list_instances() -> Result<Vec<InstanceInfo>, String> {
     let instance_manager = instance_manager().await?;
     let infos = instance_manager
@@ -160,22 +169,35 @@ pub async fn list_instances() -> Result<Vec<InstanceInfo>, String> {
 
     Ok(infos
         .into_iter()
-        .map(|(id, info)| InstanceInfo {
-            instance_id: id.to_string(),
-            config_file: files.get(&id).cloned(),
-            instance_name: instance_manager.get_instance_name(&id).unwrap_or_default(),
-            network_name: instance_manager.get_network_name(&id).unwrap_or_default(),
-            running: info.running,
-            virtual_ipv4: info
-                .my_node_info
-                .as_ref()
-                .and_then(|node| node.virtual_ipv4.as_ref())
-                .and_then(|inet| {
-                    inet.address
-                        .as_ref()
-                        .map(|addr| format!("{}/{}", addr, inet.network_length))
-                }),
-            error_msg: info.error_msg,
+        .map(|(id, info)| {
+            let config = instance_manager.config(id);
+            InstanceInfo {
+                instance_id: id.to_string(),
+                config_file: files.get(&id).cloned(),
+                instance_name: config
+                    .as_ref()
+                    .map(|c| c.get_inst_name())
+                    .unwrap_or_default(),
+                network_name: config
+                    .as_ref()
+                    .map(|c| c.get_network_identity().network_name)
+                    .unwrap_or_default(),
+                no_tun: config
+                    .as_ref()
+                    .map(|c| c.get_flags().no_tun)
+                    .unwrap_or(false),
+                running: info.running,
+                virtual_ipv4: info
+                    .my_node_info
+                    .as_ref()
+                    .and_then(|node| node.virtual_ipv4.as_ref())
+                    .and_then(|inet| {
+                        inet.address
+                            .as_ref()
+                            .map(|addr| format!("{}/{}", addr, inet.network_length))
+                    }),
+                error_msg: info.error_msg,
+            }
         })
         .collect())
 }

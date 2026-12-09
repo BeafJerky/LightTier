@@ -404,7 +404,12 @@
       aria-live="polite"
     >
       <TransitionGroup name="toast">
-        <div v-for="t in toasts" :key="t.id" class="cream-toast" :class="t.type">
+        <div
+          v-for="t in toasts"
+          :key="t.id"
+          class="cream-toast"
+          :class="[t.type, { 'cream-toast-long': t.message.length > 36 }]"
+        >
           {{ t.message }}
         </div>
       </TransitionGroup>
@@ -1646,14 +1651,17 @@ onBeforeUnmount(() => {
 
 .cream-toast {
   max-width: min(560px, calc(100vw - 32px));
+
+  /* 长错误不无限撑高：超过约 6 行改为内部滚动，避免覆盖整屏 */
+  max-height: min(40vh, 320px);
   padding: var(--theme-space-3) var(--theme-space-6);
+  overflow-y: auto;
   font-family: var(--theme-font-body);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.5;
   color: var(--theme-text-primary);
   text-align: center;
-  overflow-wrap: anywhere;
 
   /* 长错误/路径/镜像地址必须换行，不能横向溢出窄窗口 */
   white-space: normal;
@@ -1661,10 +1669,21 @@ onBeforeUnmount(() => {
   background: var(--theme-bg-card);
   border-radius: var(--theme-radius-pill);
   box-shadow: var(--theme-shadow-toast);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  overflow-wrap: anywhere;
 }
 
 .cream-toast.success {
   border: 1.5px solid var(--theme-color-success);
+}
+
+/* 长文案改用卡片圆角并左对齐：胶囊圆角在多行时会变成怪异的大椭圆 */
+.cream-toast-long {
+  padding-right: var(--theme-space-4);
+  padding-left: var(--theme-space-4);
+  text-align: left;
+  border-radius: var(--theme-radius-xxl);
 }
 
 .cream-toast.error {

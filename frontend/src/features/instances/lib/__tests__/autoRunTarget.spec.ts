@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickAutoRunTarget } from '../autoRunTarget'
+import { pickAutoRunTarget, pickAutoRunTargets } from '../autoRunTarget'
 
 describe('pickAutoRunTarget', () => {
   it('显式指定的配置优先于会话结束时的运行记录', () => {
@@ -50,5 +50,40 @@ describe('pickAutoRunTarget', () => {
     expect(
       pickAutoRunTarget({ configured: '', lastSessionRunning: ['已删除'], available: ['A'] })
     ).toBeUndefined()
+  })
+})
+
+describe('pickAutoRunTargets', () => {
+  it('multi=true 恢复会话结束时全部运行配置（去重并保序）', () => {
+    expect(
+      pickAutoRunTargets(
+        { configured: '', lastSessionRunning: ['A', 'B', 'A', '已删除'], available: ['A', 'B'] },
+        true
+      )
+    ).toEqual(['A', 'B'])
+  })
+
+  it('multi=false 保持单选（最近启动的一个）', () => {
+    expect(
+      pickAutoRunTargets(
+        { configured: '', lastSessionRunning: ['A', 'B'], available: ['A', 'B'] },
+        false
+      )
+    ).toEqual(['B'])
+  })
+
+  it('显式指定时只启动该配置', () => {
+    expect(
+      pickAutoRunTargets(
+        { configured: 'A', lastSessionRunning: ['A', 'B'], available: ['A', 'B'] },
+        true
+      )
+    ).toEqual(['A'])
+  })
+
+  it('无可恢复配置返回空数组', () => {
+    expect(
+      pickAutoRunTargets({ configured: '', lastSessionRunning: ['已删除'], available: ['A'] }, true)
+    ).toEqual([])
   })
 })

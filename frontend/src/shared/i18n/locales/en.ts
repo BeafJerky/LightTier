@@ -151,12 +151,20 @@ export default {
     totalConfig: 'Total configs',
     startFailCore: 'Start failed. Check the kernel configuration or logs',
     autoRunning: 'Auto-running configuration…',
+    autoRunningMulti: 'Restoring {n} running networks…',
     queueStarting: 'Starting {name}, {left} remaining in queue',
     portConflict: 'Port {port} is in use by config "{config}", skipped',
     nodes: 'peers',
-    androidSwitchTitle: 'Switch running configuration',
-    androidSwitchConfirm:
-      'Config "{current}" is running. Switching will disconnect it and start "{next}". Continue?',
+    vpnMemberRejected: '"{name}" was not attached to the VPN: {detail}',
+    vpnMemberOverlap: '"{name}" and "{other}" both use {cidr}; VPN not attached',
+    vpnMemberOverlapDetail:
+      '"{name}" and "{other}" both use {cidr}, so they cannot join the VPN together. Keep only one config for that subnet, or adjust subnet proxy/routes in one of them.',
+    vpnRejectedHint: '{n} network(s) not attached to the VPN (subnet/address conflict)',
+    vpnNotAttached: 'VPN not attached (subnet conflict)',
+    multiRunningHint: '{n} networks running over one VPN',
+    stopAll: 'Stop all',
+    stopAllTitle: 'Stop all networks',
+    stopAllConfirm: 'This disconnects all {n} running configs. Continue?',
     startFailAndroid: 'Start failed',
     androidVpnNotAttached: 'Config started; VPN not attached. Check peers or VPN permission.',
     compatBlockConfirm:
@@ -480,6 +488,7 @@ export default {
       'Config "{name}" contains fields incompatible with the current kernel and may fail to start:\n{issues}\n\nContinue anyway?'
   },
   newMonitor: {
+    runningInstances: 'Running instances',
     configNotFound: 'The instance does not exist or is no longer running',
     totalUpload: 'Total Upload',
     totalDownload: 'Total Download',
@@ -600,10 +609,6 @@ export default {
       'Virtual IP must include a prefix (e.g. 10.44.0.2/24); network/broadcast or host addresses are rejected by the kernel.',
     vpnClientGroupsUndeclared:
       'Client groups are not declared in ACL: {groups}. Declare them under Access Control > Groups & Members, otherwise the kernel rejects startup.',
-    androidListenUnsupported:
-      'The Android in-process kernel runs in client mode and cannot bind inbound listeners; existing listener entries will make startup fail. Remove them before running.',
-    androidPortForwardUnsupported:
-      'The Android in-process kernel does not support local port forwarding (it requires binding inbound ports); added rules will make startup fail.',
     androidWireguardUnsupported:
       'The Android in-process kernel does not support the WireGuard portal (it requires an inbound listener); disable it before running.',
     vpnClientGroups: 'Client groups',
@@ -849,7 +854,6 @@ export default {
     roleClientDesc: 'You already have the network name and secret from the network owner',
     roleServer: 'Create a new network',
     roleServerDesc: 'Provide an access point for other devices; requires inbound listening',
-    roleServerAndroid: 'Android cannot act as an inbound server yet',
     networkName: 'Network name',
     networkSecret: 'Network secret',
     generateSecret: 'Generate secret',

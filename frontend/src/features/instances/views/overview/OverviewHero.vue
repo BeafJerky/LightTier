@@ -46,7 +46,7 @@
         >
           <rect x="6" y="6" width="12" height="12" rx="2" />
         </svg>
-        <span>{{ t('newOverview.disconnect') }}</span>
+        <span>{{ stopLabel || t('newOverview.disconnect') }}</span>
       </LtButton>
       <LtButton
         v-else
@@ -115,6 +115,8 @@ defineProps<{
   description: string
   nodeCount?: number
   avgLatency?: string
+  /** 停止按钮文案覆盖（多网络运行时传「停止全部」；缺省「断开连接」） */
+  stopLabel?: string
   runningCount: number
   stoppedCount: number
   totalCount: number

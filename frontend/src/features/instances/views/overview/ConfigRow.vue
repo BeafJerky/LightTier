@@ -34,9 +34,21 @@
             :title="cfg.conflictPorts.join(', ')"
             >!</span
           >
+          <span
+            v-else-if="cfg.vpnRejected"
+            class="nda-row-warn"
+            :title="cfg.vpnRejectedDetail || cfg.vpnRejectedReason"
+            >!</span
+          >
         </span>
         <span class="nda-row-sub">
-          {{ cfg.running ? summaryText : t('newOverview.disconnected') }}
+          {{
+            cfg.vpnRejected
+              ? t('newOverview.vpnNotAttached')
+              : cfg.running
+                ? summaryText
+                : t('newOverview.disconnected')
+          }}
         </span>
       </span>
       <svg
