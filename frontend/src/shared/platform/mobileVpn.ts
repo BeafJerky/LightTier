@@ -78,9 +78,27 @@ const pluginListeners: PluginListener[] = []
 const eventUnlisteners: UnlistenFn[] = []
 // 成员错误摘要：同一条错误只提示一次
 let memberErrorDigest = ''
+// instance_id -> config_file：提示文案里用配置名而不是 UUID
+let configFiles = new Map<string, string>()
+// 监听注册的在途 Promise：并发/重复调用共享同一次注册，避免事件被注册两遍
+let listenersPromise: Promise<void> | null = null
 
 const toast = () => useCreamToast()
 const store = () => useEasyTierStore()
+
+/** 记录最近一次 list_instances 的 id → 配置名映射（提示文案用） */
+function rememberConfigFiles(instances: RunningInstance[]) {
+  configFiles = new Map(
+    instances
+      .filter((item): item is RunningInstance & { config_file: string } => !!item.config_file)
+      .map((item) => [item.instance_id, item.config_file])
+  )
+}
+
+/** 实例的展示名：优先配置文件名，未知时退回 id */
+function labelOf(instanceId: string) {
+  return configFiles.get(instanceId) ?? instanceId
+}
 
 function clearTimer() {
   if (reconcileTimer) {
@@ -92,7 +110,7 @@ function clearTimer() {
 /** 提示被硬性拒绝的成员（地址冲突等），按错误摘要去重 */
 function reportMembers(cfg: NativeMobileTunConfig) {
   const digest = cfg.rejected
-    .map(({ instance_id, error: reason }) => `${instance_id}: ${reason}`)
+    .map(({ instance_id, error: reason }) => `${labelOf(instance_id)}: ${reason}`)
     .sort()
     .join('\n')
   if (!digest || digest === memberErrorDigest) return
@@ -196,6 +214,11 @@ const onVpnServiceStart = async (payload: any) => {
 
 const onVpnServiceStop = () => {
   info('VPN 服务已停止')
+  // 系统回收 / 服务被杀时内核仍持有已被系统关闭的 fd：尽力解绑（对齐上游 detachTunFd），
+  // 避免下次挂载沿用失效 fd。解绑失败不阻断状态清理，失败只记日志。
+  void invoke('set_tun_fd', { fd: 0, instance_ids: null }).catch((e: any) => {
+    warn(`VPN 停止后解绑 TUN 失败:${JSON.stringify(e)}`)
+  })
   curStatus.running = false
   curStatus.target = null
   attachedIds = []
@@ -224,6 +247,7 @@ async function waitInstanceRunning(
   while (Date.now() - start < timeoutMs) {
     try {
       const list = await invoke<RunningInstance[]>('list_instances')
+      rememberConfigFiles(list)
       const instance = list.find((item) => item.instance_id === instanceId)
       if (instance?.error_msg || instance?.running) return instance
     } catch (e: any) {
@@ -241,11 +265,21 @@ async function waitInstanceRunning(
  */
 async function reconcile(gen: number) {
   if (gen !== generation) return
-  const instances = await invoke<RunningInstance[]>('list_instances')
+  let instances: RunningInstance[]
+  try {
+    instances = await invoke<RunningInstance[]>('list_instances')
+  } catch (e: any) {
+    // 查询本身失败（内核初始化中 / IPC 忙）不能就此终止归一：排程重试，否则 TUN 会停在旧目标
+    warn(`查询实例列表失败:${JSON.stringify(e)}`)
+    scheduleReconcile('list_instances_failed')
+    return
+  }
+  if (gen !== generation) return
+  rememberConfigFiles(instances)
   const { usable, waiting, failed } = pickReconcileMembers(instances)
 
   if (failed.length) {
-    const detail = failed.map(({ id, error: reason }) => `${id}: ${reason}`).join('\n')
+    const detail = failed.map(({ id, error: reason }) => `${labelOf(id)}: ${reason}`).join('\n')
     if (detail !== memberErrorDigest) {
       memberErrorDigest = detail
       toast().error(t('newOverview.startFailAndroid') + `（${detail}）`, 6000)
@@ -265,9 +299,16 @@ async function reconcile(gen: number) {
     return
   }
 
-  const cfg = await invoke<NativeMobileTunConfig>('get_mobile_tun_config', {
-    instance_ids: usable
-  })
+  let cfg: NativeMobileTunConfig
+  try {
+    cfg = await invoke<NativeMobileTunConfig>('get_mobile_tun_config', {
+      instance_ids: usable
+    })
+  } catch (e: any) {
+    warn(`合并 TUN 配置失败:${JSON.stringify(e)}`)
+    scheduleReconcile('tun_config_failed')
+    return
+  }
   if (gen !== generation) return
   reportMembers(cfg)
   if (!cfg.addresses.length) {
@@ -302,10 +343,11 @@ async function reconcile(gen: number) {
 }
 
 /** reconcile 串行队列：并发触发（事件 + 轮询）不会交叉执行 */
-function enqueue(task: () => Promise<void>) {
+function enqueue(task: () => Promise<void>): Promise<void> {
   const run = queue.catch(() => {}).then(task)
   queue = run.catch((e) => warn(`VPN reconcile 失败:${JSON.stringify(e)}`))
-  return run
+  // 返回已吞掉异常的链：调用方 `void requestVpnReconcile()` 不会留下未处理拒绝
+  return queue
 }
 
 /** 触发一次 reconcile（DHCP / 代理网段事件、启动与停止流程用） */
@@ -318,8 +360,39 @@ export function requestVpnReconcile(): Promise<void> {
 // ---------- 对外主入口 ----------
 
 /** 注册插件事件与内核事件监听（幂等，应用启动时调用） */
-export const registerMobileVpnListeners = async () => {
-  if (pluginListeners.length) return
+export const registerMobileVpnListeners = (): Promise<void> => {
+  if (!listenersPromise) {
+    listenersPromise = registerListenersOnce().catch(async (e) => {
+      // 注册失败允许下次重试，否则一次 IPC 抖动就让监听永久缺失；
+      // 先回收已注册的部分，避免重试时同一事件被监听两遍
+      await releaseMobileVpnListeners()
+      listenersPromise = null
+      throw e
+    })
+  }
+  return listenersPromise
+}
+
+/** 回收已注册的监听（失败清理与可选 teardown 共用） */
+async function releaseMobileVpnListeners() {
+  for (const listener of pluginListeners.splice(0)) {
+    try {
+      await listener.unregister()
+    } catch {
+      // 回收失败不影响重试
+    }
+  }
+  for (const unlisten of eventUnlisteners.splice(0)) {
+    try {
+      unlisten()
+    } catch {
+      // 同上
+    }
+  }
+}
+
+/** 真正的注册逻辑：并发调用共享 listenersPromise，不会重复监听 */
+async function registerListenersOnce() {
   pluginListeners.push(
     await addPluginListener('vpnservice', 'vpn_service_start', onVpnServiceStart)
   )
@@ -363,7 +436,13 @@ export const stopMobileVpn = async (configFileName?: string): Promise<boolean> =
       // 调用方可能传不带扩展名的配置名（RunningItem.configFileName），这里两种写法都认
       const exact = configFileName.endsWith('.toml') ? configFileName : `${configFileName}.toml`
       const list = await invoke<RunningInstance[]>('list_instances')
-      const target = list.find((i) => i.config_file === configFileName || i.config_file === exact)
+      rememberConfigFiles(list)
+      const matches = list.filter(
+        (i) => i.config_file === configFileName || i.config_file === exact
+      )
+      // 失败残留的 Stopped 条目与真正运行的实例可能同名（同配置重试后旧条目未清），
+      // 优先停运行中的那个，避免被死条目挡住导致停不掉
+      const target = matches.find((i) => i.running) ?? matches[0]
       if (target) await invoke('stop_instance', { instance_id: target.instance_id })
     } else {
       await stopVpnService()

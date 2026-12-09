@@ -12,7 +12,7 @@ pub fn config_dir(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|p| p.join("config"))
 }
 
-/// Android 单 VPN 限制下单实例模型，轮询更快以便启动/停止后及时反映。
+/// Android 多实例共享同一 VPN（VpnService 只有一份 TUN），轮询保持较快节奏以便启动/停止后及时反映。
 pub const SCAN_INTERVAL_MS: u64 = 5_000;
 
 /// 列出进程内运行中的实例。

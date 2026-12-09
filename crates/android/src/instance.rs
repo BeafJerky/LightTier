@@ -81,6 +81,16 @@ pub async fn start_instance(app: AppHandle, config_file: String) -> Result<Strin
     let instance_id = config.get_id();
 
     let instance_manager = instance_manager().await?;
+    // 对齐上游 overwrite 语义：同一配置的 TOML instance_id 稳定不变，启动失败的实例会
+    // 以 Stopped 状态残留在管理器里；不先删除的话重试会直接返回 AlreadyExists。
+    if instance_manager.instance(instance_id).is_some() {
+        log::info!("instance {instance_id} already exists, removing before restart");
+        instance_manager
+            .delete_network_instances([instance_id])
+            .await
+            .map_err(|e| e.to_string())?;
+        INSTANCE_CONFIG_FILES.write().await.remove(&instance_id);
+    }
     let control = config_file_control_from_path(config_path).await;
     instance_manager
         .run_network_instance(config, control)

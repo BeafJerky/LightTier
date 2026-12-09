@@ -99,21 +99,20 @@ async fn init_kernel() -> Result<Arc<NativeInstanceManager>, String> {
         .parse()
         .expect("invalid ring tunnel url");
     let (tx, rx) = mpsc::unbounded_channel();
-    RING_DIALER
-        .set(RingDialer {
-            tx,
-            url: url.clone(),
-        })
-        .map_err(|_| "ring dialer already initialized".to_string())?;
-
     let rpc_server = ApiRpcServer::from_tunnel(
-        RingListener { rx, url },
+        RingListener { rx, url: url.clone() },
         manager.clone(),
     )
     .with_rx_timeout(None)
     .serve()
     .await
     .map_err(|e| format!("failed to start in-process rpc server: {e}"))?;
+
+    // serve 成功后才登记 dialer：OnceCell 一旦设置无法回滚，先设置会让失败的初始化
+    // 永远卡在 “ring dialer already initialized”，与“失败可重试”的约定矛盾。
+    RING_DIALER
+        .set(RingDialer { tx, url })
+        .map_err(|_| "ring dialer already initialized".to_string())?;
 
     *RPC_SERVER.lock().await = Some(rpc_server);
 
