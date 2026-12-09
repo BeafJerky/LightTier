@@ -58,7 +58,8 @@ export const startConfig = async (fileName: string): Promise<void> => {
  */
 export const stopConfig = async (item: RunningItem): Promise<boolean> => {
   if (isAndroid() && isTauri()) {
-    return await stopMobileVpn(true)
+    // 多实例模型：只停这份配置的实例，共享 TUN 由 reconcile 按剩余成员重建
+    return await stopMobileVpn(item.configFileName)
   }
   // 持久化恢复的记录会清空 PID（PID 可能已被系统复用）：按配置名重新扫描定位真实进程
   if (!item.pid || !Number.isInteger(item.pid) || item.pid <= 0) {
