@@ -49,9 +49,15 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Key ..\..\..\keys\develope
 - `changelog.json` 按 fpk 版本维护更新说明，`build.ps1` 会把它写入 `manifest.changelog` 并在解包自检时校验；缺少当前版本条目会直接构建失败。不要复用跨平台 CHANGELOG 的条目，避免把 Android/桌面内容带进 fnOS 商店。
 - 产物：`out/lighttier_<version>_x86.fpk`。构建完成后会解包并断言 checksum、三处端口、JSON 合法性、TUN 回退行、setup 入口与图标尺寸，签名包另断言 `META-INF/`；任一不一致即失败。
 
+### 商店发布
+
+- 已上架飞牛官方应用商店，在「应用中心」搜索 **LightTier** 安装（包名 `lighttier`）；新版本经[开发者中心](https://developer.fnnas.com/)提交审核后随商店推送。
+- 商店只发布稳定版；nightly 与内测包走 Releases + 「应用中心 → 手动安装」，不提交商店。
+- 提交前确认：签名包（构建输出 `signed=True`）、`changelog.json` 含当前版本条目、`manifest.version` 与镜像标签一致。
+
 ## 安装与初始化
 
-在飞牛「应用中心 → 手动安装」选择 fpk。
+已在商店上架：在「应用中心」搜索 LightTier 安装，后续版本随应用中心升级。开发、内测或需要指定版本时，从 Releases 下载 fpk 后在「应用中心 → 手动安装」选择该文件；两种安装方式内容一致，均要求 fnOS ≥ 1.1.3100。
 
 终端里执行 `docker` 命令需要 `sudo`，首次会要求输入当前管理员账号的密码（或直接用 root 终端）。这只影响你手动排障：应用自身的安装、启动、停止由生命周期脚本以 `lighttier` 用户完成（已在 `docker` 组），不需要任何密码。
 
@@ -78,7 +84,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Key ..\..\..\keys\develope
 
 ## 升级 / 配置 / 卸载
 
-- 升级：`${TRIM_PKGVAR}/data` 原样保留，不会重做初始化；TUN 模式与日志设置会重新套用。
+- 升级：商店版在「应用中心」升级；手动安装包直接安装新 fpk 覆盖。两种情况 `${TRIM_PKGVAR}/data` 都原样保留，不会重做初始化；TUN 模式与日志设置会重新套用。
 - 配置：应用中心「设置」可改日志级别（info/debug/warn/error）与内核加速前缀（需 `http(s)://`，留空使用官方源），保存后需重启应用生效。
 - 卸载：默认保留数据目录；勾选删除后清理 `${TRIM_PKGVAR}/data`，并尝试移除已空的 `${TRIM_PKGVAR}`。注意：fnOS 的 `@appdata` 属于 root，包用户通常无权删除其下的空壳目录，因此空壳会保留——这是平台行为，不包含任何应用数据。
 - 重新安装会清空数据：实测 fnOS 1.2.1011 中，卸载时保留的数据在再次安装同 `appname` 的包时会被应用中心清空（2026-12-02）。升级不受影响；需要跨重装保留请先备份 `${TRIM_PKGVAR}/data`（如 `/vol1/@appdata/lighttier/data`）。

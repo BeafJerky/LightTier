@@ -35,9 +35,10 @@ LightTier 是一款专为 [EasyTier](https://github.com/EasyTier/EasyTier) 内�
 
 ### fnOS（飞牛 NAS，x86）
 
-- **应用中心**：从 Releases 下载 `lighttier_<version>_x86.fpk`，在飞牛「应用中心 → 手动安装」选择该文件；要求 fnOS ≥ 1.1.3100。
+- **应用中心（推荐）**：已上架飞牛官方应用商店，在「应用中心」搜索 **LightTier** 直接安装，后续版本随应用中心升级。
+- **手动安装**：从 Releases 下载 `lighttier_<version>_x86.fpk`，在「应用中心 → 手动安装」选择该文件（与商店版内容一致，适合指定版本或内测）。
 
-升级会保留应用数据；卸载后重新安装会被应用中心清空应用数据，重装前请先备份。fpk 构建、依赖与排障见 [deploy/fnos/README.md](deploy/fnos/README.md)。
+安装要求 fnOS ≥ 1.1.3100。升级会保留应用数据；卸载后重新安装会被应用中心清空应用数据，重装前请先备份。fpk 构建、依赖与排障见 [deploy/fnos/README.md](deploy/fnos/README.md)。
 
 ## 开发
 
