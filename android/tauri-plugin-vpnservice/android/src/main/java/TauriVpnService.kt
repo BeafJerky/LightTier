@@ -19,10 +19,12 @@ class TauriVpnService : VpnService() {
         @JvmField var triggerCallback: (String, JSObject) -> Unit = { _, _ -> }
         @JvmField var self: TauriVpnService? = null
         @JvmField var ipv4Addr: String? = null
+        @JvmField var ipv4Addrs: Array<String> = emptyArray()
         @JvmField var routes: Array<String> = emptyArray()
         @JvmField var dns: String? = null
 
         const val IPV4_ADDR = "IPV4_ADDR"
+        const val IPV4_ADDRS = "IPV4_ADDRS"
         const val ROUTES = "ROUTES"
         const val DNS = "DNS"
         const val DISALLOWED_APPLICATIONS = "DISALLOWED_APPLICATIONS"
@@ -37,17 +39,22 @@ class TauriVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         println("vpn on start command ${intent?.getExtras()} $intent")
-        var args = intent?.getExtras()
+        val args = intent?.getExtras()
+        val addrsFromExtra = args?.getStringArray(IPV4_ADDRS)
+        val singleAddr = args?.getString(IPV4_ADDR)
         // 系统在进程被杀后按 START_STICKY 以 null intent 重启：无配置可恢复。
         // 不带配置重建会产生一个「路由为空、前端不知情」的伪 VPN——直接停止并声明不再重启。
-        if (args == null || args.getString(IPV4_ADDR) == null) {
+        // 任一地址参数存在即视为带配置（多地址优先，旧的单地址参数仍兼容）。
+        if (singleAddr == null && (addrsFromExtra == null || addrsFromExtra.isEmpty())) {
             println("vpn restart without config, stop self")
             stopSelf()
             return START_NOT_STICKY
         }
-        ipv4Addr = args.getString(IPV4_ADDR)
-        routes = args.getStringArray(ROUTES) ?: emptyArray()
-        dns = args.getString(DNS)
+        ipv4Addrs = addrsFromExtra ?: listOfNotNull(singleAddr).toTypedArray()
+        // 兼容字段：首地址
+        ipv4Addr = singleAddr ?: ipv4Addrs.firstOrNull()
+        routes = args?.getStringArray(ROUTES) ?: emptyArray()
+        dns = args?.getString(DNS)
 
         vpnInterface = createVpnInterface(args)
         println("vpn created ${vpnInterface.fd}")
@@ -96,6 +103,7 @@ class TauriVpnService : VpnService() {
 
     private fun clearStatus() {
         ipv4Addr = null
+        ipv4Addrs = emptyArray()
         routes = emptyArray()
         dns = null
     }
@@ -139,18 +147,25 @@ class TauriVpnService : VpnService() {
                 .setBlocking(false)
         
         var mtu = args?.getInt(MTU) ?: 1500
-        var ipv4Addr = args?.getString(IPV4_ADDR) ?: "10.126.126.1/24"
+        // 多虚拟地址：优先用 ipv4Addrs，回退到旧的单地址参数
+        val addresses: Array<String> = if (ipv4Addrs.isNotEmpty()) {
+            ipv4Addrs
+        } else {
+            arrayOf(args?.getString(IPV4_ADDR) ?: "10.126.126.1/24")
+        }
         var dns: String? = args?.getString(DNS)
         var routes = args?.getStringArray(ROUTES) ?: emptyArray()
         var disallowedApplications = args?.getStringArray(DISALLOWED_APPLICATIONS) ?: emptyArray()
 
-        println("vpn create vpn interface. mtu: $mtu, ipv4Addr: $ipv4Addr, dns:" +
+        println("vpn create vpn interface. mtu: $mtu, ipv4Addrs: ${java.util.Arrays.toString(addresses)}, dns:" +
             "$dns, routes: ${java.util.Arrays.toString(routes)}," +
             "disallowedApplications:  ${java.util.Arrays.toString(disallowedApplications)}")
 
-        val ipParts = ipv4Addr.split("/")
-        if (ipParts.size != 2) throw IllegalArgumentException("Invalid IP addr string")
-        builder.addAddress(ipParts[0], ipParts[1].toInt())
+        for (ipv4Addr in addresses) {
+            val ipParts = ipv4Addr.split("/")
+            if (ipParts.size != 2) throw IllegalArgumentException("Invalid IP addr string")
+            builder.addAddress(ipParts[0], ipParts[1].toInt())
+        }
         builder.addAddress("fd00::1", 128)
 
         builder.setMtu(mtu)

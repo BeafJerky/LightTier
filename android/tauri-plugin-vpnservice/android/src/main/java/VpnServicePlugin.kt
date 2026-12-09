@@ -17,6 +17,7 @@ import android.webkit.WebView
 @InvokeArg
 class StartVpnArgs {
     var ipv4Addr: String? = null
+    var ipv4Addrs: Array<String> = emptyArray()
     var routes: Array<String> = emptyArray()
     var dns: String? = null
     var disallowedApplications: Array<String> = emptyArray()
@@ -70,6 +71,7 @@ class VpnServicePlugin(private val activity: Activity) : Plugin(activity) {
             } else {
                 val intent = Intent(activity, TauriVpnService::class.java)
                 intent.putExtra(TauriVpnService.IPV4_ADDR, args.ipv4Addr)
+                intent.putExtra(TauriVpnService.IPV4_ADDRS, args.ipv4Addrs)
                 intent.putExtra(TauriVpnService.ROUTES, args.routes)
                 intent.putExtra(TauriVpnService.DNS, args.dns)
                 intent.putExtra(TauriVpnService.DISALLOWED_APPLICATIONS, args.disallowedApplications)
@@ -96,7 +98,13 @@ class VpnServicePlugin(private val activity: Activity) : Plugin(activity) {
     fun getVpnStatus(invoke: Invoke) {
         val ret = JSObject()
         ret.put("running", TauriVpnService.self != null)
+        // 兼容字段：首个虚拟地址；新字段 ipv4Addrs 为完整列表
         ret.put("ipv4Addr", TauriVpnService.ipv4Addr)
+        val addrs = JSONArray()
+        for (addr in TauriVpnService.ipv4Addrs) {
+            addrs.put(addr)
+        }
+        ret.put("ipv4Addrs", addrs)
         // AOSP 的 JSONObject 不会把 Kotlin Array 转成 JSON 数组，必须显式构造 JSONArray
         val routes = JSONArray()
         for (route in TauriVpnService.routes) {
