@@ -36,8 +36,8 @@ const desktopRpcPortal = (item: RunningItem): string =>
   (item.rpcPortal || '127.0.0.1:15888').replace('0.0.0.0', '127.0.0.1')
 
 /**
- * 启动配置（Android：内核实例 + VPN 接管；桌面：拉起 easytier-core 子进程）
- * Android 单实例约束（停旧起新与二次确认）由调用方负责
+ * 启动配置（Android：内核实例 + 共享 VPN 接管；桌面：拉起 easytier-core 子进程）
+ * Android 多实例模型：各配置独立启停，启动不影响其他运行中的配置
  */
 export const startConfig = async (fileName: string): Promise<void> => {
   // ?platform=android 浏览器预览无 Tauri 运行时，回退 mock 实现
@@ -95,7 +95,7 @@ export const getRunningList = async (configNames: string[]): Promise<RunningItem
 /** 查询节点信息（与 `easytier-cli --output json node` 结构一致） */
 export const queryNode = async (item: RunningItem): Promise<any> => {
   if (isAndroid()) {
-    // Android 单实例模型：instance_id 可省略（Rust 侧自动选择唯一实例）
+    // Android 多实例：instance_id 指定目标实例；缺省时 Rust 侧回退到首个运行中实例
     const args = item.instanceId ? { instance_id: item.instanceId } : {}
     return await invoke('query_node', args)
   }

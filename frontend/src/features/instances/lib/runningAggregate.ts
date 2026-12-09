@@ -27,17 +27,18 @@ export function aggregateRunningStats(
   summaryMap: Record<string, RunningSummaryLike | undefined>
 ): RunningAggregate {
   // 摘要未全部就绪：不给出「看起来完整」的总数（见文件头完整性门槛说明）
-  if (!runningNames.every((name) => summaryMap[name])) {
-    return { nodeCount: null, avgLatency: null }
+  const summaries: RunningSummaryLike[] = []
+  for (const name of runningNames) {
+    const summary = summaryMap[name]
+    if (!summary) return { nodeCount: null, avgLatency: null }
+    summaries.push(summary)
   }
   let nodeCount = 0
   let latencyWeight = 0
   let latencyAcc = 0
   let hasNodes = false
   let hasLatency = false
-  for (const name of runningNames) {
-    const summary = summaryMap[name]
-    if (!summary) continue
+  for (const summary of summaries) {
     if (typeof summary.nodeCount === 'number') {
       nodeCount += summary.nodeCount
       hasNodes = true

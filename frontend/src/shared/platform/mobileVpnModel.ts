@@ -63,11 +63,14 @@ export function pickReconcileMembers(instances: TunCandidate[]): {
   const waiting: string[] = []
   const failed: { id: string; error: string }[] = []
   for (const instance of instances) {
-    if (!instance.running || !instance.config_file || instance.no_tun) continue
+    if (!instance.config_file || instance.no_tun) continue
+    // 启动失败的实例在管理器中是 Stopped（running=false），必须先看 error_msg，
+    // 否则失败会被当成“未运行”静默丢弃，用户看不到任何原因
     if (instance.error_msg) {
       failed.push({ id: instance.instance_id, error: instance.error_msg })
       continue
     }
+    if (!instance.running) continue
     if (!instance.virtual_ipv4) {
       waiting.push(instance.instance_id)
       continue

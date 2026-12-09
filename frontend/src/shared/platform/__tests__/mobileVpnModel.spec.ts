@@ -51,7 +51,8 @@ describe('mobileVpnModel', () => {
       {
         instance_id: 'c',
         config_file: 'c.toml',
-        running: true,
+        // 启动失败的实例在管理器中就是 Stopped：仍须按 error_msg 报失败
+        running: false,
         virtual_ipv4: null,
         no_tun: false,
         error_msg: 'listen failed'
@@ -83,6 +84,8 @@ describe('mobileVpnModel', () => {
     ])
     expect(result.usable).toEqual(['a'])
     expect(result.waiting).toEqual(['b'])
+    // c 是已停止的失败实例：必须报失败而不是被当成“未运行”丢弃
     expect(result.failed).toEqual([{ id: 'c', error: 'listen failed' }])
+    expect(result.waiting).not.toContain('f')
   })
 })
