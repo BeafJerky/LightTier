@@ -68,7 +68,7 @@
           v-if="isAndroidPlatform && runningChoices.length > 1"
           class="nm-android-chips"
           role="group"
-          :aria-label="t('newCommon.running')"
+          :aria-label="t('newMonitor.runningInstances')"
         >
           <button
             v-for="choice in runningChoices"

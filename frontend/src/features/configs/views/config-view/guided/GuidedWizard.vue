@@ -31,12 +31,7 @@
         }}</span>
       </div>
 
-      <StepRole
-        v-if="step === 1"
-        :errors="guided.errors.value"
-        :android-local-kernel="guided.isAndroidLocalKernel"
-        @select-role="guided.selectRole"
-      />
+      <StepRole v-if="step === 1" :errors="guided.errors.value" @select-role="guided.selectRole" />
       <StepNetwork v-else-if="step === 2" :errors="guided.errors.value" />
       <StepConnect
         v-else-if="step === 3"

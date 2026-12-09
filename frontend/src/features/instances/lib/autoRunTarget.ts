@@ -22,3 +22,22 @@ export const pickAutoRunTarget = (input: AutoRunTargetInput): string | undefined
   }
   return undefined
 }
+
+/**
+ * 冷启动自动运行目标（多网络版）
+ *
+ * - 显式指定：只启动该配置；
+ * - else 恢复会话结束时仍在运行的全部配置（multi=true，按启动顺序去重）；
+ * - multi=false（桌面）保留原有单选语义：取最近启动的一个。
+ */
+export const pickAutoRunTargets = (input: AutoRunTargetInput, multi = false): string[] => {
+  if (input.configured) return [input.configured]
+  const available = new Set(input.available)
+  const restored: string[] = []
+  for (const name of input.lastSessionRunning) {
+    if (!available.has(name) || restored.includes(name)) continue
+    restored.push(name)
+  }
+  if (!restored.length) return []
+  return multi ? restored : [restored[restored.length - 1]]
+}

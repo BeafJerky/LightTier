@@ -44,7 +44,6 @@
         class="gw-role"
         :class="{ active: model.role === 'server' }"
         :aria-pressed="model.role === 'server'"
-        :disabled="androidLocalKernel"
         @click="selectServer"
       >
         <span class="gw-role-title">
@@ -64,9 +63,6 @@
           {{ t('newGuided.roleServer') }}
         </span>
         <span class="gw-role-desc">{{ t('newGuided.roleServerDesc') }}</span>
-        <span v-if="androidLocalKernel" class="gw-role-warn">{{
-          t('newGuided.roleServerAndroid')
-        }}</span>
       </button>
     </div>
     <p v-if="errors.role" class="gw-error" role="alert">{{ t(errors.role) }}</p>
@@ -83,9 +79,8 @@ import type { GuidedRole } from '@/features/configs/lib/guidedConfig'
 
 defineOptions({ name: 'GuidedStepRole' })
 
-const props = defineProps<{
+defineProps<{
   errors: Record<string, string>
-  androidLocalKernel: boolean
 }>()
 
 const emit = defineEmits<{ selectRole: [role: GuidedRole] }>()
@@ -94,7 +89,6 @@ const model = injectRequired(GUIDED_MODEL_KEY, 'GuidedStepRole')
 const nameId = `${useId()}-config-name`
 
 const selectServer = () => {
-  if (props.androidLocalKernel) return
   emit('selectRole', 'server')
 }
 </script>

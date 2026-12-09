@@ -77,6 +77,9 @@ let queue: Promise<void> = Promise.resolve()
 const pluginListeners: PluginListener[] = []
 const eventUnlisteners: UnlistenFn[] = []
 // 成员错误摘要：同一条错误只提示一次
+let attachEpoch = 0
+// 刚由启动入口报告过失败的实例：reconcile 的失败摘要短时间内不再重复提示
+const recentStartFailures = new Map<string, number>()
 let memberErrorDigest = ''
 // instance_id -> config_file：提示文案里用配置名而不是 UUID
 let configFiles = new Map<string, string>()
@@ -207,6 +210,7 @@ const onVpnServiceStart = async (payload: any) => {
     const cfg = await attachment
     reportMembers(cfg)
     attachedIds = [...cfg.instance_ids].sort()
+    attachEpoch += 1
     if (!cfg.instance_ids.length) await stopVpnService()
   } catch (e: any) {
     error(`TUN fd 注入失败:${JSON.stringify(e)}`)
@@ -216,14 +220,20 @@ const onVpnServiceStart = async (payload: any) => {
 
 const onVpnServiceStop = () => {
   info('VPN 服务已停止')
-  // 系统回收 / 服务被杀时内核仍持有已被系统关闭的 fd：尽力解绑（对齐上游 detachTunFd），
-  // 避免下次挂载沿用失效 fd。解绑失败不阻断状态清理，失败只记日志。
-  void invoke('set_tun_fd', { fd: 0, instance_ids: null }).catch((e: any) => {
-    warn(`VPN 停止后解绑 TUN 失败:${JSON.stringify(e)}`)
-  })
+  const epoch = attachEpoch
   curStatus.running = false
   curStatus.target = null
   attachedIds = []
+  // 系统回收 / 服务被杀时内核仍持有已被系统关闭的 fd：序列化地尽力解绑。
+  // 若排队期间已有新 fd 挂载（epoch 变化），跳过解绑，避免误伤新连接。
+  void enqueue(async () => {
+    if (epoch !== attachEpoch) return
+    try {
+      await invoke('set_tun_fd', { fd: 0, instance_ids: null })
+    } catch (e: any) {
+      warn(`VPN 停止后解绑 TUN 失败:${JSON.stringify(e)}`)
+    }
+  })
 }
 
 /** 成员未就绪时排程重试（带次数上限，避免 DHCP 永不就绪时空转） */
@@ -281,8 +291,14 @@ async function reconcile(gen: number) {
   const { usable, waiting, failed } = pickReconcileMembers(instances)
 
   if (failed.length) {
-    const detail = failed.map(({ id, error: reason }) => `${labelOf(id)}: ${reason}`).join('\n')
-    if (detail !== memberErrorDigest) {
+    const now = Date.now()
+    for (const [id, at] of recentStartFailures) {
+      if (now - at > 60_000) recentStartFailures.delete(id)
+    }
+    // 启动入口刚刚已用同一文案提示过的实例，不在这里重复弹
+    const visible = failed.filter(({ id }) => !recentStartFailures.has(id))
+    const detail = visible.map(({ id, error: reason }) => `${labelOf(id)}: ${reason}`).join('\n')
+    if (detail && detail !== memberErrorDigest) {
       memberErrorDigest = detail
       toast().error(t('newOverview.startFailAndroid') + `（${detail}）`, 6000)
     }
@@ -423,7 +439,11 @@ export const startMobileVpn = async (configFileName: string): Promise<StartMobil
 
   // 等待实例进入运行态：失败时快速给出真实错误，成功则立即反馈（虚拟 IP 转后台等待）
   const instance = await waitInstanceRunning(instanceId, INSTANCE_READY_TIMEOUT_MS)
-  if (instance?.error_msg) throw new Error(instance.error_msg)
+  if (instance?.error_msg) {
+    // 启动入口会立即弹错误；reconcile 的失败摘要短时间内不再重复同一实例
+    recentStartFailures.set(instanceId, Date.now())
+    throw new Error(instance.error_msg)
+  }
   if (!instance) warn(`实例在 ${INSTANCE_READY_TIMEOUT_MS / 1000}s 内未进入运行态，转为后台等待`)
 
   void requestVpnReconcile()

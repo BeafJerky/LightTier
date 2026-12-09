@@ -147,6 +147,7 @@ export default {
     totalConfig: '配置总数',
     startFailCore: '启动失败，请检查内核配置或日志',
     autoRunning: '正在自动运行配置…',
+    autoRunningMulti: '正在恢复 {n} 个运行中的网络…',
     queueStarting: '正在启动 {name}，队列中还有 {left} 个',
     portConflict: '端口 {port} 已被配置「{config}」占用，已跳过该配置',
     nodes: '对等节点',
@@ -466,6 +467,7 @@ export default {
       '配置「{name}」存在与当前内核不兼容的字段，内核可能拒绝启动：\n{issues}\n\n仍要继续吗？'
   },
   newMonitor: {
+    runningInstances: '运行实例',
     configNotFound: '实例不存在或已停止运行',
     totalUpload: '总上传',
     totalDownload: '总下载',
@@ -585,10 +587,6 @@ export default {
       '虚拟 IP 必须带前缀（如 10.44.0.2/24）；不能使用网段首/末地址或本机地址，否则内核会拒绝启动。',
     vpnClientGroupsUndeclared:
       '客户端分组未在 ACL 中声明：{groups}。启用 ACL 时需先在“访问控制 > 组与成员”声明，否则内核拒绝启动。',
-    androidListenUnsupported:
-      'Android 内置内核为客户端模式，不能绑定入站监听；已有监听地址会导致启动失败，请删除后再运行。',
-    androidPortForwardUnsupported:
-      'Android 内置内核不支持本地端口转发（需要绑定入站端口），新增规则会导致启动失败。',
     androidWireguardUnsupported:
       'Android 内置内核不支持 WireGuard 门户（需要绑定入站监听）；已有配置请先停用。',
     vpnClientGroups: '客户端分组',
@@ -817,7 +815,6 @@ export default {
     roleClientDesc: '已从网络创建者处拿到网络名称和密钥',
     roleServer: '创建新网络',
     roleServerDesc: '为其他设备提供接入点，需要可入站监听',
-    roleServerAndroid: 'Android 暂不支持作为入站服务器',
     networkName: '网络名称',
     networkSecret: '网络密钥',
     generateSecret: '生成密钥',

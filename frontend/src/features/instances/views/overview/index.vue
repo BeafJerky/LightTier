@@ -200,7 +200,8 @@ import { applyExitRouteFromFile } from '@/shared/platform/routeUtil'
 import { useInstanceActions } from '@/shared/composables/useInstanceActions'
 import { useRunningListSync } from '@/shared/composables/useRunningListSync'
 import { useTrendBuffer } from '@/shared/composables/useTrendBuffer'
-import { pickAutoRunTarget } from '@/features/instances/lib/autoRunTarget'
+import { pickAutoRunTargets } from '@/features/instances/lib/autoRunTarget'
+import { sleep } from '@/shared/platform/sysUtil'
 import { aggregateRunningStats } from '@/features/instances/lib/runningAggregate'
 import { stopMobileVpn } from '@/shared/platform/mobileVpn'
 import OverviewHeader from './OverviewHeader.vue'
@@ -477,18 +478,33 @@ onMounted(async () => {
       if (easyTierStore.runningList.length > 0) return
 
       // 确定要自动运行的配置：显式指定 > 会话结束时仍在运行者 > 上次运行/选择/首项
-      const targetFileName =
-        pickAutoRunTarget({
+      // Android 多网络：恢复会话结束时仍在运行的全部配置（按钮/设备只共用一个 VPN）
+      const targets = pickAutoRunTargets(
+        {
           configured: easyTierStore.autoRunConfigName,
           lastSessionRunning,
           available: easyTierStore.configList.map((c) => c.configFileName)
-        }) || easyTierStore.getLastRunConfigName()
-      if (!targetFileName) return
+        },
+        isAndroidPlatform
+      )
+      const fallback = easyTierStore.getLastRunConfigName()
+      const names = targets.length ? targets : fallback ? [fallback] : []
+      const items = names
+        .map((name) => easyTierStore.configList.find((c) => c.configFileName === name))
+        .filter((item): item is NonNullable<typeof item> => !!item)
+      if (!items.length) return
 
-      const target = easyTierStore.configList.find((c) => c.configFileName === targetFileName)
-      if (target) {
-        toast(t('newOverview.autoRunning'), 'success', 3000)
-        await startAction(target, { auto: true })
+      toast(
+        items.length > 1
+          ? t('newOverview.autoRunningMulti', { n: items.length })
+          : t('newOverview.autoRunning'),
+        'success',
+        3000
+      )
+      for (let i = 0; i < items.length; i++) {
+        await startAction(items[i], { auto: true })
+        // 逐个启动，给内核/VPN 归一留出间隔（与 agent 恢复多实例一致）
+        if (i < items.length - 1) await sleep(1500)
       }
     } catch (e) {
       console.warn('[AutoRun] 自动运行失败:', e)
