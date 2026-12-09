@@ -7,6 +7,7 @@
  */
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { DEFAULT_CORE_VERSION } from '@/entities/kernel/kernelCompat'
+import type { BindPort } from '@/entities/config/portBindings'
 import { useMockData } from '@/shared/platform/mockData'
 import { isAndroid } from './platformUtil'
 import { startMobileVpn, stopMobileVpn, type RunningInstance } from './mobileVpn'
@@ -131,8 +132,43 @@ export const queryPeer = async (item: RunningItem): Promise<any[] | null> => {
  * 前端在启动失败提示中带上内核详情）。
  */
 export const checkPortConflicts = async (fileName: string): Promise<PortConflict[]> => {
+  // 浏览器 Mock 的 android 布局预览没有 Tauri 运行时，跳过预检
+  if (isAndroid() && isTauri()) return checkAndroidPortConflicts(fileName)
   if (isAndroid()) return []
   return base().checkPortConflicts(fileName)
+}
+
+/** Android 多实例：从运行中配置与本配置的 TOML 计算本地绑定端口冲突 */
+const checkAndroidPortConflicts = async (fileName: string): Promise<PortConflict[]> => {
+  try {
+    const { collectBindPorts, findPortConflicts } = await import('@/entities/config/portBindings')
+    const { readFileContent } = await import('./fileUtil')
+    const { CONFIG_PATH } = await import('@/shared/constants/easytier')
+    const toml = await import('smol-toml')
+
+    const instances = await invoke<RunningInstance[]>('list_instances')
+    const others = instances.filter(
+      (item) => item.running && item.config_file && item.config_file !== fileName
+    )
+    if (!others.length) return []
+
+    const targetRaw = (await readFileContent(`${CONFIG_PATH}/${fileName}`)) as string
+    const targetPorts = collectBindPorts(toml.parse(targetRaw))
+    if (!targetPorts.length) return []
+
+    const running: { configFile: string; ports: BindPort[] }[] = []
+    for (const item of others) {
+      try {
+        const raw = (await readFileContent(`${CONFIG_PATH}/${item.config_file}`)) as string
+        running.push({ configFile: item.config_file!, ports: collectBindPorts(toml.parse(raw)) })
+      } catch {
+        // 单个配置不可读不阻断预检
+      }
+    }
+    return findPortConflicts(targetPorts, running)
+  } catch {
+    return []
+  }
 }
 
 /** 内核版本（Android：内置内核编译版本；桌面：easytier-cli -V；浏览器 mock：默认稳定版本） */

@@ -415,15 +415,21 @@ const stopHero = async () => {
   if (!confirmed) return
   // 先取快照：随后 runningList 会被清空，逐个配置名是清理趋势缓冲的唯一依据
   const stoppedNames = runningNames.value
+  const nativeRuntime = isTauri()
   let ok: boolean
-  if (isTauri()) {
+  if (nativeRuntime) {
     ok = await stopMobileVpn()
   } else {
     // 浏览器 Mock（?platform=android 布局验收）没有 Tauri 运行时，
-    // stopMobileVpn 内的 invoke 会抛错：退回逐个走 stopInstance 的降级实现
-    const targets = [...runningConfigs.value]
-    const results = await Promise.all(targets.map((item) => stopAction(item)))
-    ok = results.every(Boolean)
+    // stopMobileVpn 内的 invoke 会抛错：退回逐个走 stopInstance 的降级实现。
+    // stopInstance 已逐项提示成功/失败，这里不再补一次汇总 toast，避免重复弹窗。
+    try {
+      const targets = [...runningConfigs.value]
+      const results = await Promise.all(targets.map((item) => stopAction(item)))
+      ok = results.every(Boolean)
+    } catch {
+      ok = false
+    }
   }
   if (ok) {
     stoppedNames.forEach((name) => easyTierStore.removeRunningList(name))
@@ -431,7 +437,7 @@ const stopHero = async () => {
     // 趋势缓冲是模块级 Map 且无 TTL，不清理会让下次打开监控时拼入上一轮采样点
     const { clearTrend } = useTrendBuffer()
     stoppedNames.forEach((name) => clearTrend(name))
-    toast(t('newCommon.stoppedSuccess'), 'success')
+    if (nativeRuntime) toast(t('newCommon.stoppedSuccess'), 'success')
   } else {
     // 可能只停了一部分：先按后端真实运行态重同步，再提示失败
     await updateRunningList({ force: true })

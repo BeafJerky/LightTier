@@ -184,7 +184,7 @@
             :show-status="false"
             @back="closeMonitorDetail"
           />
-          <div class="nm-state">
+          <div class="nm-state" aria-live="polite">
             <template v-if="!selectedRunning">
               <span class="nm-state-icon">○</span>
               <p class="nm-state-title">{{ t('newMonitor.emptyNoRunning') }}</p>

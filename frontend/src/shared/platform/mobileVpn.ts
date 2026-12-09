@@ -95,9 +95,11 @@ function rememberConfigFiles(instances: RunningInstance[]) {
   )
 }
 
-/** 实例的展示名：优先配置文件名，未知时退回 id */
+/** 实例的展示名：优先配置名（去掉 .toml），未知时退回短 id */
 function labelOf(instanceId: string) {
-  return configFiles.get(instanceId) ?? instanceId
+  const file = configFiles.get(instanceId)
+  if (file) return file.replace(/\.toml$/, '')
+  return instanceId.slice(0, 8)
 }
 
 function clearTimer() {
@@ -401,6 +403,10 @@ async function registerListenersOnce() {
   eventUnlisteners.push(await listen<string>('dhcp_ip_changed', () => void requestVpnReconcile()))
   eventUnlisteners.push(
     await listen<string>('proxy_cidrs_updated', () => void requestVpnReconcile())
+  )
+  // IPv6 / 公网地址变化与内核事件丢弃后的兜底归一
+  eventUnlisteners.push(
+    await listen<string>('vpn_members_changed', () => void requestVpnReconcile())
   )
 }
 

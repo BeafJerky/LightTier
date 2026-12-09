@@ -47,15 +47,27 @@ fn subscribe_instance_events(
         let instance_id_str = instance_id.to_string();
         loop {
             match event_receiver.recv().await {
-                Ok(GlobalCtxEvent::DhcpIpv4Changed(_, _)) => {
+                Ok(GlobalCtxEvent::DhcpIpv4Changed(_, _))
+                | Ok(GlobalCtxEvent::DhcpIpv4Conflicted(_)) => {
                     let _ = app.emit("dhcp_ip_changed", &instance_id_str);
                 }
                 Ok(GlobalCtxEvent::ProxyCidrsUpdated(_, _)) => {
                     let _ = app.emit("proxy_cidrs_updated", &instance_id_str);
                 }
+                // IPv6 / 公网地址变化同样改变共享 TUN 的地址/路由集合
+                Ok(
+                    GlobalCtxEvent::DhcpIpv6Changed(_, _)
+                    | GlobalCtxEvent::DhcpIpv6Conflicted(_)
+                    | GlobalCtxEvent::PublicIpv6Changed(_, _)
+                    | GlobalCtxEvent::PublicIpv6RoutesUpdated(_, _),
+                ) => {
+                    let _ = app.emit("vpn_members_changed", &instance_id_str);
+                }
                 Ok(_) => {}
                 Err(broadcast::error::RecvError::Closed) => break,
                 Err(broadcast::error::RecvError::Lagged(_)) => {
+                    // 事件被丢弃时主动触发一次归一，避免前端错过地址/路由变化
+                    let _ = app.emit("vpn_members_changed", &instance_id_str);
                     event_receiver = event_receiver.resubscribe();
                 }
             }
