@@ -79,3 +79,22 @@ export function pickReconcileMembers(instances: TunCandidate[]): {
   }
   return { usable, waiting, failed }
 }
+
+export type RejectedMemberReason =
+  | { kind: 'overlap'; cidr: string; otherInstanceId: string }
+  | { kind: 'other' }
+
+/**
+ * 解析内核拒绝成员的原因。
+ * 典型重叠错误：
+ * `shared virtual NIC destination 192.168.5.0/24 overlaps member <uuid> destination 192.168.5.27`
+ */
+export function parseMemberError(error: string): RejectedMemberReason {
+  const match = error.match(
+    /destination\s+([0-9a-fA-F:.]+(?:\/\d{1,3})?)\s+overlaps\s+member\s+([0-9a-fA-F-]{32,36})/i
+  )
+  if (match) {
+    return { kind: 'overlap', cidr: match[1], otherInstanceId: match[2] }
+  }
+  return { kind: 'other' }
+}

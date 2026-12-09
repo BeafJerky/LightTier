@@ -151,7 +151,11 @@ export default {
     queueStarting: '正在启动 {name}，队列中还有 {left} 个',
     portConflict: '端口 {port} 已被配置「{config}」占用，已跳过该配置',
     nodes: '对等节点',
-    vpnMemberRejected: '部分配置未接入 VPN：{detail}',
+    vpnMemberRejected: '「{name}」未接入 VPN：{detail}',
+    vpnMemberOverlap:
+      '「{name}」与「{other}」的网段 {cidr} 重叠，无法同时接入 VPN。请只保留一个连接该网段的配置，或在其中一个配置中调整子网代理/路由。',
+    vpnRejectedHint: '{n} 个网络未接入 VPN（网段/地址冲突）',
+    vpnNotAttached: 'VPN 未接入（网段冲突）',
     multiRunningHint: '{n} 个网络运行中，共享同一 VPN',
     stopAll: '停止全部',
     stopAllTitle: '停止全部网络',

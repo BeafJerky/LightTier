@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeVpnTarget, pickReconcileMembers, vpnTargetsEqual } from '../mobileVpnModel'
+import {
+  normalizeVpnTarget,
+  parseMemberError,
+  pickReconcileMembers,
+  vpnTargetsEqual
+} from '../mobileVpnModel'
 
 describe('mobileVpnModel', () => {
   it('normalizeVpnTarget 排序并折叠空 dns', () => {
@@ -87,5 +92,23 @@ describe('mobileVpnModel', () => {
     // c 是已停止的失败实例：必须报失败而不是被当成“未运行”丢弃
     expect(result.failed).toEqual([{ id: 'c', error: 'listen failed' }])
     expect(result.waiting).not.toContain('f')
+  })
+})
+
+describe('parseMemberError', () => {
+  it('解析共享 TUN 网段重叠错误', () => {
+    expect(
+      parseMemberError(
+        'shared virtual NIC destination 192.168.5.0/24 overlaps member 9c91a684-e467-4ce8-a235-b21905b1608e destination 192.168.5.27'
+      )
+    ).toEqual({
+      kind: 'overlap',
+      cidr: '192.168.5.0/24',
+      otherInstanceId: '9c91a684-e467-4ce8-a235-b21905b1608e'
+    })
+  })
+
+  it('其他错误回退为 other', () => {
+    expect(parseMemberError('failed to listen: permission denied')).toEqual({ kind: 'other' })
   })
 })

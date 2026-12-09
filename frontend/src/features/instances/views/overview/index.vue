@@ -203,7 +203,7 @@ import { useTrendBuffer } from '@/shared/composables/useTrendBuffer'
 import { pickAutoRunTargets } from '@/features/instances/lib/autoRunTarget'
 import { sleep } from '@/shared/platform/sysUtil'
 import { aggregateRunningStats } from '@/features/instances/lib/runningAggregate'
-import { stopMobileVpn } from '@/shared/platform/mobileVpn'
+import { stopMobileVpn, vpnMemberState } from '@/shared/platform/mobileVpn'
 import OverviewHeader from './OverviewHeader.vue'
 import OverviewHero from './OverviewHero.vue'
 import ConfigCard from './ConfigCard.vue'
@@ -262,21 +262,39 @@ const summaryMap = computed(() => easyTierStore.monitorSummaryMap)
 const displayList = computed(() => {
   const runningSet = new Set(easyTierStore.runningList.map((r) => r.configFileName))
   const runMap = new Map(easyTierStore.runningList.map((r) => [r.configFileName, r]))
-  return easyTierStore.configList.map((c) => ({
-    ...c,
-    running: runningSet.has(c.configFileName),
-    pid: runMap.get(c.configFileName)?.pid,
-    // Android：实例虚拟 IP（桌面恒为 undefined）
-    virtualIp: runMap.get(c.configFileName)?.virtualIp,
-    serviceName: runMap.get(c.configFileName)?.serviceName,
-    // 端口冲突定位：非空时卡片描红闪烁（conflictMap 由启动预检写入）
-    conflictPorts: conflictMap.value[c.configFileName] || []
-  }))
+  const rejectedMap = new Map(vpnMemberState.rejected.map((item) => [item.instanceId, item]))
+  return easyTierStore.configList.map((c) => {
+    const run = runMap.get(c.configFileName)
+    const rejected = run?.instanceId ? rejectedMap.get(run.instanceId) : undefined
+    return {
+      ...c,
+      running: runningSet.has(c.configFileName),
+      pid: run?.pid,
+      instanceId: run?.instanceId,
+      // Android：实例虚拟 IP（桌面恒为 undefined）
+      virtualIp: run?.virtualIp,
+      serviceName: run?.serviceName,
+      // 运行但被内核拒绝接入共享 TUN（如网段重叠）
+      vpnRejected: !!rejected,
+      vpnRejectedReason: rejected?.message,
+      // 端口冲突定位：非空时卡片描红闪烁（conflictMap 由启动预检写入）
+      conflictPorts: conflictMap.value[c.configFileName] || []
+    }
+  })
 })
 
 // Android 多网络：多个配置可同时运行（共享同一 VPN），hero 以首个运行配置为主对象并聚合其余配置
 const runningConfigs = computed(() => displayList.value.filter((c) => c.running))
-const primaryRunning = computed(() => runningConfigs.value[0] || null)
+// hero 主对象优先取已接入 VPN 的实例：被网段冲突拒绝的成员不应代表"已连接"状态
+const primaryRunning = computed(() => {
+  const attached = new Set(vpnMemberState.attachedIds)
+  return (
+    runningConfigs.value.find((c) => c.instanceId && attached.has(c.instanceId)) ||
+    runningConfigs.value[0] ||
+    null
+  )
+})
+const rejectedCount = computed(() => vpnMemberState.rejected.length)
 const runningNames = computed(() => runningConfigs.value.map((c) => c.configFileName))
 const aggregate = computed(() => aggregateRunningStats(runningNames.value, summaryMap.value))
 // 摘要完整性：任一运行配置还没有摘要时聚合值全为 null，hero 显示占位符并提示待获取
@@ -311,12 +329,20 @@ const heroVirtualIp = computed(() => {
 })
 const heroDescription = computed(() => {
   if (!primaryRunning.value) return t('newOverview.connectHint')
+  const rejectedHint =
+    rejectedCount.value > 0
+      ? ` · ${t('newOverview.vpnRejectedHint', { n: rejectedCount.value })}`
+      : ''
   if (runningConfigs.value.length > 1) {
     const hint = t('newOverview.multiRunningHint', { n: runningConfigs.value.length })
     // 摘要未齐（Android 只轮询首个实例）：附带待获取提示，避免把占位符当成真实数据
-    return aggregatePending.value ? `${hint} · ${t('newOverview.summaryPending')}` : hint
+    const text = aggregatePending.value ? `${hint} · ${t('newOverview.summaryPending')}` : hint
+    return `${text}${rejectedHint}`
   }
-  return activeSummary.value ? t('newOverview.connectedHint') : t('newOverview.summaryPending')
+  return (
+    (activeSummary.value ? t('newOverview.connectedHint') : t('newOverview.summaryPending')) +
+    rejectedHint
+  )
 })
 
 // 队列提示：正在启动的配置名与剩余排队数

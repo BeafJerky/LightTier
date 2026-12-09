@@ -155,7 +155,11 @@ export default {
     queueStarting: 'Starting {name}, {left} remaining in queue',
     portConflict: 'Port {port} is in use by config "{config}", skipped',
     nodes: 'peers',
-    vpnMemberRejected: 'Some configs were not attached to the VPN: {detail}',
+    vpnMemberRejected: '"{name}" was not attached to the VPN: {detail}',
+    vpnMemberOverlap:
+      '"{name}" and "{other}" both use {cidr}, so they cannot join the VPN together. Keep only one config for that subnet, or adjust subnet proxy/routes in one of them.',
+    vpnRejectedHint: '{n} network(s) not attached to the VPN (subnet/address conflict)',
+    vpnNotAttached: 'VPN not attached (subnet conflict)',
     multiRunningHint: '{n} networks running over one VPN',
     stopAll: 'Stop all',
     stopAllTitle: 'Stop all networks',

@@ -10,6 +10,7 @@
  * 与 onPageLoaded 抢锁会死锁（tauri#14694）。
  * 仅在 Android 平台调用（桌面端走子进程模型，见 shellUtil.ts）。
  */
+import { reactive } from 'vue'
 import { addPluginListener, invoke, type PluginListener } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { error, info, warn } from '@tauri-apps/plugin-log'
@@ -19,6 +20,7 @@ import { t } from '@/shared/i18n/t'
 import { sleep } from './sysUtil'
 import {
   normalizeVpnTarget,
+  parseMemberError,
   pickReconcileMembers,
   vpnTargetsEqual,
   type NativeMobileTunConfig,
@@ -57,6 +59,23 @@ export interface StartMobileVpnResult {
   /** 本次调用是否已完成 VPN 接管（接管在后台进行，恒为 false，进度见 syncMobileVpnStatus） */
   vpnStarted: boolean
 }
+
+/** 未接入 VPN 的成员（内核拒绝：网段重叠等），供总览/配置行展示 */
+export interface RejectedMember {
+  instanceId: string
+  configName: string
+  cidr?: string
+  otherName?: string
+  message: string
+}
+
+/** VPN 成员状态（供 UI 响应式读取） */
+export const vpnMemberState = reactive({
+  /** 当前实际挂入共享 TUN 的实例 */
+  attachedIds: [] as string[],
+  /** 被内核拒绝、仅运行但未接入 VPN 的成员 */
+  rejected: [] as RejectedMember[]
+})
 
 /** VPN 运行状态（前端镜像：已接管的目标 + 已挂载的成员） */
 const curStatus: { running: boolean; target: VpnTarget | null } = {
@@ -112,15 +131,40 @@ function clearTimer() {
   }
 }
 
-/** 提示被硬性拒绝的成员（地址冲突等），按错误摘要去重 */
+/** 把内核拒绝原因翻译成可读文案，并记录到 vpnMemberState（供 UI 持久展示） */
 function reportMembers(cfg: NativeMobileTunConfig) {
-  const digest = cfg.rejected
-    .map(({ instance_id, error: reason }) => `${labelOf(instance_id)}: ${reason}`)
+  const rejected: RejectedMember[] = cfg.rejected.map(({ instance_id, error: reason }) => {
+    const parsed = parseMemberError(reason)
+    const name = labelOf(instance_id)
+    if (parsed.kind === 'overlap') {
+      const other = labelOf(parsed.otherInstanceId)
+      return {
+        instanceId: instance_id,
+        configName: name,
+        cidr: parsed.cidr,
+        otherName: other,
+        message: t('newOverview.vpnMemberOverlap', { name, other, cidr: parsed.cidr })
+      }
+    }
+    return {
+      instanceId: instance_id,
+      configName: name,
+      message: t('newOverview.vpnMemberRejected', { name, detail: reason })
+    }
+  })
+  vpnMemberState.rejected = rejected
+  if (!rejected.length) {
+    // 冲突解除后允许下次再次提示同一错误
+    memberErrorDigest = ''
+    return
+  }
+  const digest = rejected
+    .map((item) => item.message)
     .sort()
     .join('\n')
-  if (!digest || digest === memberErrorDigest) return
+  if (digest === memberErrorDigest) return
   memberErrorDigest = digest
-  toast().error(t('newOverview.vpnMemberRejected', { detail: digest }), 6000)
+  toast().error(digest, 8000)
 }
 
 // ---------- VPN 基础调用 ----------
@@ -210,6 +254,7 @@ const onVpnServiceStart = async (payload: any) => {
     const cfg = await attachment
     reportMembers(cfg)
     attachedIds = [...cfg.instance_ids].sort()
+    vpnMemberState.attachedIds = [...attachedIds]
     attachEpoch += 1
     if (!cfg.instance_ids.length) await stopVpnService()
   } catch (e: any) {
@@ -224,6 +269,8 @@ const onVpnServiceStop = () => {
   curStatus.running = false
   curStatus.target = null
   attachedIds = []
+  vpnMemberState.attachedIds = []
+  vpnMemberState.rejected = []
   // 系统回收 / 服务被杀时内核仍持有已被系统关闭的 fd：序列化地尽力解绑。
   // 若排队期间已有新 fd 挂载（epoch 变化），跳过解绑，避免误伤新连接。
   void enqueue(async () => {

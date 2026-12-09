@@ -2,6 +2,9 @@
 export interface OverviewConfigItem extends RunningItem {
   running: boolean
   conflictPorts: number[]
+  /** 运行中但被内核拒绝接入共享 TUN（如网段重叠） */
+  vpnRejected?: boolean
+  vpnRejectedReason?: string
 }
 
 /** 监控摘要快照（5.2 monitorSummary），无缓存时为 undefined */
