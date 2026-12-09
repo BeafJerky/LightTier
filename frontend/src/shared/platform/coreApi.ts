@@ -142,7 +142,8 @@ export const checkPortConflicts = async (fileName: string): Promise<PortConflict
 const checkAndroidPortConflicts = async (fileName: string): Promise<PortConflict[]> => {
   try {
     const { collectBindPorts, findPortConflicts } = await import('@/entities/config/portBindings')
-    const { readFileContent } = await import('./fileUtil')
+    // 与兼容预检一致：走平台分发的读取（Android 读 appData/config，桌面/Mock 各自实现）
+    const { readFileContent } = useMockData()
     const { CONFIG_PATH } = await import('@/shared/constants/easytier')
     const toml = await import('smol-toml')
 
