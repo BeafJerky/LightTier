@@ -258,6 +258,9 @@ async function reconcile(gen: number) {
   }
   if (waiting.length) {
     // 还有成员没拿到虚拟 IP：等 DHCP 就绪后由事件或本次重试继续
+    // 若此时没有任何可挂载成员，已挂载的 TUN 必然失效（原成员已停止），
+    // 必须释放，否则流量会打进无人读取的 TUN，形成无自愈黑洞
+    if (!usable.length && curStatus.running) await stopVpnService()
     scheduleReconcile('wait_virtual_ip')
     return
   }
