@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveMonitorTarget } from '../monitorSelection'
+import { resolveAndroidMonitorTarget, resolveMonitorTarget } from '../monitorSelection'
 
 const home = { configFileName: 'home', fileName: 'home.toml' }
 const office = { configFileName: 'office', fileName: 'office.toml' }
@@ -31,5 +31,22 @@ describe('resolveMonitorTarget', () => {
     expect(
       resolveMonitorTarget([home, office], [runningOffice], '', 'office', false)
     ).toBeUndefined()
+  })
+})
+
+const running = [{ configFileName: 'a.toml' }, { configFileName: 'b.toml' }] as any[]
+
+describe('resolveAndroidMonitorTarget', () => {
+  it('优先 ?name=', () => {
+    expect(resolveAndroidMonitorTarget(running, 'b.toml', 'a.toml')?.configFileName).toBe('b.toml')
+  })
+  it('其次上次选中', () => {
+    expect(resolveAndroidMonitorTarget(running, '', 'b.toml')?.configFileName).toBe('b.toml')
+  })
+  it('最后回退首个运行实例', () => {
+    expect(resolveAndroidMonitorTarget(running, '', '')?.configFileName).toBe('a.toml')
+  })
+  it('无运行实例返回 undefined', () => {
+    expect(resolveAndroidMonitorTarget([], 'a.toml', 'a.toml')).toBeUndefined()
   })
 })

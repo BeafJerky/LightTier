@@ -8,7 +8,7 @@
       'nm-list-empty': !isAndroidPlatform && displayList.length === 0 && !loading
     }"
   >
-    <!-- 左侧配置列表（桌面 master-detail；Android 单实例直接展示详情） -->
+    <!-- 左侧配置列表（桌面 master-detail；Android 以 chips 切换运行实例后直接展示详情） -->
     <div v-if="!isAndroidPlatform" class="nm-left">
       <div class="nm-left-scroll lt-loading-host" v-scroll-fade>
         <LoadingOverlay :show="easyTierStore.configListLoading" />
@@ -63,7 +63,22 @@
     <!-- 右侧详情 -->
     <div class="nm-right" v-if="selectedData" v-scroll-fade>
       <div class="nm-main-col">
-        <!-- Android：单实例，直接以总览式主卡展示当前运行配置 -->
+        <!-- Android 多实例运行：横向 chips 切换监控目标（仅一个运行实例时无需切换入口） -->
+        <div v-if="isAndroidPlatform && runningChoices.length > 1" class="nm-android-chips">
+          <button
+            v-for="choice in runningChoices"
+            :key="choice.configFileName"
+            type="button"
+            class="nm-android-chip"
+            :class="{ active: selectedConfig?.configFileName === choice.configFileName }"
+            @click="selectConfig(choice)"
+          >
+            <span class="nmc-dot on"></span>
+            {{ choice.configFileName }}
+          </button>
+        </div>
+
+        <!-- Android：总览式主卡展示当前选中（运行中）配置 -->
         <MonitorHero
           v-if="isAndroidPlatform"
           :name="selectedConfig?.configFileName"
@@ -214,7 +229,7 @@
     </div>
 
     <div class="nm-right" v-else v-scroll-fade>
-      <!-- Android：单实例，无运行配置时给出空态与去配置入口 -->
+      <!-- Android：无运行配置时给出空态与去配置入口 -->
       <template v-if="isAndroidPlatform">
         <div v-if="loading || easyTierStore.configListLoading" class="nm-state" aria-live="polite">
           <span class="nm-state-spinner" aria-hidden="true"></span>
@@ -258,14 +273,18 @@
  * - 同步总览摘要（monitorSummary）与趋势缓冲（useTrendBuffer，5.16）
  * - 全部远端 Peer 均 P2P 直连时一次性通知（5.4，p2pNotify 去重）
  * 可靠性：页面隐藏时暂停轮询、连续失败 3 次自动停止；诊断日志缓冲后批量落盘。
- * 平台差异：浏览器用 mockPeers / mockNodeInfo 演示。
+ * 平台差异：Android 无左侧列表，多实例同时运行时以 chips 切换监控目标（?name= > 上次选中 >
+ * 首个运行实例，见 resolveAndroidMonitorTarget）；浏览器用 mockPeers / mockNodeInfo 演示。
  * 查询/轮询见 useMonitorQuery，趋势采样见 useTrendSeries。
  */
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { formatBytes, routeCost } from '@/shared/lib/monitorFormat'
 import { useIslandStore } from '@/shared/store/island'
 import { collectQualitySamples } from '@/shared/lib/island/health'
-import { resolveMonitorTarget } from '@/features/instances/lib/monitorSelection'
+import {
+  resolveAndroidMonitorTarget,
+  resolveMonitorTarget
+} from '@/features/instances/lib/monitorSelection'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as coreApi from '@/shared/platform/coreApi'
 import { agentErrorI18n, backendMode, backendRunner, isApiError } from '@/shared/platform/backend'
@@ -352,6 +371,9 @@ const displayList = computed(() => {
       serviceName: serviceNameMap.get(c.configFileName)
     }))
 })
+
+// Android 运行实例切换候选：displayList 已按运行态过滤，多实例时提供 chips 切换
+const runningChoices = computed(() => displayList.value)
 
 // 时间戳 → 本地时间字符串（24 小时制）
 const formatTime = (ts: number): string => {
@@ -520,26 +542,34 @@ const closeMonitorDetail = () => {
   resetFailures()
 }
 
-// Android 单实例：监控页始终跟随当前运行中的配置（无运行项则展示空态）
+// Android 多实例：按 ?name= > 上次选中 > 首个运行实例 对齐当前监控目标（无运行项则展示空态）
 const syncAndroidSelection = async () => {
   if (!isAndroidPlatform) return
   if (!easyTierStore.configListLoaded) await easyTierStore.loadConfigFiles()
   // 从其他页面切换过来时运行态可能尚未刷新，补一次扫描再判定
   if (displayList.value.length === 0) await updateRunningList()
-  const running = displayList.value[0]
-  if (!running) {
+  const requested = typeof route.query.name === 'string' ? route.query.name : ''
+  const target = resolveAndroidMonitorTarget(
+    runningChoices.value,
+    requested,
+    easyTierStore.lastSelectedConfig?.configFileName ?? ''
+  )
+  // 深链目标已消费：清掉 ?name=，避免后续运行态变化时被旧目标反复拉回
+  if (requested) clearRequestedName()
+  if (!target) {
     if (selectedConfig.value) closeMonitorDetail()
     return
   }
   // 同一实例只同步 pid / 虚拟 IP 等运行态字段，不重置快照与轮询
-  if (selectedConfig.value?.configFileName === running.configFileName) {
-    selectedConfig.value = running
+  if (selectedConfig.value?.configFileName === target.configFileName) {
+    selectedConfig.value = target
     return
   }
-  selectConfig(running)
+  selectConfig(target)
 }
 
-// 已在监控页时再次下发 ?name=：桌面端跟随目标切换实例（Android 单实例由运行态自动跟随）
+// 已在监控页时再次下发 ?name=：桌面端跟随目标切换实例（Android 由 syncAndroidSelection 统一按
+// ?name= > 上次选中 > 首个运行实例 处理）
 watch(
   () => route.query.name,
   (name) => {
@@ -673,4 +703,43 @@ onUnmounted(() => {
 
 <style scoped lang="less">
 @import url('./styles/page.less');
+</style>
+
+<!-- Android 多实例切换 chips：独立于 page.less，避免与桌面列表样式混杂 -->
+<style scoped lang="less">
+.nm-android-chips {
+  display: flex;
+  gap: var(--theme-space-2);
+  padding: 2px 0 var(--theme-space-3);
+  overflow-x: auto;
+}
+
+.nm-android-chip {
+  display: inline-flex;
+  min-height: 36px;
+  padding: 0 14px;
+  font-family: var(--theme-font-body);
+  font-size: 13px;
+  color: var(--theme-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--theme-bg-card);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-pill);
+  transition: var(--theme-transition-interactive);
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.nm-android-chip.active {
+  color: var(--theme-text-primary);
+  background: rgb(var(--theme-accent-primary-rgb, 232, 160, 160), 0.1);
+  border-color: var(--theme-accent-primary);
+}
+
+.nm-android-chip:focus-visible {
+  outline: 2px solid var(--theme-accent-primary);
+  outline-offset: 2px;
+}
 </style>

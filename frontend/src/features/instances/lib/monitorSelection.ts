@@ -17,3 +17,24 @@ export function resolveMonitorTarget(
   const config = configs.find((item) => item.configFileName === runtime.configFileName)
   return config ? { ...config, ...runtime } : runtime
 }
+
+/**
+ * Android 监控页目标选择（多实例运行时可切换）：
+ * 显式 ?name= > 上次选中（store.lastSelectedConfig）> 首个运行实例。
+ * 传入列表须已按运行态过滤，返回值一定是运行中的实例。
+ */
+export function resolveAndroidMonitorTarget(
+  running: RunningItem[],
+  requestedName: string,
+  lastSelectedName: string
+): RunningItem | undefined {
+  if (requestedName) {
+    const requested = running.find((item) => item.configFileName === requestedName)
+    if (requested) return requested
+  }
+  if (lastSelectedName) {
+    const last = running.find((item) => item.configFileName === lastSelectedName)
+    if (last) return last
+  }
+  return running[0]
+}
