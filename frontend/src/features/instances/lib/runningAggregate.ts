@@ -4,7 +4,11 @@
  * 多个配置并行运行时，顶部连接卡片展示聚合结果：
  * - 节点数：各运行配置 nodeCount 求和；
  * - 平均延迟：按节点数加权（无节点数的配置按权重 1），避免小网络被大网络淹没。
- * 无数据的配置跳过；占位延迟（如 em dash）不计入平均。
+ * 占位延迟（如 em dash）不计入平均。
+ *
+ * 完整性门槛：只要有一个运行配置还没有摘要，就不输出任何聚合值（全部回落 null）。
+ * 摘要由监控页轮询与桌面健康采样写入，Android 上只轮询首个运行实例，缺项时若照常求和
+ * 会把「部分网络」伪装成「全部网络」的总数；宁可让 UI 显示占位符 + 待获取提示。
  */
 export interface RunningSummaryLike {
   nodeCount?: number
@@ -12,9 +16,9 @@ export interface RunningSummaryLike {
 }
 
 export interface RunningAggregate {
-  /** 汇总节点数；所有运行配置都没有摘要时为 null */
+  /** 汇总节点数；任一运行配置缺摘要、或都没有 nodeCount 时为 null */
   nodeCount: number | null
-  /** 加权平均延迟（"26.0ms"）；无可解析延迟时为 null */
+  /** 加权平均延迟（"26.0ms"）；任一运行配置缺摘要、或无可解析延迟时为 null */
   avgLatency: string | null
 }
 
@@ -22,6 +26,10 @@ export function aggregateRunningStats(
   runningNames: string[],
   summaryMap: Record<string, RunningSummaryLike | undefined>
 ): RunningAggregate {
+  // 摘要未全部就绪：不给出「看起来完整」的总数（见文件头完整性门槛说明）
+  if (!runningNames.every((name) => summaryMap[name])) {
+    return { nodeCount: null, avgLatency: null }
+  }
   let nodeCount = 0
   let latencyWeight = 0
   let latencyAcc = 0

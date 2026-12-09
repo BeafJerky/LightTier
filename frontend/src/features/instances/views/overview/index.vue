@@ -181,7 +181,8 @@
  * 自动运行：首次加载时按持久化设置（store.autoRunNetworkSetting）自动启动指定配置。
  * 平台差异：Android 卡片展示虚拟 IP（无 PID）；桌面展示 PID。
  * Android hero（连接卡片）聚合全部运行配置：虚拟 IP 取首个运行配置并标注 +N 个额外网络，
- * 节点数/延迟跨网络汇总，多个运行配置时停止按钮变为「停止全部」。
+ * 节点数/延迟跨网络汇总（任一运行配置摘要未就绪时整体显示占位符），多个运行配置时停止按钮
+ * 变为「停止全部」。
  */
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -198,6 +199,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { applyExitRouteFromFile } from '@/shared/platform/routeUtil'
 import { useInstanceActions } from '@/shared/composables/useInstanceActions'
 import { useRunningListSync } from '@/shared/composables/useRunningListSync'
+import { useTrendBuffer } from '@/shared/composables/useTrendBuffer'
 import { pickAutoRunTarget } from '@/features/instances/lib/autoRunTarget'
 import { aggregateRunningStats } from '@/features/instances/lib/runningAggregate'
 import { stopMobileVpn } from '@/shared/platform/mobileVpn'
@@ -276,6 +278,10 @@ const runningConfigs = computed(() => displayList.value.filter((c) => c.running)
 const primaryRunning = computed(() => runningConfigs.value[0] || null)
 const runningNames = computed(() => runningConfigs.value.map((c) => c.configFileName))
 const aggregate = computed(() => aggregateRunningStats(runningNames.value, summaryMap.value))
+// 摘要完整性：任一运行配置还没有摘要时聚合值全为 null，hero 显示占位符并提示待获取
+const aggregatePending = computed(
+  () => runningNames.value.length > 0 && !runningNames.value.every((name) => summaryMap.value[name])
+)
 const lastUsedName = computed(() => easyTierStore.lastRunConfig?.configFileName || '')
 // 未连接时的推荐配置：优先上次使用，其次列表首项
 const quickConnectConfig = computed(() => {
@@ -304,8 +310,11 @@ const heroVirtualIp = computed(() => {
 })
 const heroDescription = computed(() => {
   if (!primaryRunning.value) return t('newOverview.connectHint')
-  if (runningConfigs.value.length > 1)
-    return t('newOverview.multiRunningHint', { n: runningConfigs.value.length })
+  if (runningConfigs.value.length > 1) {
+    const hint = t('newOverview.multiRunningHint', { n: runningConfigs.value.length })
+    // 摘要未齐（Android 只轮询首个实例）：附带待获取提示，避免把占位符当成真实数据
+    return aggregatePending.value ? `${hint} · ${t('newOverview.summaryPending')}` : hint
+  }
   return activeSummary.value ? t('newOverview.connectedHint') : t('newOverview.summaryPending')
 })
 
@@ -326,10 +335,12 @@ const clearConflictTimer = () => {
 
 const { updateRunningList } = useRunningListSync()
 
-// 启动/停止链路（预检、Android 停旧起新、失败回滚与清理由 useInstanceActions 统一实现）
+// 启动/停止链路（预检、失败回滚与清理由 useInstanceActions 统一实现）
 const { startInstance, stopInstance } = useInstanceActions({
   confirm: showConfirm,
   compatMessageKey: 'newOverview.compatBlockConfirm',
+  // Android 上 checkPortConflicts 恒返回空（进程内内核无进程表，见 coreApi），此项为空操作；
+  // 手工写入 listeners 造成的冲突由内核启动报错兜底（已接受限制）。
   portConflictCheck: true,
   onPortConflict: (occupied) => {
     conflictMap.value = { ...conflictMap.value, ...occupied }
@@ -402,12 +413,19 @@ const stopHero = async () => {
     t('newOverview.stopAllConfirm', { n: runningConfigs.value.length })
   )
   if (!confirmed) return
+  // 先取快照：随后 runningList 会被清空，逐个配置名是清理趋势缓冲的唯一依据
+  const stoppedNames = runningNames.value
   const ok = await stopMobileVpn()
   if (ok) {
-    easyTierStore.runningList.forEach((r) => easyTierStore.removeRunningList(r.configFileName))
+    stoppedNames.forEach((name) => easyTierStore.removeRunningList(name))
     await updateRunningList({ force: true })
+    // 趋势缓冲是模块级 Map 且无 TTL，不清理会让下次打开监控时拼入上一轮采样点
+    const { clearTrend } = useTrendBuffer()
+    stoppedNames.forEach((name) => clearTrend(name))
     toast(t('newCommon.stoppedSuccess'), 'success')
   } else {
+    // 可能只停了一部分：先按后端真实运行态重同步，再提示失败
+    await updateRunningList({ force: true })
     toast(t('newCommon.stoppedFail'), 'error')
   }
 }

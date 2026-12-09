@@ -120,7 +120,16 @@ export const queryPeer = async (item: RunningItem): Promise<any[] | null> => {
   return Array.isArray(parsed) ? parsed : null
 }
 
-/** 启动前端口冲突预检（Android 单实例模型无并行配置，恒无冲突） */
+/**
+ * 启动前端口冲突预检
+ *
+ * Android（已接受限制）：进程内多实例共享同一 VPN，但引导式配置默认 role=client，
+ * `buildGuidedToml` 只写 peer、不写 listeners（并强制 bind_device=false），客户端配置
+ * 没有入站监听端口，因此这类配置恒无冲突——预检在 Android 上直接返回空，属空操作。
+ * 手工编辑 TOML 写入 listeners 的配置仍可能与运行实例冲突，这类冲突不做预检，由内核
+ * 启动报错暴露（`crates/android` 的 `start_instance` 返回 Err / `list_instances.error_msg`，
+ * 前端在启动失败提示中带上内核详情）。
+ */
 export const checkPortConflicts = async (fileName: string): Promise<PortConflict[]> => {
   if (isAndroid()) return []
   return base().checkPortConflicts(fileName)
