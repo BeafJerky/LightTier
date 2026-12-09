@@ -26,14 +26,21 @@ const protoFromScheme = (scheme: string): BindProto => {
 }
 
 const portFromUrl = (raw: string): { port: number; proto: BindProto } | null => {
+  const scheme = raw.includes('://') ? raw.slice(0, raw.indexOf('://')).toLowerCase() : ''
+  const proto = protoFromScheme(scheme)
   try {
     const url = new URL(raw)
     const port = Number(url.port)
-    if (!Number.isInteger(port) || port <= 0 || port > 65535) return null
-    return { port, proto: protoFromScheme(url.protocol.replace(':', '')) }
+    if (Number.isInteger(port) && port > 0 && port <= 65535) return { port, proto }
   } catch {
-    return null
+    // 落到正则回退
   }
+  // 部分 Android WebView 对自定义 scheme（tcp:// 等）不填 URL.port，改为直接取 :port
+  const match = raw.match(/:(\d{1,5})(?:\/|$)/)
+  if (!match) return null
+  const port = Number(match[1])
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return null
+  return { port, proto }
 }
 
 const portFromHostPort = (raw: string, proto: BindProto): BindPort | null => {

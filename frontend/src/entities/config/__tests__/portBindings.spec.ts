@@ -38,6 +38,14 @@ describe('collectBindPorts', () => {
     expect(collectBindPorts('x')).toEqual([])
     expect(collectBindPorts({})).toEqual([])
   })
+
+  it('URL 无法解析时退回端口正则（兼容部分 Android WebView）', () => {
+    const ports = collectBindPorts({
+      listeners: ['tcp://bad host:39100', 'udp://also bad:39200']
+    })
+    expect(ports).toContainEqual({ port: 39100, proto: 'tcp' })
+    expect(ports).toContainEqual({ port: 39200, proto: 'udp' })
+  })
 })
 
 describe('findPortConflicts', () => {

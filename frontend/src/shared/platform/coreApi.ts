@@ -12,6 +12,7 @@ import { useMockData } from '@/shared/platform/mockData'
 import { isAndroid } from './platformUtil'
 import { startMobileVpn, stopMobileVpn, type RunningInstance } from './mobileVpn'
 import { t } from '@/shared/i18n/t'
+import { info, warn } from '@tauri-apps/plugin-log'
 
 /** 非 Android 实现（Tauri 桌面走 shellUtil，浏览器走 mock；由 useMockData 分发） */
 let baseImpl: ReturnType<typeof useMockData> | null = null
@@ -151,23 +152,30 @@ const checkAndroidPortConflicts = async (fileName: string): Promise<PortConflict
     const others = instances.filter(
       (item) => item.running && item.config_file && item.config_file !== fileName
     )
+    info(`端口预检:${fileName} 运行实例=${instances.length} 其他运行=${others.length}`)
     if (!others.length) return []
 
     const targetRaw = (await readFileContent(`${CONFIG_PATH}/${fileName}`)) as string
     const targetPorts = collectBindPorts(toml.parse(targetRaw))
+    info(`端口预检:${fileName} 目标端口=${JSON.stringify(targetPorts)}`)
     if (!targetPorts.length) return []
 
     const running: { configFile: string; ports: BindPort[] }[] = []
     for (const item of others) {
       try {
         const raw = (await readFileContent(`${CONFIG_PATH}/${item.config_file}`)) as string
-        running.push({ configFile: item.config_file!, ports: collectBindPorts(toml.parse(raw)) })
-      } catch {
-        // 单个配置不可读不阻断预检
+        const ports = collectBindPorts(toml.parse(raw))
+        info(`端口预检:${item.config_file} 端口=${JSON.stringify(ports)}`)
+        running.push({ configFile: item.config_file!, ports })
+      } catch (e: any) {
+        warn(`端口预检读取失败:${item.config_file}:${JSON.stringify(e)}`)
       }
     }
-    return findPortConflicts(targetPorts, running)
-  } catch {
+    const conflicts = findPortConflicts(targetPorts, running)
+    info(`端口预检:${fileName} 冲突=${JSON.stringify(conflicts)}`)
+    return conflicts
+  } catch (e: any) {
+    warn(`端口预检失败:${fileName}:${JSON.stringify(e)}`)
     return []
   }
 }
