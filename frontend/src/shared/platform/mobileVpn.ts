@@ -66,7 +66,10 @@ export interface RejectedMember {
   configName: string
   cidr?: string
   otherName?: string
+  /** 一行结论（toast 用） */
   message: string
+  /** 完整处理建议（配置行提示用） */
+  detail?: string
 }
 
 /** VPN 成员状态（供 UI 响应式读取） */
@@ -143,7 +146,8 @@ function reportMembers(cfg: NativeMobileTunConfig) {
         configName: name,
         cidr: parsed.cidr,
         otherName: other,
-        message: t('newOverview.vpnMemberOverlap', { name, other, cidr: parsed.cidr })
+        message: t('newOverview.vpnMemberOverlap', { name, other, cidr: parsed.cidr }),
+        detail: t('newOverview.vpnMemberOverlapDetail', { name, other, cidr: parsed.cidr })
       }
     }
     return {

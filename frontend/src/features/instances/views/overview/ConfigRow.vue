@@ -34,7 +34,10 @@
             :title="cfg.conflictPorts.join(', ')"
             >!</span
           >
-          <span v-else-if="cfg.vpnRejected" class="nda-row-warn" :title="cfg.vpnRejectedReason"
+          <span
+            v-else-if="cfg.vpnRejected"
+            class="nda-row-warn"
+            :title="cfg.vpnRejectedDetail || cfg.vpnRejectedReason"
             >!</span
           >
         </span>

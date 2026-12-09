@@ -277,6 +277,7 @@ const displayList = computed(() => {
       // 运行但被内核拒绝接入共享 TUN（如网段重叠）
       vpnRejected: !!rejected,
       vpnRejectedReason: rejected?.message,
+      vpnRejectedDetail: rejected?.detail,
       // 端口冲突定位：非空时卡片描红闪烁（conflictMap 由启动预检写入）
       conflictPorts: conflictMap.value[c.configFileName] || []
     }

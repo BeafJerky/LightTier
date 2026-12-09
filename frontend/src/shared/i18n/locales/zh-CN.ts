@@ -152,7 +152,8 @@ export default {
     portConflict: '端口 {port} 已被配置「{config}」占用，已跳过该配置',
     nodes: '对等节点',
     vpnMemberRejected: '「{name}」未接入 VPN：{detail}',
-    vpnMemberOverlap:
+    vpnMemberOverlap: '「{name}」与「{other}」的网段 {cidr} 重叠，未接入 VPN',
+    vpnMemberOverlapDetail:
       '「{name}」与「{other}」的网段 {cidr} 重叠，无法同时接入 VPN。请只保留一个连接该网段的配置，或在其中一个配置中调整子网代理/路由。',
     vpnRejectedHint: '{n} 个网络未接入 VPN（网段/地址冲突）',
     vpnNotAttached: 'VPN 未接入（网段冲突）',

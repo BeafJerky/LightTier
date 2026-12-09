@@ -5,6 +5,7 @@ export interface OverviewConfigItem extends RunningItem {
   /** 运行中但被内核拒绝接入共享 TUN（如网段重叠） */
   vpnRejected?: boolean
   vpnRejectedReason?: string
+  vpnRejectedDetail?: string
 }
 
 /** 监控摘要快照（5.2 monitorSummary），无缓存时为 undefined */

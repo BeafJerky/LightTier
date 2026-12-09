@@ -404,7 +404,12 @@
       aria-live="polite"
     >
       <TransitionGroup name="toast">
-        <div v-for="t in toasts" :key="t.id" class="cream-toast" :class="t.type">
+        <div
+          v-for="t in toasts"
+          :key="t.id"
+          class="cream-toast"
+          :class="[t.type, { 'cream-toast-long': t.message.length > 36 }]"
+        >
           {{ t.message }}
         </div>
       </TransitionGroup>
@@ -1671,6 +1676,14 @@ onBeforeUnmount(() => {
 
 .cream-toast.success {
   border: 1.5px solid var(--theme-color-success);
+}
+
+/* 长文案改用卡片圆角并左对齐：胶囊圆角在多行时会变成怪异的大椭圆 */
+.cream-toast-long {
+  padding-right: var(--theme-space-4);
+  padding-left: var(--theme-space-4);
+  text-align: left;
+  border-radius: var(--theme-radius-xxl);
 }
 
 .cream-toast.error {
