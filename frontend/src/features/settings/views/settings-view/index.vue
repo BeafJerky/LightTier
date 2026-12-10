@@ -74,6 +74,7 @@
         </LtButton>
       </div>
     </CreamDialog>
+    <HelpDialog v-model="helpVisible" />
   </div>
 </template>
 
@@ -83,6 +84,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import CreamDialog from '@/shared/ui/CreamDialog.vue'
+import HelpDialog from '@/features/help/components/HelpDialog.vue'
 import { LtButton } from '@/shared/ui'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { useLocaleStore } from '@/shared/store/locale'
@@ -101,7 +103,8 @@ const ICONS = {
   data: 'M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7M5 6c0-1 3-2 7-2s7 1 7 2-3 2-7 2-7-1-7-2zM9 12h6M9 16h6',
   security: 'M5 11h14v10H5zM8 11V8a4 4 0 118 0v3',
   language: 'M4 5h9M8 3v2M6 5c0 4 3 7 7 8M11 5c0 4-3 7-7 8M14 21l4-9 4 9M16 17h4',
-  about: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01'
+  about: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01',
+  help: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9.1 9a3 3 0 114.8 2.4c-.9.7-1.9 1.2-1.9 2.6M12 17h.01'
 } as const
 
 type RowKey = keyof typeof ICONS
@@ -122,6 +125,7 @@ const { currentTheme, currentThemeLabel } = useThemeLoader()
 
 const appVersion = ref('...')
 const langSheetVisible = ref(false)
+const helpVisible = ref(false)
 
 const langMap = computed(() => localeStore.getLocaleMap)
 const currentLang = computed(() => localeStore.getCurrentLocale.lang)
@@ -177,6 +181,12 @@ const groups = computed(() => {
       title: t('newSettings.about'),
       desc: `LightTier v${appVersion.value}`,
       icon: ICONS.about
+    },
+    help: {
+      key: 'help',
+      title: t('help.title'),
+      desc: t('help.entryDesc'),
+      icon: ICONS.help
     }
   }
 
@@ -191,11 +201,19 @@ const groups = computed(() => {
       label: t('newSettings.groupRuntime'),
       rows: [rows.general, rows.data, rows.security]
     },
-    { key: 'app', label: t('newSettings.groupApp'), rows: [rows.language, rows.about] }
+    {
+      key: 'app',
+      label: t('newSettings.groupApp'),
+      rows: [rows.language, rows.help, rows.about]
+    }
   ]
 })
 
 const handleRow = (row: SettingsRow) => {
+  if (row.key === 'help') {
+    helpVisible.value = true
+    return
+  }
   if (row.key === 'language') {
     langSheetVisible.value = true
     return

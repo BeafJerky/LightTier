@@ -88,6 +88,33 @@ export default ({ command, mode }: ConfigEnv): UserConfig => {
               if (id.includes('monaco-editor')) {
                 return 'monaco-editor'
               }
+              // 帮助查看器（marked + mermaid 及其独占依赖）只在打开帮助时动态加载，
+              // 不能并入首屏 vendor，否则首屏包体会多出数 MB
+              const helpViewerDeps = [
+                '/node_modules/mermaid/',
+                '/node_modules/@mermaid-js/',
+                '/node_modules/@braintree/sanitize-url/',
+                '/node_modules/@upsetjs/',
+                '/node_modules/@chevrotain/',
+                '/node_modules/chevrotain/',
+                '/node_modules/cytoscape',
+                '/node_modules/d3',
+                '/node_modules/dagre-d3-es/',
+                '/node_modules/dompurify/',
+                '/node_modules/elkjs/',
+                '/node_modules/es-toolkit/',
+                '/node_modules/katex/',
+                '/node_modules/khroma/',
+                '/node_modules/marked/',
+                '/node_modules/roughjs/',
+                '/node_modules/stylis/',
+                '/node_modules/ts-dedent/'
+              ]
+              if (helpViewerDeps.some((part) => id.includes(part))) {
+                // 不指定 chunk：交给 Rollup 按 HelpDialog 的动态 import 拆成懒加载包，
+                // 指定固定 chunk 反而会被静态依赖提升到首屏
+                return undefined
+              }
               // Vue 与 UI 库互有依赖，拆成两个 chunk 会形成跨 chunk 循环引用，
               // 生产构建下触发 TDZ（Cannot access 'x' before initialization），首屏无法挂载
               return 'vendor'

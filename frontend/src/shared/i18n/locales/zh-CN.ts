@@ -111,6 +111,13 @@ export default {
     deleteBlockedChecking: '正在检测服务状态，请稍后再试',
     coreStartInvalidPid: '内核未返回有效的进程号，启动失败'
   },
+  help: {
+    title: '帮助',
+    subtitle: '基本操作、常用配置与生活化示例',
+    entryDesc: '看看怎么把家里的电脑、NAS 和手机连起来',
+    loading: '正在加载帮助…',
+    loadFailed: '帮助内容加载失败，请重试'
+  },
   newIsland: {
     instanceStopped: '{name} 已停止运行',
     instanceStoppedDesc: '进程已退出或连接中断，点击查看运行监控。',
@@ -1287,6 +1294,9 @@ export default {
     installingUpdate: '安装中…',
     installerLaunched: '安装器已启动，应用即将退出',
     installerLaunchedAndroid: '已打开系统安装器，请按提示完成安装',
+    installSingleSourceTitle: '只从一个镜像核验安装包？',
+    installSingleSourceMsg:
+      '官方摘要接口当前不可用，只有镜像 {source} 返回了与本地安装包一致的摘要。继续安装会以这个镜像的结果为准，是否继续？',
     installPermissionNeeded: '请先允许 LightTier 安装应用，然后再次点击“立即安装”',
     installPackageMissing: '安装包不存在，请重新下载',
     installLaunchFail: '启动安装器失败'

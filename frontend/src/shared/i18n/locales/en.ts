@@ -114,6 +114,13 @@ export default {
     deleteBlockedChecking: 'Service status is still being checked. Try again shortly',
     coreStartInvalidPid: 'The core did not return a valid process ID; start failed'
   },
+  help: {
+    title: 'Help',
+    subtitle: 'Basics, common settings and everyday examples',
+    entryDesc: 'Connect your home PC, NAS and phone',
+    loading: 'Loading help…',
+    loadFailed: 'Failed to load help. Please try again.'
+  },
   newIsland: {
     instanceStopped: '{name} stopped running',
     instanceStoppedDesc:
@@ -1355,6 +1362,9 @@ export default {
     installingUpdate: 'Installing…',
     installerLaunched: 'Installer started, the app will quit',
     installerLaunchedAndroid: 'System installer opened, follow the prompts to finish',
+    installSingleSourceTitle: 'Verify the package with a single mirror?',
+    installSingleSourceMsg:
+      'The official digest API is unavailable. Only mirror {source} returned a digest that matches the local installer. Continuing relies on that mirror. Continue?',
     installPermissionNeeded: 'Allow LightTier to install apps, then tap "Install now" again',
     installPackageMissing: 'Installer package missing, download it again',
     installLaunchFail: 'Failed to start the installer'

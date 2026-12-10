@@ -111,6 +111,25 @@
         <!-- 底部入口：整行菜单式，图标 + 文字 + 当前值，命中区占满侧栏宽度 -->
         <div class="nl-sidebar-footer">
           <div class="nl-footer-rows">
+            <!-- 帮助 -->
+            <LtButton variant="bare" class="nl-footer-row" @click="helpVisible = true">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M9.1 9a3 3 0 1 1 4.8 2.4c-.9.7-1.9 1.2-1.9 2.6" />
+                <path d="M12 17h.01" />
+              </svg>
+              <span class="nl-footer-row-label">{{ t('help.title') }}</span>
+            </LtButton>
             <!-- 语言切换 -->
             <div class="nl-lang-wrap">
               <LtButton
@@ -417,6 +436,7 @@
   </Teleport>
   <!-- 设置/主题弹窗：仅桌面端；Android 走独立路由页面 -->
   <ThemeDialog v-if="!isAndroidPlatform" v-model="themeDialogVisible" />
+  <HelpDialog v-model="helpVisible" />
   <SettingsDialog
     v-if="!isAndroidPlatform"
     ref="settingsDialogRef"
@@ -458,6 +478,7 @@ import newLayoutRouterMap from '@/app/router/newLayout'
 import { useCreamToast } from '@/shared/ui/useCreamToast'
 import ThemeDialog from '@/features/themes/components/ThemeDialog.vue'
 import SettingsDialog from '@/features/settings/components/SettingsDialog/index.vue'
+import HelpDialog from '@/features/help/components/HelpDialog.vue'
 import FloatingMenu from '@/app/layout/FloatingMenu.vue'
 import { useOverlayExclusion } from './useOverlayExclusion'
 import IslandHost from '@/app/layout/island/IslandHost.vue'
@@ -485,6 +506,7 @@ const { watchSystemTheme, currentTheme, currentThemeLabel } = useThemeLoader()
 let stopSystemThemeWatch: (() => void) | null = null
 const themeDialogVisible = ref(false)
 const settingsDialogVisible = ref(false)
+const helpVisible = ref(false)
 // 快捷入口“检查更新”：打开设置时定位到“关于”，并自动触发一次检查
 const settingsInitialTab = ref<'about' | 'core' | undefined>(undefined)
 const settingsCheckUpdateOnOpen = ref(false)
