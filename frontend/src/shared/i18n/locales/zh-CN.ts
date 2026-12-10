@@ -538,6 +538,14 @@ export default {
     editTitle: '编辑配置',
     configName: '配置名称',
     configNamePlaceholder: '支持中文、字母、数字、空格及 . _ -',
+    machineId: '机器 ID',
+    machineIdCustom: '自定义',
+    machineIdPlaceholder: '默认从系统获取，建议保持唯一',
+    machineIdGenerate: '生成',
+    machineIdHint:
+      '仅用于 Web 配置服务器识别设备；修改后服务端会视为新设备，断线重连恢复可能失效。',
+    machineIdDisableConfirm:
+      '关闭后将不再写入机器 ID，内核会改用系统值；Web 配置服务器会把它视为新设备。继续关闭？',
     codeEdit: '代码编辑',
     formEdit: '表单编辑',
     editorSelectAll: '全选',

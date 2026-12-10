@@ -765,3 +765,25 @@ describe('configFormUtil', () => {
     expect(parsed.routes).toEqual(['10.1.0.0/16'])
   })
 })
+
+describe('machine_id', () => {
+  it('解析已有机器 ID：进入表单并从 passthrough 移出', () => {
+    const model = parseConfigFormModel('hostname = "node-a"\nmachine_id = "fixed-id"')
+    expect(model).not.toBeNull()
+    expect(model!.formData.machine_id).toBe('fixed-id')
+    expect(model!.passthrough.machine_id).toBeUndefined()
+  })
+
+  it('非空时写入 TOML，空值/空格时不落盘', () => {
+    const withId = roundTrip('hostname = "node-a"\nmachine_id = "fixed-id"')
+    expect(withId.machine_id).toBe('fixed-id')
+
+    const cleared = roundTrip('hostname = "node-a"\nmachine_id = "fixed-id"', (m) => {
+      m.formData.machine_id = '   '
+    })
+    expect(cleared.machine_id).toBeUndefined()
+
+    const absent = roundTrip('hostname = "node-a"')
+    expect(absent.machine_id).toBeUndefined()
+  })
+})

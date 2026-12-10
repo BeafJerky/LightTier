@@ -554,6 +554,14 @@ export default {
     editTitle: 'Edit Configuration',
     configName: 'Config Name',
     configNamePlaceholder: 'Chinese, letters, numbers, spaces, . _ -',
+    machineId: 'Machine ID',
+    machineIdCustom: 'Custom',
+    machineIdPlaceholder: 'Default from system; keep it unique',
+    machineIdGenerate: 'Generate',
+    machineIdHint:
+      'Used only by the Web config server to identify this device. Changing it makes the server treat it as a new device, so reconnect recovery may fail.',
+    machineIdDisableConfirm:
+      'Turning this off stops writing machine_id; the kernel will use the system value and the Web config server will treat this as a new device. Continue?',
     codeEdit: 'Code Editor',
     formEdit: 'Form Editor',
     editorSelectAll: 'Select all',

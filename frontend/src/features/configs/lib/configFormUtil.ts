@@ -465,6 +465,7 @@ const buildDnsToml = (form: DnsForm | undefined): Record<string, any> | undefine
 const MODELED_TOP_LEVEL_KEYS = new Set([
   'hostname',
   'instance_name',
+  'machine_id',
   'dhcp',
   'rpc_portal',
   'network_identity',
@@ -498,6 +499,7 @@ export const emptyFormModel = (): ConfigFormModel => ({
   formData: {
     hostname: '',
     instance_name: '',
+    machine_id: '',
     ipv4: '',
     dhcp: true,
     rpc_portal: '',
@@ -549,6 +551,7 @@ export const parseConfigFormModel = (content: string): ConfigFormModel | null =>
     model.formData = {
       hostname: parsed.hostname || '',
       instance_name: parsed.instance_name || '',
+      machine_id: typeof parsed.machine_id === 'string' ? parsed.machine_id : '',
       ipv4: typeof parsed.ipv4 === 'string' ? parsed.ipv4 : '',
       dhcp: typeof dhcpRaw === 'boolean' ? dhcpRaw : true,
       rpc_portal: parsed.rpc_portal || '',
@@ -743,6 +746,10 @@ export const buildConfigFormModel = (
   const ipv4 = typeof model.formData.ipv4 === 'string' ? model.formData.ipv4.trim() : ''
   if (ipv4) data.ipv4 = ipv4
   else delete data.ipv4
+  // machine_id：仅在手动指定且非空时落盘；空值交回内核从系统取值
+  const machineId = typeof data.machine_id === 'string' ? data.machine_id.trim() : ''
+  if (machineId) data.machine_id = machineId
+  else delete data.machine_id
   // rpc_portal：空值不落盘。该字段自 v2.5.0 起已从配置移除（改走 CLI），
   // 新增配置默认不展示它，不能因表单空值写出一个被内核忽略的字段
   const rpcPortal = typeof data.rpc_portal === 'string' ? data.rpc_portal.trim() : ''

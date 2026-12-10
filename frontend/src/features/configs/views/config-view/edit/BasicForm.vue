@@ -24,6 +24,30 @@
           placeholder="instance_name"
         />
       </div>
+      <div class="ed-form-field ed-form-field-wide">
+        <div class="ed-machine-id-head">
+          <span class="ed-form-label">{{ t('newEdit.machineId') }}</span>
+          <LtSwitch
+            v-model="machineIdCustom"
+            :aria-label="t('newEdit.machineIdCustom')"
+            @update:model-value="handleMachineIdToggle"
+          />
+          <span class="ed-machine-id-toggle">{{ t('newEdit.machineIdCustom') }}</span>
+        </div>
+        <div v-if="machineIdCustom" class="ed-tag-row">
+          <LtInput
+            v-model="machineId"
+            class="ed-tag-input"
+            variant="outline"
+            :aria-label="t('newEdit.machineId')"
+            :placeholder="t('newEdit.machineIdPlaceholder')"
+          />
+          <LtButton variant="ghost" size="sm" @click="generateMachineId">{{
+            t('newEdit.machineIdGenerate')
+          }}</LtButton>
+        </div>
+        <p v-if="machineIdCustom" class="ed-section-hint">{{ t('newEdit.machineIdHint') }}</p>
+      </div>
       <div class="ed-form-field">
         <label class="ed-form-label" :for="fieldId('network_name')">{{
           t('newConfig.networkName')
@@ -457,7 +481,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LtButton, LtGlyph, LtInput, LtSelect, LtSwitch } from '@/shared/ui'
 import { injectRequired } from '@/shared/lib/inject'
@@ -502,6 +526,52 @@ const {
   addProxy,
   removeFlag
 } = injectRequired(CONFIG_EDITOR_KEY, 'ConfigBasicForm')
+
+// 机器 ID：默认跟随内核系统值；仅在用户主动开启且填写后写入配置
+const machineId = computed<string>({
+  get: () => String((formData.value as Record<string, any>)?.machine_id || ''),
+  set: (value) => {
+    ;(formData.value as Record<string, any>).machine_id = value
+  }
+})
+const machineIdCustom = ref(false)
+watch(
+  machineId,
+  (value) => {
+    if (value) machineIdCustom.value = true
+  },
+  { immediate: true }
+)
+
+const createMachineId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  const bytes = new Uint8Array(16)
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256)
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+const generateMachineId = () => {
+  machineId.value = createMachineId()
+}
+
+const handleMachineIdToggle = (enabled: boolean) => {
+  if (enabled) return
+  if (!machineId.value.trim()) return
+  if (window.confirm(t('newEdit.machineIdDisableConfirm'))) {
+    machineId.value = ''
+  } else {
+    machineIdCustom.value = true
+  }
+}
 
 const uriProto = (uri: string) => splitTunnelUri(uri).proto
 const uriRest = (uri: string) => splitTunnelUri(uri).rest
