@@ -19,10 +19,8 @@
     <div class="sd-row">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.coreVersion') }}</span>
-        <span class="sd-row-desc">{{
-          isAndroidPlatform
-            ? t('newSettings.androidBuiltinCoreDesc')
-            : t('newSettings.coreVersionDesc')
+        <span v-if="isAndroidPlatform" class="sd-row-desc">{{
+          t('newSettings.androidBuiltinCoreDesc')
         }}</span>
       </div>
       <div class="sd-core-ver-row">
@@ -78,7 +76,6 @@
     <div v-if="isDesktopRuntime" class="sd-row">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.openDir') }}</span>
-        <span class="sd-row-desc">{{ t('newSettings.openDirDesc') }}</span>
       </div>
       <div class="sd-btn-group">
         <LtButton variant="ghost" @click="handleOpenCorePath">{{

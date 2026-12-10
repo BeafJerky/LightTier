@@ -66,7 +66,6 @@ const handleMotionSelect = (value: string | number | null) => {
     <div class="sd-row" :class="{ 'is-disabled': !island.settings.enabled }">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.islandIdle') }}</span>
-        <span class="sd-row-desc">{{ t('newSettings.islandIdleDesc') }}</span>
       </div>
       <div class="sd-select-field">
         <LtSelect
@@ -155,7 +154,6 @@ const handleMotionSelect = (value: string | number | null) => {
     </label>
 
     <div class="sd-row island-reset-row">
-      <span class="sd-row-desc">{{ t('newSettings.islandResetDesc') }}</span>
       <LtButton variant="text" size="sm" @click="island.resetSettings">
         {{ t('newSettings.islandReset') }}
       </LtButton>
@@ -247,6 +245,6 @@ const handleMotionSelect = (value: string | number | null) => {
 }
 
 .island-reset-row {
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 </style>

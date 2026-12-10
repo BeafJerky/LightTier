@@ -150,7 +150,6 @@
             }}
           </span>
         </div>
-        <span class="sd-row-desc">{{ t('newSettings.lockPasswordDesc') }}</span>
       </div>
 
       <!-- 未设置密码，或已设置且点击“修改密码”时显示双输入表单 -->

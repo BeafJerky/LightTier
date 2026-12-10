@@ -10,7 +10,6 @@
     <label class="sd-row" @click="handleAutoRunToggle(!store.autoRunNetworkSetting)">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.autoRun') }}</span>
-        <span class="sd-row-desc">{{ t('newSettings.autoRunDesc') }}</span>
       </div>
       <LtSwitch
         :model-value="store.autoRunNetworkSetting"
@@ -42,7 +41,6 @@
     <label v-if="isDesktopRuntime" class="sd-row" @click="setMinimizeOnStart(!minimizeOnStart)">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.minimizeOnStart') }}</span>
-        <span class="sd-row-desc">{{ t('newSettings.minimizeOnStartDesc') }}</span>
       </div>
       <LtSwitch
         :model-value="minimizeOnStart"
@@ -106,7 +104,7 @@
     <div class="sd-row">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.splash') }}</span>
-        <span class="sd-row-desc">{{ t('newSettings.splashStyleDesc') }}</span>
+        <span class="sd-row-desc">{{ t('newSettings.splashApplyHint') }}</span>
       </div>
       <div class="sd-select-field">
         <LtSelect
@@ -121,7 +119,6 @@
     <div class="sd-row">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.splashPacing') }}</span>
-        <span class="sd-row-desc">{{ t('newSettings.splashPacingDesc') }}</span>
       </div>
       <div class="sd-select-field">
         <LtSelect
@@ -136,7 +133,6 @@
     <div v-if="isDesktopRuntime && servicesSupported" class="sd-row">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.defaultServiceMethod') }}</span>
-        <span class="sd-row-desc">{{ t('newSettings.defaultServiceMethodDesc') }}</span>
       </div>
       <div class="sd-select-field">
         <LtSelect
@@ -155,7 +151,6 @@
     >
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.defaultAutostart') }}</span>
-        <span class="sd-row-desc">{{ t('newSettings.defaultAutostartDesc') }}</span>
       </div>
       <LtSwitch
         v-model="store.defaultEnableAutostart"
