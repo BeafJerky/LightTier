@@ -1,10 +1,17 @@
+import { readSplashPacing, type SplashHandle } from '@/shared/lib/splashPrefs'
+
 const LOADER_ID = 'app-loading'
 // 与 loading.css 的退场时长保持一致（容器 opacity 过渡 400ms，留 20ms 余量）
 const EXIT_MS = 420
 // 入场播完后的呼吸时间，避免「刚出现就消失」
 const HOLD_MS = 120
-// 页面隐藏或动画被暂停时的兜底，避免永久阻塞首屏
+// 无动效句柄时的兜底：等待有限入场动画的上限
 const MAX_ENTER_WAIT_MS = 1400
+// 「不等完播」模式的最短可见时长，避免应用秒开时闪一下
+const MIN_OFF_VISIBLE_MS = 500
+// 完播 / 加速模式的等待上限（加速 1.6× 后约 1.85s）
+const FULL_WAIT_MS = 3400
+const FAST_WAIT_MS = 2200
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -33,11 +40,15 @@ const nextFrame = () =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   })
 
+const getSplashHandle = (): SplashHandle | undefined =>
+  (window as unknown as { __ltSplash?: SplashHandle }).__ltSplash
+
 /**
  * 移除首屏加载层。
  *
- * 先等入场动画完整播完（排除无限旋转），再留一个短暂呼吸，确保应用首帧绘制后再淡出；
- * 应用挂载很快时也不会硬切，应用加载较慢时入场动画早已播完，不会额外增加等待。
+ * 首选 loading.js 暴露的动效契约：按节奏等待 ready（完播 / 加速 / 不等），
+ * 再调用各版本自己的退场（经典/精致淡出，海报幕帘）。无句柄时退回旧逻辑：
+ * 等有限入场动画播完再加 is-leaving 淡出。
  */
 export async function dismissLoadingScreen(options: { immediate?: boolean } = {}): Promise<void> {
   const el = document.getElementById(LOADER_ID)
@@ -48,19 +59,40 @@ export async function dismissLoadingScreen(options: { immediate?: boolean } = {}
     return
   }
 
-  const enterAnimations =
-    typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }) : []
-  const finiteEnter = enterAnimations.filter((animation) => {
-    const iterations = animation.effect?.getTiming().iterations
-    return typeof iterations === 'number' && Number.isFinite(iterations)
-  })
+  const splash = getSplashHandle()
+  const pacing = readSplashPacing()
 
-  await Promise.race([
-    Promise.allSettled(finiteEnter.map((animation) => animation.finished)),
-    wait(MAX_ENTER_WAIT_MS)
-  ])
+  if (splash) {
+    if (pacing === 'full') {
+      await Promise.race([splash.ready, wait(FULL_WAIT_MS)])
+    } else if (pacing === 'fast') {
+      await Promise.race([splash.ready, wait(FAST_WAIT_MS)])
+    } else {
+      const elapsed = Date.now() - splash.startedAt
+      await wait(Math.max(0, MIN_OFF_VISIBLE_MS - elapsed))
+    }
+  } else {
+    const enterAnimations =
+      typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }) : []
+    const finiteEnter = enterAnimations.filter((animation) => {
+      const iterations = animation.effect?.getTiming().iterations
+      return typeof iterations === 'number' && Number.isFinite(iterations)
+    })
+
+    await Promise.race([
+      Promise.allSettled(finiteEnter.map((animation) => animation.finished)),
+      wait(MAX_ENTER_WAIT_MS)
+    ])
+  }
+
   await wait(HOLD_MS)
   await nextFrame()
+
+  if (splash) {
+    await splash.exit()
+    el.remove()
+    return
+  }
 
   el.classList.add('is-leaving')
   await wait(exitWaitMs(el))

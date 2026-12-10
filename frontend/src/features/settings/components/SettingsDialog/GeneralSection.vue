@@ -102,6 +102,37 @@
       </div>
     </div>
 
+    <!-- 启动动画：样式与节奏，下次启动生效 -->
+    <div class="sd-row">
+      <div class="sd-row-info">
+        <span class="sd-row-title">{{ t('newSettings.splash') }}</span>
+        <span class="sd-row-desc">{{ t('newSettings.splashStyleDesc') }}</span>
+      </div>
+      <div class="sd-select-field">
+        <LtSelect
+          :model-value="splashStyle"
+          :options="splashStyleOptions"
+          :aria-label="t('newSettings.splashStyle')"
+          @update:model-value="handleSplashStyleSelect"
+        />
+      </div>
+    </div>
+
+    <div class="sd-row">
+      <div class="sd-row-info">
+        <span class="sd-row-title">{{ t('newSettings.splashPacing') }}</span>
+        <span class="sd-row-desc">{{ t('newSettings.splashPacingDesc') }}</span>
+      </div>
+      <div class="sd-select-field">
+        <LtSelect
+          :model-value="splashPacing"
+          :options="splashPacingOptions"
+          :aria-label="t('newSettings.splashPacing')"
+          @update:model-value="handleSplashPacingSelect"
+        />
+      </div>
+    </div>
+
     <div v-if="isDesktopRuntime && servicesSupported" class="sd-row">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.defaultServiceMethod') }}</span>
@@ -206,10 +237,19 @@
 </template>
 
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LtInput, LtSelect, LtSwitch } from '@/shared/ui'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { injectRequired } from '@/shared/lib/inject'
+import {
+  readSplashPacing,
+  readSplashStyle,
+  writeSplashPacing,
+  writeSplashStyle,
+  type SplashPacing,
+  type SplashStyle
+} from '@/shared/lib/splashPrefs'
 import { SETTINGS_ENV_KEY, SETTINGS_PREFERENCES_KEY } from './context'
 
 defineProps<{ single?: boolean }>()
@@ -242,6 +282,30 @@ const {
   serviceMethodOptions,
   handleServiceMethodSelect
 } = injectRequired(SETTINGS_PREFERENCES_KEY, 'GeneralSection')
+
+// 启动动画偏好：与首屏 public/loading.js 共用裸字符串键，修改后下次启动生效
+const splashStyle = ref<SplashStyle>(readSplashStyle())
+const splashPacing = ref<SplashPacing>(readSplashPacing())
+const splashStyleOptions = computed(() => [
+  { label: t('newSettings.splashClassic'), value: 'classic' },
+  { label: t('newSettings.splashRefined'), value: 'refined' },
+  { label: t('newSettings.splashPoster'), value: 'poster' }
+])
+const splashPacingOptions = computed(() => [
+  { label: t('newSettings.splashPacingFull'), value: 'full' },
+  { label: t('newSettings.splashPacingFast'), value: 'fast' },
+  { label: t('newSettings.splashPacingOff'), value: 'off' }
+])
+const handleSplashStyleSelect = (value: string | number | null) => {
+  if (value !== 'classic' && value !== 'refined' && value !== 'poster') return
+  splashStyle.value = value
+  writeSplashStyle(value)
+}
+const handleSplashPacingSelect = (value: string | number | null) => {
+  if (value !== 'full' && value !== 'fast' && value !== 'off') return
+  splashPacing.value = value
+  writeSplashPacing(value)
+}
 </script>
 
 <style scoped lang="less">
