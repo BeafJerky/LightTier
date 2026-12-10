@@ -199,24 +199,39 @@
       '<div class="lt-rule"></div>' +
       '<div class="lt-caption">' + esc(caption) + '</div>' +
       '</div>' +
-      '<div class="lt-sheen"></div>' +
       pairHtml(true) +
       '<div class="lt-orbit"></div>' +
       '<div class="lt-beam lt-ba"></div><div class="lt-beam lt-bb"></div>' +
-      '<div class="lt-stamp"></div>' +
-      '<div class="lt-flash"></div>'
+      '<div class="lt-stamp"></div>'
     )
   }
 
   function geometry() {
     var rect = root.getBoundingClientRect()
     var margin = Math.max(20, Math.min(rect.width, rect.height) * 0.035)
+    // Android edge-to-edge：原生注入状态栏/手势条高度（CSS px），桌面端为 0
+    var safeTop = 0
+    var safeBottom = 0
+    var safeLeft = 0
+    var safeRight = 0
+    try {
+      var rootStyle = window.getComputedStyle(document.documentElement)
+      safeTop = parseFloat(rootStyle.getPropertyValue('--lt-safe-area-top')) || 0
+      safeBottom = parseFloat(rootStyle.getPropertyValue('--lt-safe-area-bottom')) || 0
+      safeLeft = parseFloat(rootStyle.getPropertyValue('--lt-safe-area-left')) || 0
+      safeRight = parseFloat(rootStyle.getPropertyValue('--lt-safe-area-right')) || 0
+    } catch (e) {}
+    var topInset = margin + safeTop
+    var bottomInset = margin + safeBottom
+    var leftInset = margin + safeLeft
+    var rightInset = margin + safeRight
     var strokeFinal = 13
     var visualH = (144 + strokeFinal) * (88 / 192)
     var visualW = (114 + strokeFinal) * (74 / 162)
+    var availableH = rect.height - topInset - bottomInset - 24
     var bracketH = Math.min(
       Math.max(Math.min(rect.width, rect.height) * 0.28, 96),
-      Math.min(220, rect.height * 0.36)
+      Math.min(220, rect.height * 0.36, availableH)
     )
     var targetScale = bracketH / visualH
     var bracketW = visualW * targetScale
@@ -224,12 +239,12 @@
       rect: rect,
       targetScale: targetScale,
       cornerA: {
-        x: margin + bracketW / 2 - rect.width / 2,
-        y: rect.height / 2 - margin - bracketH / 2
+        x: leftInset + bracketW / 2 - rect.width / 2,
+        y: rect.height / 2 - bottomInset - bracketH / 2
       },
       cornerB: {
-        x: rect.width / 2 - margin - bracketW / 2,
-        y: margin + bracketH / 2 - rect.height / 2
+        x: rect.width / 2 - rightInset - bracketW / 2,
+        y: topInset + bracketH / 2 - rect.height / 2
       },
       orbitA: { x: -34 * Math.SQRT1_2, y: 34 * Math.SQRT1_2 },
       orbitB: { x: 34 * Math.SQRT1_2, y: -34 * Math.SQRT1_2 }
@@ -260,11 +275,6 @@
       { opacity: 0, transform: 'scale(0.78)', filter: 'blur(5px)' },
       { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' }
     ], { duration: 300, delay: splitStart + 30, easing: EASE_OUT })
-    add(q('.lt-b .lt-tilt'), [{ transform: 'rotate(128deg)' }, { transform: 'rotate(180deg)' }], {
-      duration: splitDur,
-      delay: splitStart + 30,
-      easing: EASE_OUT
-    })
 
     add(q('.lt-pair'), [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
       duration: spinDur,
@@ -361,11 +371,6 @@
     })
     add(q('.lt-a .lt-scale'), [{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'scale(1)' }], {
       duration: 460,
-      delay: T.drawStart,
-      easing: EASE_OUT
-    })
-    add(q('.lt-a .lt-tilt'), [{ transform: 'rotate(-9deg)' }, { transform: 'rotate(0deg)' }], {
-      duration: 520,
       delay: T.drawStart,
       easing: EASE_OUT
     })
@@ -610,13 +615,6 @@
     })
 
     var rect = g.rect
-    var sheenDistance = rect.width * 1.9
-    add(q('.lt-sheen'), [
-      { opacity: 0, transform: 'translateX(' + -Math.round(rect.width * 0.6) + 'px) skewX(-8deg)' },
-      { opacity: 0.55, offset: 0.15, transform: 'translateX(0px) skewX(-8deg)' },
-      { opacity: 0.55, offset: 0.75, transform: 'translateX(' + sheenDistance + 'px) skewX(-8deg)' },
-      { opacity: 0, transform: 'translateX(' + (sheenDistance + rect.width * 0.3) + 'px) skewX(-8deg)' }
-    ], { duration: 680, delay: 520, easing: 'linear', fill: 'forwards' })
 
     chars.forEach(function (ch, i) {
       var dir = i % 2 === 0 ? -1 : 1
@@ -660,12 +658,6 @@
       { opacity: 0.7, transform: 'scale(0.72)' },
       { opacity: 0, transform: 'scale(1.38)' }
     ], { duration: 460, delay: P.stampStart, easing: EASE_OUT, fill: 'forwards' })
-    add(q('.lt-flash'), [{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], {
-      duration: 320,
-      delay: P.stampStart - 40,
-      easing: 'ease-out',
-      fill: 'forwards'
-    })
 
     add(q('.lt-pair'), [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
       duration: P.spinDur,
@@ -719,11 +711,6 @@
       { opacity: 0, transform: 'scale(0.8)', filter: 'blur(4px)' },
       { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' }
     ], { duration: 280, delay: P.splitStart + 30, easing: EASE_OUT })
-    add(q('.lt-b .lt-tilt'), [{ transform: 'rotate(128deg)' }, { transform: 'rotate(180deg)' }], {
-      duration: P.splitDur,
-      delay: P.splitStart + 30,
-      easing: EASE_OUT
-    })
 
     add(q('.lt-orbit'), [{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: P.spinStart, easing: EASE_OUT })
     add(q('.lt-orbit'), [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-150deg)' }], {

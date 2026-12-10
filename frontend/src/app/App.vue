@@ -317,10 +317,10 @@ body {
   #app {
     .size;
 
-    padding-top: var(--lt-safe-area-top, 0);
-    padding-bottom: var(--lt-safe-area-bottom, 0);
+    padding: var(--lt-safe-area-top, 0) var(--lt-safe-area-right, 0) var(--lt-safe-area-bottom, 0)
+      var(--lt-safe-area-left, 0);
 
-    /* Android edge-to-edge 安全区：原生侧把系统栏尺寸注入 --lt-safe-area-*（桌面端未注入，默认 0） */
+    /* Android edge-to-edge 安全区：原生侧把系统栏/挖孔尺寸注入四边变量（桌面端为 0） */
     box-sizing: border-box;
   }
 }

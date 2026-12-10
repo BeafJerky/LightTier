@@ -22,6 +22,8 @@ class MainActivity : TauriActivity() {
   private var webViewRef: WebView? = null
   private var lastTopInset = 0
   private var lastBottomInset = 0
+  private var lastLeftInset = 0
+  private var lastRightInset = 0
   private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
   // 返回键统一由本类接管（关闭 Wry 默认的 finish 行为）：先回退 WebView 历史，
@@ -84,6 +86,8 @@ class MainActivity : TauriActivity() {
     )
     lastTopInset = bars.top
     lastBottomInset = bars.bottom
+    lastLeftInset = bars.left
+    lastRightInset = bars.right
   }
 
   private fun syncInsetsAndInject(webView: WebView) {
@@ -98,7 +102,9 @@ class MainActivity : TauriActivity() {
     // insets 为物理像素，需除以 devicePixelRatio 换算为 CSS px（否则高 DPI 机型会被放大数倍）
     val js = "if (document.documentElement) { var ltDpr = window.devicePixelRatio || 1;" +
       "document.documentElement.style.setProperty('--lt-safe-area-top', ${lastTopInset} / ltDpr + 'px');" +
-      "document.documentElement.style.setProperty('--lt-safe-area-bottom', ${lastBottomInset} / ltDpr + 'px');}"
+      "document.documentElement.style.setProperty('--lt-safe-area-bottom', ${lastBottomInset} / ltDpr + 'px');" +
+      "document.documentElement.style.setProperty('--lt-safe-area-left', ${lastLeftInset} / ltDpr + 'px');" +
+      "document.documentElement.style.setProperty('--lt-safe-area-right', ${lastRightInset} / ltDpr + 'px');}"
     webView.evaluateJavascript(js, null)
   }
 
@@ -108,6 +114,12 @@ class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun getBottom(): Int = lastBottomInset
+
+    @JavascriptInterface
+    fun getLeft(): Int = lastLeftInset
+
+    @JavascriptInterface
+    fun getRight(): Int = lastRightInset
   }
 
   /**
@@ -181,6 +193,8 @@ class MainActivity : TauriActivity() {
             var dpr = window.devicePixelRatio || 1;
             root.style.setProperty('--lt-safe-area-top', (bridge.getTop() / dpr) + 'px');
             root.style.setProperty('--lt-safe-area-bottom', (bridge.getBottom() / dpr) + 'px');
+            root.style.setProperty('--lt-safe-area-left', (bridge.getLeft() / dpr) + 'px');
+            root.style.setProperty('--lt-safe-area-right', (bridge.getRight() / dpr) + 'px');
           } catch (e) {}
         }
         apply();

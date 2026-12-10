@@ -159,6 +159,11 @@ body,
   height: 0;
 }
 
+/* 第二枚 L 始终以 180° 作为点对称的另一半，避免出现被看成“歪”的瞬时倾斜 */
+.lt-b .lt-tilt {
+  transform: rotate(180deg);
+}
+
 .lt-mark {
   position: absolute;
   top: 0;
@@ -472,23 +477,6 @@ body,
   white-space: nowrap;
 }
 
-.lt-sheen {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 42vw;
-  opacity: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.32) 38%,
-    rgba(255, 255, 255, 0.78) 50%,
-    rgba(255, 255, 255, 0.32) 62%,
-    transparent 100%
-  );
-}
-
 .lt-beam {
   position: absolute;
   height: 2px;
@@ -508,13 +496,6 @@ body,
   border: 1.5px solid rgba(var(--lt-splash-glow), 0.65);
   border-radius: 50%;
   opacity: 0;
-}
-
-.lt-flash {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background: radial-gradient(circle at 50% 50%, rgba(var(--lt-splash-glow), 0.35) 0%, transparent 60%);
 }
 
 .lt-wipe-edge {
