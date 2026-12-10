@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { useSettingsUpdate } from '@/features/settings/composables/useSettingsUpdate'
 import { ManagerReleaseFetchError } from '@/shared/store/easytier/remote'
+import { MANAGER_INFO_MIRROR_URL } from '@/shared/constants/easytier'
 import type { useMirrorProbe } from '@/shared/composables/useMirrorProbe'
 
 const mocks = vi.hoisted(() => ({
@@ -195,9 +196,71 @@ describe('useSettingsUpdate 安装包完整性', () => {
     await update.handleRunManagerInstaller()
 
     expect(mocks.invoke).toHaveBeenCalledWith('launch_update_installer', {
-      installer: FILE_NAME
+      installer: FILE_NAME,
+      mirrorBases: MANAGER_INFO_MIRROR_URL,
+      allowSingleSource: false
     })
     expect(mocks.invoke.mock.calls[0][1]).not.toHaveProperty('expectedSha256')
+  })
+
+  const createUpdateWithConfirm = (confirm: (title: string, message: string) => Promise<boolean>) =>
+    useSettingsUpdate({
+      confirm,
+      mirror: {
+        selected: ref('https://mirror.example/'),
+        probing: ref(false),
+        downloadFromMirrors: mocks.downloadFromMirrors
+      } as unknown as ReturnType<typeof useMirrorProbe>,
+      isDesktopRuntime: true,
+      isAndroidPlatform: false
+    })
+
+  it('官方摘要不可用且仅单镜像一致时，确认后带固定摘要重试', async () => {
+    const confirmSpy = vi.fn(async () => true)
+    const update = createUpdateWithConfirm(confirmSpy)
+    await update.loadAppVersion()
+    await update.handleCheckUpdate()
+    await vi.waitFor(() => expect(update.hasManagerUpdate.value).toBe(true))
+    update.updateDownloaded.value = true
+    mocks.invoke.mockRejectedValueOnce(
+      `NEED_SINGLE_SOURCE_CONFIRM|${SHA256}|https://mirror.example/`
+    )
+
+    await update.handleRunManagerInstaller()
+
+    expect(mocks.invoke).toHaveBeenNthCalledWith(
+      1,
+      'launch_update_installer',
+      expect.objectContaining({ installer: FILE_NAME, allowSingleSource: false })
+    )
+    expect(confirmSpy).toHaveBeenCalledTimes(2)
+    expect(mocks.invoke).toHaveBeenNthCalledWith(
+      2,
+      'launch_update_installer',
+      expect.objectContaining({ allowSingleSource: true, confirmedDigest: SHA256 })
+    )
+    expect(mocks.toast.success).toHaveBeenCalledWith('newSettings.installerLaunched')
+  })
+
+  it('拒绝单镜像确认时不重试安装', async () => {
+    let calls = 0
+    const update = createUpdateWithConfirm(async () => {
+      calls += 1
+      return calls === 1
+    })
+    await update.loadAppVersion()
+    await update.handleCheckUpdate()
+    await vi.waitFor(() => expect(update.hasManagerUpdate.value).toBe(true))
+    update.updateDownloaded.value = true
+    mocks.invoke.mockRejectedValueOnce(
+      `NEED_SINGLE_SOURCE_CONFIRM|${SHA256}|https://mirror.example/`
+    )
+
+    await update.handleRunManagerInstaller()
+
+    expect(mocks.invoke).toHaveBeenCalledTimes(1)
+    expect(update.launchingInstaller.value).toBe(false)
+    expect(mocks.toast.success).not.toHaveBeenCalled()
   })
 
   it('旧版本下载完成时不得覆盖重新检查后的新版本状态', async () => {

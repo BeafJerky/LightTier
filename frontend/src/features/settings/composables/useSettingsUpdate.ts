@@ -20,7 +20,12 @@ import { MIRROR_SOURCE_KEY } from '@/shared/composables/useMirrorProbe'
 import { downloadFile, listFiles, readFileContent } from '@/shared/platform/fileUtil'
 import { formatBytes } from '@/shared/lib/monitorFormat'
 import { getAppVersion, getOsType, compareVersions } from '@/shared/platform/sysUtil'
-import { UPDATE_PATH, MANAGER_REPO_URL, getMirrorUrl } from '@/shared/constants/easytier'
+import {
+  UPDATE_PATH,
+  MANAGER_REPO_URL,
+  MANAGER_INFO_MIRROR_URL,
+  getMirrorUrl
+} from '@/shared/constants/easytier'
 import {
   pickManagerInstaller,
   verifyManagerPackage,
@@ -33,6 +38,9 @@ import type { SettingsConfirm } from './settingsTypes'
 
 /** 检查更新入口开关：GitHub Release 已发布，入口开放 */
 export const UPDATE_CHECK_ENABLED = true
+
+/** Rust 侧“只有单个镜像可核验”的信号前缀，与 crates/desktop/src/update.rs 保持一致 */
+const SINGLE_SOURCE_CONFIRM_PREFIX = 'NEED_SINGLE_SOURCE_CONFIRM|'
 
 interface SettingsUpdateOptions {
   confirm: SettingsConfirm
@@ -440,10 +448,35 @@ export function useSettingsUpdate(options: SettingsUpdateOptions) {
       return
     }
     launchingInstaller.value = true
+    // 安装阶段摘要由 Rust 重新获取：官方 API 优先，失败后查镜像；单源一致时先确认再带固定摘要重试
+    const runInstaller = (allowSingleSource: boolean, confirmedDigest?: string) =>
+      invoke('launch_update_installer', {
+        installer: asset.fileName,
+        mirrorBases: MANAGER_INFO_MIRROR_URL,
+        allowSingleSource,
+        ...(confirmedDigest ? { confirmedDigest } : {})
+      })
     try {
       // 安装器会在启动后约 1.5 秒结束本进程，先落盘窗口状态（与托盘“退出”同一处理）
       await saveWindowState(StateFlags.ALL)
-      await invoke('launch_update_installer', { installer: asset.fileName })
+      try {
+        await runInstaller(false)
+      } catch (e) {
+        const message = String(e)
+        if (!message.startsWith(SINGLE_SOURCE_CONFIRM_PREFIX)) throw e
+        const [, digest, source] = message.split('|')
+        const proceed =
+          digest &&
+          (await confirm(
+            t('newSettings.installSingleSourceTitle'),
+            t('newSettings.installSingleSourceMsg', { source: source || '-' })
+          ))
+        if (!proceed) {
+          launchingInstaller.value = false
+          return
+        }
+        await runInstaller(true, digest)
+      }
       toast.success(t('newSettings.installerLaunched'))
     } catch (e) {
       console.error('启动安装器失败:', e)

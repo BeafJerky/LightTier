@@ -2,6 +2,9 @@
 //!
 //! 安装包位于 `<resource>/resource/update`，覆盖安装会与自身文件句柄冲突，
 //! 因此先复制到临时目录再启动；启动后延迟退出，避免 NSIS 写文件时旧 exe 仍被占用。
+//!
+//! 安装前从官方 API 校验安装包 SHA-256。官方接口被限流或不可达时，改为并发查询
+//! 检查更新所用的镜像：至少两个独立镜像返回一致摘要才放行，仅单源一致时需用户确认。
 
 #[cfg(windows)]
 use std::ffi::OsString;
@@ -32,6 +35,8 @@ const OFFICIAL_API_ATTEMPTS: u32 = 2;
 const OFFICIAL_API_RETRY_DELAY: Duration = Duration::from_millis(300);
 const OFFICIAL_API_USER_AGENT: &str = concat!("LightTier/", env!("CARGO_PKG_VERSION"));
 const OFFICIAL_API_ACCEPT: &str = "application/vnd.github+json";
+/// 前端凭此前缀识别“只有单个镜像可核验”，弹确认后带固定摘要重新调用。
+const SINGLE_SOURCE_CONFIRM_PREFIX: &str = "NEED_SINGLE_SOURCE_CONFIRM";
 
 /// 只接受纯文件名：路径分隔符与 `..` 一律拒绝，防止越出更新目录执行任意程序。
 fn validate_installer_name(installer: &str) -> Result<(), String> {
@@ -90,9 +95,32 @@ enum ReleaseFetchError {
     Fatal(String),
 }
 
+/// 从限流响应里取恢复时间，附到错误信息上，避免只给一个冷冰冰的 403。
+fn rate_limit_hint(response: &reqwest::Response) -> Option<String> {
+    if response.status() != reqwest::StatusCode::FORBIDDEN
+        && response.status() != reqwest::StatusCode::TOO_MANY_REQUESTS
+    {
+        return None;
+    }
+    let reset = response
+        .headers()
+        .get("x-ratelimit-reset")?
+        .to_str()
+        .ok()?
+        .parse::<i64>()
+        .ok()?;
+    let minutes = (reset - chrono::Utc::now().timestamp() + 59).max(0) / 60;
+    Some(if minutes > 0 {
+        format!("（GitHub 接口限流，约 {minutes} 分钟后恢复）")
+    } else {
+        "（GitHub 接口限流，即将恢复）".to_string()
+    })
+}
+
 async fn fetch_releases_once(
     client: &reqwest::Client,
     api_url: &str,
+    source: &str,
 ) -> Result<serde_json::Value, ReleaseFetchError> {
     let response = client
         .get(api_url)
@@ -101,26 +129,27 @@ async fn fetch_releases_once(
         .send()
         .await
         .map_err(|error| {
-            ReleaseFetchError::Retryable(format!("请求官方安装包摘要接口失败: {error}"))
+            ReleaseFetchError::Retryable(format!("请求{source}安装包摘要接口失败: {error}"))
         })?;
     let status = response.status();
     if !status.is_success() {
+        let hint = rate_limit_hint(&response).unwrap_or_default();
         return Err(ReleaseFetchError::Fatal(format!(
-            "官方安装包摘要接口请求失败: HTTP {status}"
+            "{source}安装包摘要接口请求失败: HTTP {status}{hint}"
         )));
     }
     // Response::json() 把响应体读取失败与 JSON 解析失败都映射成 "error decoding
     // response body"；先单独取字节，才能把传输中断和返回内容非法区分开。
     let body = response.bytes().await.map_err(|error| {
         let cause = if error.is_timeout() {
-            "读取官方安装包摘要响应超时"
+            format!("读取{source}安装包摘要响应超时")
         } else {
-            "读取官方安装包摘要响应失败"
+            format!("读取{source}安装包摘要响应失败")
         };
         ReleaseFetchError::Retryable(format!("{cause}: {error}"))
     })?;
     serde_json::from_slice(&body)
-        .map_err(|error| ReleaseFetchError::Fatal(format!("解析官方安装包摘要失败: {error}")))
+        .map_err(|error| ReleaseFetchError::Fatal(format!("解析{source}安装包摘要失败: {error}")))
 }
 
 async fn fetch_installer_digest(
@@ -130,7 +159,7 @@ async fn fetch_installer_digest(
 ) -> Result<String, String> {
     let mut last_error = String::new();
     for attempt in 1..=OFFICIAL_API_ATTEMPTS {
-        match fetch_releases_once(client, api_url).await {
+        match fetch_releases_once(client, api_url, "官方").await {
             Ok(releases) => return parse_official_installer_digest(&releases, installer),
             Err(ReleaseFetchError::Fatal(message)) => return Err(message),
             Err(ReleaseFetchError::Retryable(message)) => {
@@ -147,6 +176,150 @@ async fn fetch_installer_digest(
     Err(format!(
         "获取官方安装包摘要失败（共 {OFFICIAL_API_ATTEMPTS} 次尝试）: {last_error}"
     ))
+}
+
+/// 镜像前缀只接受 HTTPS，按检查更新的约定拼出 releases 接口地址。
+fn mirror_api_url(base: &str) -> Option<String> {
+    let base = base.trim().trim_end_matches('/');
+    if !base.starts_with("https://") || base.len() > 2048 {
+        return None;
+    }
+    Some(format!("{base}/{OFFICIAL_RELEASES_API}"))
+}
+
+async fn fetch_mirror_digest(
+    client: reqwest::Client,
+    base: String,
+    installer: String,
+) -> (String, Result<String, String>) {
+    let Some(url) = mirror_api_url(&base) else {
+        return (base, Err("镜像地址不是 HTTPS".into()));
+    };
+    let result = match fetch_releases_once(&client, &url, "镜像").await {
+        Ok(releases) => parse_official_installer_digest(&releases, &installer),
+        Err(ReleaseFetchError::Retryable(message) | ReleaseFetchError::Fatal(message)) => {
+            Err(message)
+        }
+    };
+    (base, result)
+}
+
+/// 并发查询镜像，返回（成功的 来源→摘要，失败的 来源→原因）；同一镜像只算一票。
+async fn fetch_mirror_digests(
+    client: &reqwest::Client,
+    bases: &[String],
+    installer: &str,
+) -> (Vec<(String, String)>, Vec<(String, String)>) {
+    let mut seen = std::collections::HashSet::new();
+    let mut handles = Vec::new();
+    for base in bases {
+        let normalized = base.trim().trim_end_matches('/').to_owned();
+        if !seen.insert(normalized.clone()) {
+            continue;
+        }
+        let client = client.clone();
+        let installer = installer.to_owned();
+        handles.push(tauri::async_runtime::spawn(async move {
+            fetch_mirror_digest(client, normalized, installer).await
+        }));
+        if handles.len() >= 8 {
+            break;
+        }
+    }
+    let mut successes = Vec::new();
+    let mut failures = Vec::new();
+    for handle in handles {
+        let Ok((base, result)) = handle.await else {
+            continue;
+        };
+        match result {
+            Ok(digest) => successes.push((base, digest)),
+            Err(message) => failures.push((base, message)),
+        }
+    }
+    (successes, failures)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum DigestAgreement {
+    Agreed { digest: String, votes: usize },
+    Single { digest: String, source: String },
+    Conflict,
+    None,
+}
+
+/// 多源摘要表决：最高票唯一且至少两票才视为一致；不同摘要票数相同视为冲突。
+fn pick_digest_agreement(results: &[(String, String)]) -> DigestAgreement {
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    for (_, digest) in results {
+        match counts.iter_mut().find(|(known, _)| known == digest) {
+            Some((_, votes)) => *votes += 1,
+            None => counts.push((digest.clone(), 1)),
+        }
+    }
+    counts.sort_by(|a, b| b.1.cmp(&a.1));
+    match counts.as_slice() {
+        [] => DigestAgreement::None,
+        [(digest, votes)] if *votes >= 2 => DigestAgreement::Agreed {
+            digest: digest.clone(),
+            votes: *votes,
+        },
+        [(digest, _)] => {
+            let source = results
+                .iter()
+                .find(|(_, value)| value == digest)
+                .map(|(source, _)| source.clone())
+                .unwrap_or_default();
+            DigestAgreement::Single {
+                digest: digest.clone(),
+                source,
+            }
+        }
+        [(digest, votes), (_, second_votes), ..] => {
+            if votes == second_votes {
+                DigestAgreement::Conflict
+            } else {
+                DigestAgreement::Agreed {
+                    digest: digest.clone(),
+                    votes: *votes,
+                }
+            }
+        }
+    }
+}
+
+/// 单源放行必须与用户确认时看到的是同一个摘要。
+fn verify_confirmed_digest(actual: &str, confirmed: &str) -> Result<(), String> {
+    if confirmed.len() != 64 || !confirmed.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("确认的安装包摘要格式非法，拒绝安装".into());
+    }
+    if !actual.eq_ignore_ascii_case(confirmed) {
+        return Err("镜像摘要与确认时不一致，请重新尝试安装".into());
+    }
+    Ok(())
+}
+
+fn digest_failure_message(
+    official_error: &str,
+    mirror_failures: &[(String, String)],
+    agreement: &DigestAgreement,
+) -> String {
+    let mut message = format!("获取官方安装包摘要失败: {official_error}");
+    if *agreement == DigestAgreement::Conflict {
+        message.push_str("；多个镜像返回的摘要互不一致，拒绝安装");
+    } else if mirror_failures.is_empty() {
+        message.push_str("；没有可用的镜像核验结果");
+    } else {
+        let detail = mirror_failures
+            .iter()
+            .take(3)
+            .map(|(base, error)| format!("{base}：{error}"))
+            .collect::<Vec<_>>()
+            .join("；");
+        message.push_str(&format!("；镜像核验失败（{detail}）"));
+    }
+    message.push_str("。已下载的安装包在 resource/update，可稍后重试，或在 GitHub Releases 页手动下载");
+    message
 }
 
 /// 校验已从官方 API 解析出的纯 hex 摘要；不再接受 IPC 可自报的带前缀字符串。
@@ -271,6 +444,9 @@ fn create_staged_installer(temp_dir: &Path, bytes: &[u8]) -> Result<(PathBuf, Fi
 pub async fn launch_update_installer(
     app: &tauri::AppHandle,
     installer: &str,
+    allow_single_source: bool,
+    confirmed_digest: Option<&str>,
+    mirror_bases: &[String],
 ) -> Result<(), String> {
     validate_installer_name(installer)?;
 
@@ -295,7 +471,43 @@ pub async fn launch_update_installer(
         .timeout(OFFICIAL_API_TIMEOUT)
         .build()
         .map_err(|e| format!("创建官方摘要客户端失败: {e}"))?;
-    let expected_hex = fetch_installer_digest(&client, OFFICIAL_RELEASES_API, installer).await?;
+    let expected_hex = match fetch_installer_digest(&client, OFFICIAL_RELEASES_API, installer).await
+    {
+        Ok(digest) => digest,
+        Err(official_error) => {
+            let (successes, failures) = fetch_mirror_digests(&client, mirror_bases, installer).await;
+            match pick_digest_agreement(&successes) {
+                DigestAgreement::Agreed { digest, .. } => digest,
+                DigestAgreement::Single { digest, source } => {
+                    if !allow_single_source {
+                        return Err(format!("{SINGLE_SOURCE_CONFIRM_PREFIX}|{digest}|{source}"));
+                    }
+                    if confirmed_digest.is_none() {
+                        return Err("缺少确认的安装包摘要，拒绝安装".into());
+                    }
+                    digest
+                }
+                DigestAgreement::Conflict => {
+                    return Err(digest_failure_message(
+                        &official_error,
+                        &failures,
+                        &DigestAgreement::Conflict,
+                    ));
+                }
+                DigestAgreement::None => {
+                    return Err(digest_failure_message(
+                        &official_error,
+                        &failures,
+                        &DigestAgreement::None,
+                    ));
+                }
+            }
+        }
+    };
+    // 用户确认过的摘要必须与最终放行内容一致，官方恢复或镜像变化时也不会悄悄换包
+    if let Some(confirmed) = confirmed_digest {
+        verify_confirmed_digest(&expected_hex, confirmed)?;
+    }
 
     let launch_app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -788,5 +1000,66 @@ mod tests {
         drop(first_file);
         drop(second_file);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    fn digest_result(source: &str, hex: char) -> (String, String) {
+        (source.to_string(), hex.to_string().repeat(64))
+    }
+
+    #[test]
+    fn requires_two_mirrors_to_agree() {
+        let agreed = pick_digest_agreement(&[
+            digest_result("https://a.example/", 'a'),
+            digest_result("https://b.example/", 'a'),
+            digest_result("https://c.example/", 'b'),
+        ]);
+        assert_eq!(
+            agreed,
+            DigestAgreement::Agreed {
+                digest: "a".repeat(64),
+                votes: 2
+            }
+        );
+    }
+
+    #[test]
+    fn single_mirror_needs_confirmation() {
+        assert_eq!(
+            pick_digest_agreement(&[digest_result("https://a.example/", 'a')]),
+            DigestAgreement::Single {
+                digest: "a".repeat(64),
+                source: "https://a.example/".into()
+            }
+        );
+        assert_eq!(pick_digest_agreement(&[]), DigestAgreement::None);
+    }
+
+    #[test]
+    fn conflicting_mirrors_are_rejected() {
+        assert_eq!(
+            pick_digest_agreement(&[
+                digest_result("https://a.example/", 'a'),
+                digest_result("https://b.example/", 'b'),
+            ]),
+            DigestAgreement::Conflict
+        );
+    }
+
+    #[test]
+    fn confirmed_digest_must_match_the_single_source() {
+        let digest = "a".repeat(64);
+        assert!(verify_confirmed_digest(&digest, &digest.to_uppercase()).is_ok());
+        assert!(verify_confirmed_digest(&digest, &"b".repeat(64)).is_err());
+        assert!(verify_confirmed_digest(&digest, "not-a-digest").is_err());
+    }
+
+    #[test]
+    fn mirror_urls_require_https_and_normalize_slashes() {
+        assert_eq!(
+            mirror_api_url("https://mirror.example///"),
+            Some(format!("https://mirror.example/{OFFICIAL_RELEASES_API}"))
+        );
+        assert!(mirror_api_url("http://mirror.example/").is_none());
+        assert!(mirror_api_url("file:///tmp/").is_none());
     }
 }
