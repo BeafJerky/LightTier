@@ -1,0 +1,21 @@
+/**
+ * 动效时长对齐
+ *
+ * Naive UI 内置控件把状态过渡写死为 0.3s（曲线走 --n-bezier，已由 naiveTheme 注入
+ * 应用的 ease-out/ease-in）。这里只把常用控件的时长压到与主题一致的 150ms；
+ * 浮层（下拉/气泡）由 Naive 的 fade-in-scale-up 负责，原本就是 200ms，不在此覆盖。
+ */
+.n-button,
+.n-button *,
+.n-input,
+.n-input *,
+.n-base-selection,
+.n-base-selection *,
+.n-switch,
+.n-switch *,
+.n-checkbox,
+.n-checkbox *,
+.n-radio,
+.n-radio * {
+  transition-duration: 0.15s !important;
+}

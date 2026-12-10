@@ -37,6 +37,9 @@ import '@/app/styles/adaptive.css'
 // 滚动边缘渐隐
 import '@/app/styles/scrollFade.css'
 
+// Naive 控件状态过渡时长（曲线由主题注入）
+import '@/app/styles/motion.css'
+
 // 路由
 import router, { setupRouter } from './router'
 // agent 会话门禁（仅 agent 模式安装，native / mock 不注册）

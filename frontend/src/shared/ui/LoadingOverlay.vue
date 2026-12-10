@@ -44,9 +44,12 @@ const labelText = computed(() => props.label || t('newCommon.loading'))
   justify-content: center;
 }
 
-.lt-loading-fade-enter-active,
-.lt-loading-fade-leave-active {
+.lt-loading-fade-enter-active {
   transition: opacity var(--theme-duration) var(--theme-ease-out);
+}
+
+.lt-loading-fade-leave-active {
+  transition: opacity var(--theme-duration) var(--theme-ease-in);
 }
 
 .lt-loading-fade-enter-from,

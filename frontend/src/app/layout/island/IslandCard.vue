@@ -256,6 +256,7 @@ const onPrimary = () => {
   background: transparent;
   border: 0;
   border-radius: var(--theme-radius-sm, 8px);
+  transition: var(--theme-transition-colors);
 }
 
 /* 视觉 24px，透明热区补到 44×44 */

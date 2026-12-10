@@ -199,9 +199,9 @@ const handleMotionSelect = (value: string | number | null) => {
   border: 1px solid var(--theme-border, #ede4db);
   border-radius: var(--theme-radius-pill, 999px);
   transition:
-    color 150ms ease,
-    border-color 150ms ease,
-    background-color 150ms ease;
+    color var(--theme-duration-fast) var(--theme-ease-out),
+    border-color var(--theme-duration-fast) var(--theme-ease-out),
+    background-color var(--theme-duration-fast) var(--theme-ease-out);
 }
 
 .island-type-chip.active {

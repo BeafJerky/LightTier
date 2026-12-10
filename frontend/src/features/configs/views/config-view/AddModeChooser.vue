@@ -94,6 +94,7 @@ const choose = (mode: 'guided' | 'full') => {
   border-radius: var(--theme-radius-lg, 14px);
   align-items: flex-start;
   gap: 12px;
+  transition: var(--theme-transition-colors);
 }
 
 .amc-card:hover {

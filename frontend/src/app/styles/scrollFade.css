@@ -22,7 +22,7 @@
 
 /* 首次出现（如列表挂载后自动滚到当前项）淡入，之后逐帧跟随滚动 */
 .lt-scroll-fade-overlay.lt-scroll-fade-entering .lt-scroll-fade-band {
-  transition: opacity 160ms var(--theme-ease-out, ease-out);
+  transition: opacity var(--theme-duration-fast) var(--theme-ease-out, ease-out);
 }
 
 .lt-scroll-fade-top {

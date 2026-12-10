@@ -460,8 +460,8 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(14px) saturate(1.1);
   contain: layout paint;
   transition:
-    box-shadow 200ms ease,
-    opacity 200ms ease;
+    box-shadow var(--theme-duration) var(--theme-ease-out),
+    opacity var(--theme-duration) var(--theme-ease-out);
 }
 
 /* 内容层按目标尺寸固定排版，外壳只负责裁切，避免形变时文字逐帧重排 */
@@ -528,8 +528,8 @@ onBeforeUnmount(() => {
   opacity: 0;
   transform: translateY(-50%) translateX(-2px);
   transition:
-    opacity 180ms ease,
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity var(--theme-duration-fast) var(--theme-ease-out),
+    transform var(--theme-duration-fast) var(--theme-ease-out);
 }
 
 /* 悬停箭头：与原型一致，默认让位给“运行中”文案 */
@@ -537,12 +537,6 @@ onBeforeUnmount(() => {
 .island-root:focus-within .island-chevron {
   opacity: 1;
   transform: translateY(-50%) translateX(0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .island-chevron {
-    transition-duration: 120ms;
-  }
 }
 
 .island-title {

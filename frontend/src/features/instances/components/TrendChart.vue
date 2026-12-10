@@ -844,26 +844,5 @@ const summary = computed(() =>
   margin-bottom: 2px;
   background: var(--theme-accent-primary, #e8a0a0);
   border-radius: 50%;
-  animation: tc-pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes tc-pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.85);
-  }
-
-  50% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tc-empty-pulse {
-    opacity: 0.8;
-    animation: none;
-  }
 }
 </style>
