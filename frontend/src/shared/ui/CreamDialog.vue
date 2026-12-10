@@ -29,7 +29,6 @@
           <div v-if="!inline" class="cd-header">
             <div class="cd-head-text">
               <span class="cd-title">{{ title }}</span>
-              <span v-if="subtitle" class="cd-subtitle">{{ subtitle }}</span>
             </div>
             <LtButton
               variant="text"
@@ -56,7 +55,10 @@
           <!-- 内容区（内容自行管理滚动时可关闭 body 滚动） -->
           <div
             class="cd-body"
-            :class="{ 'cd-body-no-scroll': !bodyScroll && !sheetMode }"
+            :class="{
+              'cd-body-no-scroll': !bodyScroll && !sheetMode,
+              'cd-body-round-bottom': !$slots.footer && !sheetMode
+            }"
             v-scroll-fade
           >
             <slot></slot>
@@ -119,8 +121,6 @@ const props = withDefaults(
   defineProps<{
     modelValue: boolean
     title?: string
-    // 标题下的补充说明：仅桌面标题栏渲染，内联形态由页面标题承载
-    subtitle?: string
     width?: string | number
     // 桌面弹窗高度：短窗口由 .cd-dialog 的 max-height 兜底收缩
     height?: string | number
@@ -137,7 +137,6 @@ const props = withDefaults(
   }>(),
   {
     title: '',
-    subtitle: '',
     width: 600,
     height: undefined,
     bodyScroll: true,
@@ -347,13 +346,6 @@ onUnmounted(() => {
   color: var(--theme-text-primary, #4a3728);
 }
 
-.cd-subtitle {
-  font-family: var(--theme-font-body);
-  font-size: 12px;
-  line-height: 1.3;
-  color: var(--theme-text-secondary, #7a6e5e);
-}
-
 .cd-close {
   color: var(--theme-text-muted, #c8bdb2);
 }
@@ -372,6 +364,14 @@ onUnmounted(() => {
 /* 内容自行管理滚动（如设置页的导航 + 内容区）：body 只负责撑满高度 */
 .cd-body-no-scroll {
   overflow: hidden;
+}
+
+/* body 直达卡片底缘（无 footer）时延续卡片圆角：v-scroll-fade 浮层按 body 尺寸与圆角绘制，
+   否则底部渐隐浮层会以方角盖住卡片圆角，在底部两角露出白色方块；
+   浮层挂载时会追加为弹层子节点，不能依赖 :last-child 选择器 */
+.cd-body-round-bottom {
+  border-bottom-right-radius: var(--theme-radius-xl, 18px);
+  border-bottom-left-radius: var(--theme-radius-xl, 18px);
 }
 
 .cd-body::-webkit-scrollbar {

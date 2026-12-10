@@ -1,11 +1,5 @@
 <template>
-  <CreamDialog
-    v-model="visible"
-    :title="t('help.title')"
-    :subtitle="t('help.subtitle')"
-    width="880px"
-    height="760px"
-  >
+  <CreamDialog v-model="visible" :title="t('help.title')" width="880px" height="760px">
     <div class="help-wrap">
       <div v-if="loading" class="help-state">{{ t('help.loading') }}</div>
       <div v-else-if="failed" class="help-state">{{ t('help.loadFailed') }}</div>
@@ -248,7 +242,6 @@ onBeforeUnmount(() => {
 .help-md :deep(td) {
   padding: 7px 10px;
   text-align: left;
-  overflow-wrap: break-word;
   vertical-align: top;
   border: 1px solid var(--theme-border-light);
   overflow-wrap: break-word;

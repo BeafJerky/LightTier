@@ -85,7 +85,6 @@ const buildDesktopPreviewHTML = (t: TranslateFn) => `
       <div class="pv-d-head">
         <div class="pv-d-heading">
           <div class="pv-d-title">${t('newLayout.overview')}</div>
-          <div class="pv-d-sub">${t('newLayout.overviewSub')}</div>
         </div>
         <span class="pv-d-create">${pvIcons.plus}<span>${t('newCommon.createConfig')}</span></span>
       </div>
@@ -131,7 +130,6 @@ const buildMobilePreviewHTML = (t: TranslateFn) => `
   <div class="pv-m" aria-hidden="true">
     <div class="pv-m-head">
       <div class="pv-m-title">${t('newLayout.overview')}</div>
-      <div class="pv-m-sub">${t('newLayout.overviewSub')}</div>
     </div>
     <div class="pv-m-hero">
       <div class="pv-m-hero-top">
@@ -188,7 +186,6 @@ export const previewStyle = `
   .pv-d-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
   .pv-d-heading { min-width: 0; }
   .pv-d-title { font-family: var(--theme-font-display, 'Inter', sans-serif); font-size: 16px; font-weight: 600; line-height: 1.2; }
-  .pv-d-sub { margin-top: 2px; overflow: hidden; font-size: 9px; color: var(--theme-text-muted, #c8bdb2); text-overflow: ellipsis; white-space: nowrap; }
   .pv-d-create { display: inline-flex; height: 22px; padding: 0 9px; font-size: 9px; font-weight: 600; color: var(--theme-text-on-accent, var(--theme-text-white, #fff)); white-space: nowrap; background: var(--theme-accent-primary, #e8a0a0); border-radius: var(--theme-radius-pill, 100px); align-items: center; gap: 3px; flex-shrink: 0; }
   .pv-d-create svg { width: 9px; height: 9px; }
   .pv-d-stats { display: flex; gap: 6px; }
@@ -223,7 +220,6 @@ export const previewStyle = `
   .pv-m { display: flex; padding: 12px 14px; flex-direction: column; gap: 8px; }
   .pv-m-head { display: flex; flex-direction: column; align-items: flex-start; }
   .pv-m-title { font-family: var(--theme-font-display, 'Inter', sans-serif); font-size: 15px; font-weight: 600; line-height: 1.2; }
-  .pv-m-sub { margin-top: 1px; overflow: hidden; font-size: 9px; line-height: 1.3; color: var(--theme-text-muted, #c8bdb2); text-overflow: ellipsis; white-space: nowrap; }
   .pv-m-add { display: inline-flex; width: 24px; height: 24px; color: var(--theme-accent-primary, #e8a0a0); background: rgb(var(--theme-accent-primary-rgb, 232, 160, 160), 0.1); border-radius: 50%; align-items: center; justify-content: center; flex-shrink: 0; }
   .pv-m-add svg { width: 12px; height: 12px; }
   .pv-m-hero { padding: 9px 12px 10px; background: radial-gradient(120% 90% at 100% 0%, rgb(var(--theme-color-success-rgb, 127, 186, 138), 0.16), transparent 62%), var(--theme-bg-card, #fff); border: 1px solid rgb(var(--theme-color-success-rgb, 127, 186, 138), 0.26); border-radius: var(--theme-radius-xl, 14px); }

@@ -5,9 +5,7 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewOverview',
     meta: {
       title: '总览',
-      subtitle: '集中管理所有组网配置',
       titleKey: 'newLayout.overview',
-      subtitleKey: 'newLayout.overviewSub',
       icon: 'clarity:dashboard-line',
       tabRoot: true
     }
@@ -18,9 +16,7 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewMonitor',
     meta: {
       title: '运行监控',
-      subtitle: '查看运行实例的节点、延迟与吞吐',
       titleKey: 'newLayout.monitor',
-      subtitleKey: 'newLayout.monitorSub',
       icon: 'ep:monitor',
       tabRoot: true
     }
@@ -31,9 +27,7 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewConfigView',
     meta: {
       title: '配置',
-      subtitle: '管理所有组网配置文件',
       titleKey: 'newLayout.config',
-      subtitleKey: 'newLayout.configSub',
       icon: 'hugeicons:google-doc',
       tabRoot: true
     }
@@ -45,7 +39,6 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewConfigDetailView',
     meta: {
       titleKey: 'newLayout.configDetail',
-      subtitleKey: 'newLayout.configDetailSub',
       subPage: true
     }
   },
@@ -55,9 +48,7 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewWebConfigView',
     meta: {
       title: 'Web配置',
-      subtitle: '管理Web配置服务器连接',
       titleKey: 'newLayout.webConfig',
-      subtitleKey: 'newLayout.webConfigSub',
       icon: 'mdi:web',
       tabRoot: true
     }
@@ -69,7 +60,6 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewWebConfigDetailView',
     meta: {
       titleKey: 'newLayout.webConfigDetail',
-      subtitleKey: 'newLayout.webConfigDetailSub',
       subPage: true
     }
   },
@@ -89,7 +79,6 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewSettingsGeneral',
     meta: {
       titleKey: 'newSettings.general',
-      subtitleKey: 'newSettings.generalDesc',
       section: 'general',
       subPage: true
     }
@@ -100,7 +89,6 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewSettingsCore',
     meta: {
       titleKey: 'newSettings.coreMgmt',
-      subtitleKey: 'newSettings.coreMgmtDesc',
       section: 'core',
       subPage: true
     }
@@ -111,7 +99,6 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewSettingsData',
     meta: {
       titleKey: 'newSettings.dataMgmt',
-      subtitleKey: 'newSettings.dataDesc',
       section: 'data',
       subPage: true
     }
@@ -122,7 +109,6 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewSettingsSecurity',
     meta: {
       titleKey: 'newSettings.security',
-      subtitleKey: 'newSettings.securityDesc',
       section: 'security',
       subPage: true
     }
@@ -133,7 +119,6 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewSettingsAbout',
     meta: {
       titleKey: 'newSettings.about',
-      subtitleKey: 'newSettings.aboutDesc',
       section: 'about',
       subPage: true
     }
@@ -145,7 +130,6 @@ const routeChildren: AppRouteRecordRaw[] = [
     name: 'NewThemeView',
     meta: {
       titleKey: 'newLayout.theme',
-      subtitleKey: 'newSettings.themeDesc',
       subPage: true,
       // 占满内容区：主题列表滚动，预览与底部按钮固定可见
       fillHeight: true

@@ -285,9 +285,6 @@
             </LtButton>
             <div class="nl-page-header">
               <h1 class="nl-page-title">{{ pageTitle }}</h1>
-              <p v-if="showSubtitle && pageSubtitle" class="nl-page-subtitle">
-                {{ pageSubtitle }}
-              </p>
             </div>
           </div>
           <div class="nl-toolbar-right">
@@ -558,14 +555,10 @@ const handleOutsideClick = (e: MouseEvent) => {
 const router = useRouter()
 const route = useRoute()
 
-// 页面标题/副标题：优先 i18n key，回退路由 meta 中的中文标题
+// 页面标题：优先 i18n key，回退路由 meta 中的中文标题
 const pageTitle = computed(() => {
   const key = route.meta?.titleKey as string
   return key ? t(key) : (route.meta?.title as string) || ''
-})
-const pageSubtitle = computed(() => {
-  const key = route.meta?.subtitleKey as string
-  return key ? t(key) : (route.meta?.subtitle as string) || ''
 })
 
 // 二级页面（设置/主题）：移动端以全屏页面形式进入，宽屏保留弹窗
@@ -577,8 +570,6 @@ const showTabBar = computed(() => isAndroidPlatform && Boolean(route.meta?.tabRo
 const isFullBleed = computed(() => Boolean(route.meta?.fullBleed))
 // 定高内容：页面占满内容区高度（如主题设置：列表滚动、预览固定贴底）
 const isFillHeight = computed(() => Boolean(route.meta?.fillHeight))
-// Android 一级页只留大标题；二级页展示小标题 + 说明
-const showSubtitle = computed(() => !isAndroidPlatform || isSubPage.value)
 
 // Android 一级页的刷新入口（设置页为本地状态，无需刷新）
 const showAndroidRefresh = computed(
@@ -1278,13 +1269,6 @@ onBeforeUnmount(() => {
   color: var(--theme-text-primary);
 }
 
-.nl-page-subtitle {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.2;
-  color: var(--theme-text-secondary);
-}
-
 .nl-toolbar-right {
   display: flex;
   align-items: center;
@@ -1382,10 +1366,6 @@ onBeforeUnmount(() => {
     padding: 0 var(--theme-space-4);
   }
 
-  .nl-page-subtitle {
-    display: none;
-  }
-
   .nl-content {
     padding: var(--theme-space-4);
     padding-bottom: calc(var(--theme-space-4) + var(--lt-fab-clearance, 0px));
@@ -1430,13 +1410,6 @@ onBeforeUnmount(() => {
 
 .nl-toolbar-android.is-sub .nl-page-title {
   font-size: 16px;
-}
-
-.nl-toolbar-android .nl-page-subtitle {
-  display: block;
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--theme-text-secondary);
 }
 
 .nl-toolbar-android .nl-back-btn {
@@ -1530,10 +1503,6 @@ onBeforeUnmount(() => {
 
   .nl-toolbar-android.is-sub .nl-page-title {
     font-size: 14px;
-  }
-
-  .nl-toolbar-android .nl-page-subtitle {
-    display: none;
   }
 
   .nl-window.nl-android .nl-tabbar {

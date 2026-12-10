@@ -2,7 +2,6 @@
   <CreamDialog
     v-model="visible"
     :title="t('newConfig.serviceDiagnostics.title', { name: serviceName })"
-    :subtitle="t('newConfig.serviceDiagnostics.subtitle')"
     width="680px"
   >
     <div class="sd-root">
