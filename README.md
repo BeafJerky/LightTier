@@ -1,6 +1,6 @@
 # LightTier
 
-LightTier 是一款专为 [EasyTier](https://github.com/EasyTier/EasyTier) 内核设计的可视化桌面管理器（Vue 3 + Tauri 2），提供清爽、高效的组网配置与运行监控体验。
+LightTier 是一款专为 [EasyTier](https://github.com/EasyTier/EasyTier) 内核设计的可视化组网管理器（Vue 3 + Tauri 2），提供清爽、高效的组网配置与运行监控体验。
 
 ## 功能特性
 

@@ -8,7 +8,7 @@ This file provides guidance to the AI agent when working with code in this repos
 
 ## 项目概览
 
-LightTier 是 Vue 3.5 + Tauri 2 的 EasyTier 内核可视化桌面管理器。包管理器为 **pnpm**（勿用 npm/yarn）。Rust 后端以 Windows 桌面为主，macOS/Linux 分支保留但未经实机验证；Android 走进程内内核（`crates/android`）。
+LightTier 是 Vue 3.5 + Tauri 2 的 EasyTier 内核可视化组网管理器。包管理器为 **pnpm**（勿用 npm/yarn）。Rust 后端以 Windows 桌面为主，macOS/Linux 分支保留但未经实机验证；Android 走进程内内核（`crates/android`）。
 
 ## 命令
 
