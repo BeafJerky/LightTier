@@ -54,6 +54,7 @@ import App from './App.vue'
 
 import { t } from '@/shared/i18n/t'
 import { scrollFade } from '@/shared/ui/scrollFade'
+import { dismissLoadingScreen } from './loadingScreen'
 
 // 触摸 WebView 会把点按也判定为 focus-visible，导致按钮松手后残留焦点框；
 // 记录最近一次输入模态：指针输入后关闭焦点环，任一按键（含 Esc）恢复键盘模态，
@@ -95,6 +96,7 @@ const setupAll = async () => {
     const offline = createApp(OfflineView)
     await setupI18n(offline)
     offline.mount('#app')
+    await dismissLoadingScreen()
     return
   }
 
@@ -113,9 +115,17 @@ const setupAll = async () => {
   if (mode === 'agent') installAgentAuthGuard(router)
 
   app.mount('#app')
+
+  // 等首次路由就绪（含 agent 会话探测）再退场，最多等 3s，避免加载层掩盖空白页
+  await Promise.race([
+    router.isReady().catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, 3000))
+  ])
+  await dismissLoadingScreen()
 }
 
 setupAll().catch((err) => {
+  void dismissLoadingScreen({ immediate: true })
   console.error('应用启动失败:', err)
   alert(t('newCommon.appStartFail'))
 })

@@ -7,6 +7,8 @@
   --lt-loading-title: #4a3728;
   --lt-loading-accent: #e8a0a0;
   --lt-loading-accent-soft: #b8a9c9;
+  --lt-loading-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --lt-loading-ease-in: cubic-bezier(0.4, 0, 1, 1);
 }
 
 [data-theme='dark'] {
@@ -27,14 +29,20 @@ body,
   background: var(--lt-loading-bg);
 }
 
+/* 独立于 #app 的首屏层：应用挂载后由 app/loadingScreen.ts 加 is-leaving 再移除 */
 .app-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
   display: flex;
-  width: 100%;
-  height: 100%;
+  overflow: hidden;
+  background: var(--lt-loading-bg);
   justify-content: center;
   align-items: center;
   flex-direction: column;
-  background: var(--lt-loading-bg);
+  opacity: 1;
+  transition: opacity 400ms var(--lt-loading-ease-in);
+  will-change: opacity;
 }
 
 .app-loading .app-loading-wrap {
@@ -48,16 +56,28 @@ body,
   flex-direction: column;
 }
 
+/* ===== 入场：品牌与双环错峰出现，总时长约 720ms ===== */
 .app-loading .app-loading-brand {
   display: flex;
   margin-bottom: 30px;
   justify-content: center;
   align-items: center;
   flex-direction: column;
+  animation: lt-load-brand-in 520ms var(--lt-loading-ease-out) 40ms both;
+}
+
+.app-loading .app-loading-item {
+  position: relative;
+  display: inline-block;
+  width: 60px;
+  height: 60px;
+  vertical-align: middle;
+  border-radius: 50%;
+  animation: lt-load-rings-in 480ms var(--lt-loading-ease-out) 240ms both;
 }
 
 .app-loading .app-loading-title {
-  font-family: 'Sora', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 20px;
   font-weight: 600;
   line-height: 1.2;
@@ -69,15 +89,6 @@ body,
   display: block;
   width: 100px;
   margin: 0 auto 15px;
-}
-
-.app-loading .app-loading-item {
-  position: relative;
-  display: inline-block;
-  width: 60px;
-  height: 60px;
-  vertical-align: middle;
-  border-radius: 50%;
 }
 
 .app-loading .app-loading-outter {
@@ -104,6 +115,53 @@ body,
   animation: loader-inner 1s cubic-bezier(0.42, 0.61, 0.58, 0.41) infinite;
 }
 
+/* ===== 退场：底色淡出，内容轻微放大淡出 ===== */
+.app-loading.is-leaving {
+  pointer-events: none;
+  opacity: 0;
+}
+
+.app-loading.is-leaving .app-loading-brand,
+.app-loading.is-leaving .app-loading-item {
+  animation: lt-load-out 280ms var(--lt-loading-ease-in) both;
+}
+
+@keyframes lt-load-brand-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lt-load-rings-in {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lt-load-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
 @keyframes loader-outter {
   0% {
     transform: rotate(0deg);
@@ -121,5 +179,47 @@ body,
 
   100% {
     transform: rotate(-360deg);
+  }
+}
+
+/* 减弱动效：只保留透明度变化，停止旋转与缩放 */
+@media (prefers-reduced-motion: reduce) {
+  .app-loading .app-loading-brand,
+  .app-loading .app-loading-item {
+    animation: lt-load-fade-in 180ms ease-out both;
+  }
+
+  .app-loading .app-loading-outter,
+  .app-loading .app-loading-inner {
+    animation: none;
+  }
+
+  .app-loading {
+    transition-duration: 200ms;
+  }
+
+  .app-loading.is-leaving .app-loading-brand,
+  .app-loading.is-leaving .app-loading-item {
+    animation: lt-load-fade-out 160ms ease-in both;
+  }
+}
+
+@keyframes lt-load-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lt-load-fade-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
   }
 }
