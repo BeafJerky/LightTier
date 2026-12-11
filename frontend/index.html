@@ -6,10 +6,10 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <title><%= title %></title>
     <!-- 首屏主题引导：外部同步脚本，配合严格 CSP（script-src 'self'，禁止内联） -->
-    <script src="./theme-init.js"></script>
+    <script src="./theme-init.js?v=<%= firstPaintVersion %>"></script>
     <!-- 首屏加载动画：必须用外部样式表。内联 <style> 会让 Tauri 注入 style nonce，
          按 CSP 规范这会使 'unsafe-inline' 失效，Monaco 等运行时注入的样式将被拦截 -->
-    <link rel="stylesheet" href="./loading.css" />
+    <link rel="stylesheet" href="./loading.css?v=<%= firstPaintVersion %>" />
   </head>
   <body>
     <div id="app"></div>
@@ -28,6 +28,6 @@
     </div>
     <script src="/src/app/main.ts" type="module"></script>
     <!-- 开屏动效：外部脚本（CSP 禁止内联），按 splash-style 选择经典 / 精致 / 海报 -->
-    <script src="./loading.js"></script>
+    <script src="./loading.js?v=<%= firstPaintVersion %>"></script>
   </body>
 </html>

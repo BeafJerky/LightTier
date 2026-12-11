@@ -1,4 +1,6 @@
 import { resolve } from 'path'
+import { createHash } from 'crypto'
+import { readFileSync } from 'fs'
 import type { ConfigEnv, UserConfig } from 'vite'
 import { loadEnv } from 'vite'
 import Vue from '@vitejs/plugin-vue'
@@ -16,6 +18,16 @@ const root = __dirname
 function pathResolve(dir: string) {
   return resolve(root, '.', dir)
 }
+
+// 首屏资源（loading.css/js、theme-init.js）没有 hash 且 agent 不设缓存头：
+// 升级后浏览器可能继续使用旧文件，与新 DOM 不匹配导致开屏错乱。
+// 按内容摘要生成查询串，内容变化即换 URL。
+const firstPaintVersion = (() => {
+  const files = ['public/loading.css', 'public/loading.js', 'public/theme-init.js']
+  const hash = createHash('md5')
+  for (const f of files) hash.update(readFileSync(pathResolve(f)))
+  return hash.digest('hex').slice(0, 8)
+})()
 
 export default ({ command, mode }: ConfigEnv): UserConfig => {
   const isBuild = command === 'build'
@@ -39,7 +51,8 @@ export default ({ command, mode }: ConfigEnv): UserConfig => {
         include: [resolve(__dirname, 'src/shared/i18n/locales/**')]
       }),
       ViteEjsPlugin({
-        title: env.VITE_APP_TITLE
+        title: env.VITE_APP_TITLE,
+        firstPaintVersion
       }),
       // UnoCSS 按 process.cwd() 找配置；用 --config 从仓库根启动时必须显式指定
       UnoCSS({ configFile: resolve(__dirname, 'uno.config.ts') })
