@@ -54,6 +54,7 @@ export default {
     startFail: 'Start failed',
     stoppedSuccess: 'Stopped',
     stoppedFail: 'Stop failed',
+    errorWithDetail: '{message} ({detail})',
     addSuccess: 'Created successfully',
     addFail: 'Create failed',
     addFailDetail: 'Create failed: {msg}',
@@ -581,7 +582,9 @@ export default {
     addMapped: 'Add Mapped Listener',
     peerSection: 'Initial Nodes',
     addPeer: 'Add Initial Node',
+    peerPlaceholder: 'host:port or host',
     proxySection: 'Subnet Proxy',
+    proxyPlaceholder: '192.168.1.0/24 or 192.168.1.0/24->10.0.0.0/24',
     addProxy: 'Add Subnet Proxy',
     proxyHint:
       'Advertise a local LAN subnet into the virtual network so other nodes can reach it without extra config; use "subnet->mapped subnet" for mapping.',
@@ -1031,7 +1034,7 @@ export default {
     hostname: 'Hostname',
     hostnamePlaceholder: 'Leave empty to use the system hostname',
     hostnameInvalid:
-      'Hostname must be at most 64 characters and contain no quotes or control characters',
+      'Hostname must be at most 64 characters, cannot start with -, and cannot contain quotes, backslashes or control characters',
     machineId: 'Machine ID',
     machineIdPlaceholder: 'Leave empty to let the core read it from the system',
     machineIdInvalid: 'Machine ID may contain letters, digits, and . _ : - (max 64 characters)',
@@ -1104,6 +1107,8 @@ export default {
     localHostnameDesc: 'Filled into new or imported configs automatically; editable anytime',
     localHostnamePlaceholder: 'e.g. home-nas',
     hostnameTooLong: 'Hostname must be at most 64 characters',
+    hostnameInvalid:
+      'Hostname cannot start with - and cannot contain quotes, backslashes or control characters',
     autoRunConfig: 'Specify run configuration',
     autoRunConfigDesc: 'Leave empty to use the last run configuration',
     lastRunConfig: 'Last run configuration',
@@ -1366,7 +1371,7 @@ export default {
     installerLaunchedAndroid: 'System installer opened, follow the prompts to finish',
     installSingleSourceTitle: 'Verify the package with a single mirror?',
     installSingleSourceMsg:
-      'The official digest API is unavailable. Only mirror {source} returned a digest that matches the local installer. Continuing relies on that mirror. Continue?',
+      'The official digest API is unavailable. Only mirror {source} returned a digest that matches the local installer (SHA-256: {digest}). Continuing relies on that mirror. Continue?',
     installPermissionNeeded: 'Allow LightTier to install apps, then tap "Install now" again',
     installPackageMissing: 'Installer package missing, download it again',
     installLaunchFail: 'Failed to start the installer'

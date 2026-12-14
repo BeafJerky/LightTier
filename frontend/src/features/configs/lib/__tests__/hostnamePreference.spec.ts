@@ -43,10 +43,30 @@ describe('applyHostnameToToml', () => {
     expect(applyHostnameToToml('hostname = "x"\n', 'a"b\\c')).toBe('hostname = "a\\"b\\\\c"\n')
   })
 
+  it('转义换行、回车、制表符与控制字符（避免生成非法 TOML）', () => {
+    expect(applyHostnameToToml('hostname = "x"\n', 'a\nb\rc\td\u0001')).toBe(
+      'hostname = "a\\nb\\rc\\td\\u0001"\n'
+    )
+  })
+
   it('只替换第一处 hostname 行', () => {
     const input = 'hostname = "a"\n[secure_mode]\nhostname = "b"\n'
     expect(applyHostnameToToml(input, 'home')).toBe(
       'hostname = "home"\n[secure_mode]\nhostname = "b"\n'
+    )
+  })
+
+  it('没有顶层 hostname 时在文件头补一行，不误改子表里的 hostname', () => {
+    const input = '[secure_mode]\nhostname = "b"\n'
+    expect(applyHostnameToToml(input, 'home')).toBe(
+      'hostname = "home"\n[secure_mode]\nhostname = "b"\n'
+    )
+  })
+
+  it('保留 CRLF 换行符', () => {
+    const input = 'instance_id = "x"\r\nhostname = "old"\r\ndhcp = true\r\n'
+    expect(applyHostnameToToml(input, 'home')).toBe(
+      'instance_id = "x"\r\nhostname = "home"\r\ndhcp = true\r\n'
     )
   })
 })

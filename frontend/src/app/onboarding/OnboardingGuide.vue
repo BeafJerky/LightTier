@@ -12,7 +12,7 @@
         <div :key="step" class="og-body">
           <!-- 欢迎步 -->
           <div v-if="currentStep === 'welcome'" class="og-welcome">
-            <img class="og-logo" src="/logo.png" alt="" />
+            <img class="og-logo" src="./logo.png" alt="" />
             <h2 id="og-title" class="og-title">{{ t('newOnboarding.welcomeTitle') }}</h2>
             <p class="og-desc">{{ t('newOnboarding.welcomeDesc') }}</p>
           </div>
@@ -327,8 +327,13 @@ const doneDesc = computed(() => {
   return isCoreReady.value ? t('newOnboarding.installDoneDesc') : t('newOnboarding.corePendingDesc')
 })
 
+let quickInstallAbort: AbortController | null = null
+
 const quickInstallCore = async () => {
   if (!canQuickInstall.value || quickBusy.value) return
+  quickInstallAbort?.abort()
+  const abortController = new AbortController()
+  quickInstallAbort = abortController
   const version = DEFAULT_CORE_VERSION
   const filename = getCoreFileName(getOsType(), getArch(), version)
   quickInstallError.value = ''
@@ -351,11 +356,14 @@ const quickInstallCore = async () => {
             responseTimeoutMs: 15000,
             stallTimeoutMs: 15000,
             // 最后一个候选不再按速度放弃：慢也比下载失败好
-            minSpeedBps: lastAttempt ? 0 : 40 * 1024
+            minSpeedBps: lastAttempt ? 0 : 40 * 1024,
+            signal: abortController.signal
           }
         )
-      }
+      },
+      { signal: abortController.signal }
     )
+    if (abortController.signal.aborted) return
     if (!downloaded) {
       quickInstallState.value = 'error'
       quickInstallError.value = 'newOnboarding.quickInstallDownloadFail'
@@ -363,6 +371,7 @@ const quickInstallCore = async () => {
     }
     quickInstallState.value = 'installing'
     const installed = await installCore(version)
+    if (abortController.signal.aborted) return
     if (!installed) {
       quickInstallState.value = 'error'
       quickInstallError.value = 'newOnboarding.quickInstallInstallFail'
@@ -372,9 +381,12 @@ const quickInstallCore = async () => {
     easyTierStore.stopLoop = false
     quickInstallState.value = 'idle'
   } catch (e) {
+    if (abortController.signal.aborted) return
     console.error('快捷安装内核失败:', e)
     quickInstallState.value = 'error'
     quickInstallError.value = 'newOnboarding.quickInstallDownloadFail'
+  } finally {
+    if (quickInstallAbort === abortController) quickInstallAbort = null
   }
 }
 
@@ -572,6 +584,8 @@ onMounted(() => {
 
 // 关闭引导后把焦点还原到打开前的元素
 onBeforeUnmount(() => {
+  quickInstallAbort?.abort()
+  quickInstallAbort = null
   prevFocus?.focus?.()
 })
 </script>

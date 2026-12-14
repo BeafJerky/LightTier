@@ -41,9 +41,9 @@ const cssToken = (name: string, fallback: string): string => {
 
 const loadDoc = async (): Promise<string> => {
   if (locale.value.startsWith('en')) {
-    return (await import('@/features/help/content/help.en.md?raw')).default
+    return (await import('./content/help.en.md?raw')).default
   }
-  return (await import('@/features/help/content/help.zh-CN.md?raw')).default
+  return (await import('./content/help.zh-CN.md?raw')).default
 }
 
 const renderContent = async () => {

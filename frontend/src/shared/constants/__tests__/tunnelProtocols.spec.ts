@@ -17,10 +17,10 @@ describe('隧道协议元数据', () => {
       udp: 11010,
       wg: 11011,
       quic: 11012,
-      ws: 80,
-      wss: 443
+      ws: 11011,
+      wss: 11012
     })
-    expect(defaultTunnelPort('WSS')).toBe(443)
+    expect(defaultTunnelPort('WSS')).toBe(11012)
     expect(defaultTunnelPort('icmp')).toBeUndefined()
   })
 

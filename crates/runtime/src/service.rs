@@ -5,7 +5,7 @@
 //! 前端只做投影，不再各自轮询 PowerShell 或 CLI。
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -77,14 +77,21 @@ pub struct RuntimeService {
     monitor: Mutex<MonitorState>,
     health: Mutex<HealthState>,
     projections: Mutex<HashMap<String, CachedProjection>>,
+    /// 最近一次窗口可见性推导的降频倍率；由工作线程最多每秒刷新一次，避免每 tick 跨线程查询。
+    idle_scale: AtomicU32,
 }
 
 impl RuntimeService {
-    /// 窗口隐藏（最小化/收进托盘）时把后台节奏放宽一倍，降低空闲期扫描与 CLI 调用。
+    /// 读取缓存的后台节奏倍率；工作线程每秒刷新一次窗口可见性。
     fn idle_scale(&self) -> u32 {
+        self.idle_scale.load(Ordering::Relaxed).max(1)
+    }
+
+    /// 窗口隐藏/最小化/收进托盘时把后台节奏放宽一倍，降低空闲期扫描与 CLI 调用。
+    fn query_idle_scale(&self) -> u32 {
         match self.app.get_webview_window("main") {
-            Some(win) => match win.is_visible() {
-                Ok(true) => 1,
+            Some(win) => match (win.is_visible(), win.is_minimized()) {
+                (Ok(true), Ok(false)) => 1,
                 _ => 2,
             },
             None => 1,
@@ -107,6 +114,7 @@ impl RuntimeService {
                 ..HealthState::default()
             }),
             projections: Mutex::new(HashMap::new()),
+            idle_scale: AtomicU32::new(1),
         }
     }
 
@@ -115,8 +123,15 @@ impl RuntimeService {
         let service = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
             let mut last_scan: Option<Instant> = None;
+            let mut last_visibility_check: Option<Instant> = None;
             loop {
                 tokio::time::sleep(Duration::from_millis(WORKER_TICK_MS)).await;
+                if last_visibility_check.is_none_or(|at| at.elapsed() >= Duration::from_millis(1000)) {
+                    last_visibility_check = Some(Instant::now());
+                    service
+                        .idle_scale
+                        .store(service.query_idle_scale(), Ordering::Relaxed);
+                }
                 let interval =
                     Duration::from_millis(platform::SCAN_INTERVAL_MS * service.idle_scale() as u64);
                 let due = match last_scan {

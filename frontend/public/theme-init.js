@@ -25,6 +25,8 @@
       if (palette.title) root.style.setProperty('--lt-loading-title', palette.title)
       if (palette.accent) root.style.setProperty('--lt-loading-accent', palette.accent)
       if (palette.accentSoft) root.style.setProperty('--lt-loading-accent-soft', palette.accentSoft)
+      if (palette.glow) root.style.setProperty('--lt-splash-glow', palette.glow)
+      if (palette.ink) root.style.setProperty('--lt-splash-ink', palette.ink)
     }
   } catch (e) {
     /* 调色板缺失或损坏时保持 loading.css 的兜底色 */

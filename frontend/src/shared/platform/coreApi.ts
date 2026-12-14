@@ -155,7 +155,9 @@ const checkAndroidPortConflicts = async (fileName: string): Promise<PortConflict
     info(`端口预检:${fileName} 运行实例=${instances.length} 其他运行=${others.length}`)
     if (!others.length) return []
 
-    const targetRaw = (await readFileContent(`${CONFIG_PATH}/${fileName}`)) as string
+    const targetRaw = (await readFileContent(`${CONFIG_PATH}/${fileName}`, {
+      throwOnError: true
+    })) as string
     const targetPorts = collectBindPorts(toml.parse(targetRaw))
     info(`端口预检:${fileName} 目标端口=${JSON.stringify(targetPorts)}`)
     if (!targetPorts.length) return []
@@ -163,7 +165,9 @@ const checkAndroidPortConflicts = async (fileName: string): Promise<PortConflict
     const running: { configFile: string; ports: BindPort[] }[] = []
     for (const item of others) {
       try {
-        const raw = (await readFileContent(`${CONFIG_PATH}/${item.config_file}`)) as string
+        const raw = (await readFileContent(`${CONFIG_PATH}/${item.config_file}`, {
+          throwOnError: true
+        })) as string
         const ports = collectBindPorts(toml.parse(raw))
         info(`端口预检:${item.config_file} 端口=${JSON.stringify(ports)}`)
         running.push({ configFile: item.config_file!, ports })

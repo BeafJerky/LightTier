@@ -154,6 +154,15 @@ impl SettingsStore {
                     detail: "localHostname must be at most 64 characters".into(),
                 });
             }
+            if value.starts_with('-')
+                || value
+                    .chars()
+                    .any(|c| c == '"' || c == '\\' || c == '\u{7f}' || (c as u32) < 0x20)
+            {
+                return Err(ApiError::InvalidSettings {
+                    detail: "localHostname cannot start with '-' or contain quotes, backslashes or control characters".into(),
+                });
+            }
             next.local_hostname = value;
         }
         if let Some(value) = patch.hostname_prompt_dismissed {

@@ -50,6 +50,8 @@ describe('Web 配置设备标识', () => {
     expect(isValidWebHostname('x'.repeat(65))).toBe(false)
     expect(isValidWebHostname('bad"name')).toBe(false)
     expect(isValidWebHostname('bad\nname')).toBe(false)
+    expect(isValidWebHostname('bad\\name')).toBe(false)
+    expect(isValidWebHostname('-bad')).toBe(false)
   })
 
   it('machineId 仅接受字母数字与 . _ : -', () => {

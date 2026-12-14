@@ -86,7 +86,7 @@
       <!-- 左侧边栏（仅桌面；Android 使用底部导航） -->
       <aside v-if="!isAndroidPlatform" class="nl-sidebar" :class="{ open: sidebarOpen }">
         <div class="nl-sidebar-header">
-          <img class="nl-logo" src="/logo.png" alt="" />
+          <img class="nl-logo" src="./logo.png" alt="" />
           <span class="nl-brand">LightTier</span>
         </div>
 
@@ -475,7 +475,7 @@ import newLayoutRouterMap from '@/app/router/newLayout'
 import { useCreamToast } from '@/shared/ui/useCreamToast'
 import ThemeDialog from '@/features/themes/components/ThemeDialog.vue'
 import SettingsDialog from '@/features/settings/components/SettingsDialog/index.vue'
-import HelpDialog from '@/features/help/components/HelpDialog.vue'
+import HelpDialog from '@/shared/ui/help/HelpDialog.vue'
 import FloatingMenu from '@/app/layout/FloatingMenu.vue'
 import { useOverlayExclusion } from './useOverlayExclusion'
 import IslandHost from '@/app/layout/island/IslandHost.vue'
@@ -758,6 +758,7 @@ const goBack = () => {
   }
   if (route.path.startsWith('/new/settings')) router.replace('/new/settings')
   else if (route.path.startsWith('/new/config')) router.replace('/new/config')
+  else if (route.path.startsWith('/new/web-config')) router.replace('/new/web-config')
   else if (route.path.startsWith('/new/monitor')) router.replace('/new/monitor')
   else router.replace('/new')
 }
@@ -773,9 +774,9 @@ const menuItems = (newLayoutRouterMap[0]?.children || [])
     icon: (r.meta!.icon as string) || ''
   }))
 
-// 选中态判定：按完整路径精确匹配
+// 选中态判定：一级页自身及其子路径均高亮
 const isActive = (path: string) => {
-  return route.path === path
+  return route.path === path || route.path.startsWith(`${path}/`)
 }
 
 const sidebarOpen = ref(false)
@@ -789,6 +790,7 @@ const navigate = (path: string) => {
 // 浏览器 Mock 下所有操作静默跳过，避免 Tauri API 抛错
 const isMaximized = ref(false)
 let unlistenResize: (() => void) | null = null
+let unmounted = false
 
 const syncMaximized = async () => {
   if (!isTauriRuntime()) return
@@ -861,13 +863,15 @@ onMounted(() => {
     getCurrentWindow()
       .onResized(() => syncMaximized())
       .then((unlisten) => {
-        unlistenResize = unlisten
+        if (unmounted) unlisten()
+        else unlistenResize = unlisten
       })
       .catch(() => {})
   }
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
   document.removeEventListener('click', handleOutsideClick)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener(TRAY_OPEN_SETTINGS_EVENT, handleTrayOpenSettings)

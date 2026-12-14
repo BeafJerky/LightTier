@@ -499,12 +499,13 @@ fn validate_identity_hostname(value: Option<String>) -> Result<String, ApiError>
         return Ok(hostname);
     }
     let rejected = hostname.chars().count() > 64
-        || hostname
-            .chars()
-            .any(|c| c == '"' || c == '\u{7f}' || (c as u32) < 0x20);
+        || hostname.starts_with('-')
+        || hostname.chars().any(|c| {
+            c == '"' || c == '\\' || c == '\u{7f}' || (c as u32) < 0x20
+        });
     if rejected {
         return Err(invalid(
-            "hostname must be at most 64 characters and contain no quotes or control characters",
+            "hostname must be at most 64 characters, cannot start with '-', and contain no quotes, backslashes or control characters",
         ));
     }
     Ok(hostname)

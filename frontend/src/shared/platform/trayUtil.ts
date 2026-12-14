@@ -157,6 +157,8 @@ let syncTimer: ReturnType<typeof setTimeout> | null = null
 // 会持续泄漏 Win32 HMENU（USER 对象），状态变化只能走 MenuItem.setText 原地更新。
 let statusItem: MenuItem | null = null
 let lastStatusText = ''
+// 串行化状态刷新：首次建菜单期间可能连续触发，并发 buildMenu/setMenu 会泄漏原生菜单资源
+let applyChain: Promise<void> = Promise.resolve()
 
 // 每次初始化都从零开始（页面重载后旧菜单的 JS 句柄已随上下文失效）
 const resetMenuCache = () => {
@@ -212,17 +214,25 @@ const applyTrayState = async (store: TrayStore, tray: TrayIcon) => {
   }
 }
 
+const scheduleApplyTrayState = (store: TrayStore, tray: TrayIcon): Promise<void> => {
+  applyChain = applyChain.then(
+    () => applyTrayState(store, tray),
+    () => applyTrayState(store, tray)
+  )
+  return applyChain
+}
+
 // 运行列表/健康摘要变化后刷新 tooltip 与状态行；1 秒防抖合并连续变化
 const startSync = (store: TrayStore, tray: TrayIcon) => {
   stopSyncState()
-  void applyTrayState(store, tray)
+  void scheduleApplyTrayState(store, tray)
   stopSync = watch(
     () => [store.runningList, store.monitorSummaryMap],
     () => {
       if (syncTimer) clearTimeout(syncTimer)
       syncTimer = setTimeout(() => {
         syncTimer = null
-        void applyTrayState(store, tray)
+        void scheduleApplyTrayState(store, tray)
       }, 1000)
     },
     { deep: true }

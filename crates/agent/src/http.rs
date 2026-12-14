@@ -645,6 +645,16 @@ async fn gateway_proxy(
     request: Request,
 ) -> Response {
     let (parts, body) = request.into_parts();
+    // 网关把外部 Origin 统一改写成回环以通过内层同源校验，这里补一道浏览器
+    // 跨站标记判断，避免跨站页面借网关绕过 CSRF。
+    if parts
+        .headers
+        .get("sec-fetch-site")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.eq_ignore_ascii_case("cross-site"))
+    {
+        return (StatusCode::FORBIDDEN, "cross-site request blocked").into_response();
+    }
     let raw_path = parts.uri.path().to_string();
     // 无尾斜杠的网关根（/app/lighttier）在相对基址下会把资源解析到 /app/assets；
     // 永久跳转到 /app/lighttier/，让相对路径正确落到应用自身。
@@ -670,7 +680,13 @@ async fn gateway_proxy(
     let mut upstream = gw.client.request(method, &url);
     for (name, value) in parts.headers.iter() {
         match name.as_str() {
-            "host" | "origin" | "referer" | "connection" | "content-length" | "accept-encoding" => {}
+            "host"
+            | "origin"
+            | "referer"
+            | "connection"
+            | "content-length"
+            | "accept-encoding"
+            | auth_routes::GATEWAY_PREFIX_HEADER => {}
             _ => {
                 upstream = upstream.header(name.as_str(), value.as_bytes());
             }
@@ -679,7 +695,8 @@ async fn gateway_proxy(
     upstream = upstream
         .header("host", gw.authority.clone())
         .header("origin", format!("http://{}", gw.authority))
-        .header("referer", format!("http://{}/", gw.authority));
+        .header("referer", format!("http://{}/", gw.authority))
+        .header(auth_routes::GATEWAY_PREFIX_HEADER, gw.prefix.clone());
     if !bytes.is_empty() {
         upstream = upstream.body(bytes.to_vec());
     }

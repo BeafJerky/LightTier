@@ -18,6 +18,19 @@ pub async fn ensure_dir(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+pub async fn read_json_optional<T>(path: &Path) -> std::io::Result<Option<T>>
+where
+    T: DeserializeOwned,
+{
+    match tokio::fs::read(path).await {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
 pub async fn read_json_or_default<T>(path: &Path) -> std::io::Result<T>
 where
     T: DeserializeOwned + Default,

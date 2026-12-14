@@ -37,13 +37,19 @@ impl Audit {
         });
         let _guard = self.write.lock().await;
         if let Some(parent) = self.path.parent() {
-            let _ = tokio::fs::create_dir_all(parent).await;
+            if let Err(err) = crate::storage::ensure_dir(parent).await {
+                tracing::warn!(%err, "audit dir create failed");
+            }
         }
         // 超过阈值先轮转（覆盖上一份 .1），避免长期无限增长
         if let Ok(meta) = tokio::fs::metadata(&self.path).await {
             if meta.len() >= self.max_bytes {
-                let _ = tokio::fs::rename(&self.path, self.path.with_file_name("audit.log.1"))
-                    .await;
+                if let Err(err) =
+                    tokio::fs::rename(&self.path, self.path.with_file_name("audit.log.1")).await
+                {
+                    tracing::warn!(%err, "audit rotate failed; truncating current log");
+                    let _ = tokio::fs::File::create(&self.path).await;
+                }
             }
         }
         match tokio::fs::OpenOptions::new()
@@ -53,6 +59,15 @@ impl Audit {
             .await
         {
             Ok(mut file) => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = tokio::fs::set_permissions(
+                        &self.path,
+                        std::fs::Permissions::from_mode(0o600),
+                    )
+                    .await;
+                }
                 let mut text = line.to_string();
                 text.push('\n');
                 if let Err(err) = file.write_all(text.as_bytes()).await {

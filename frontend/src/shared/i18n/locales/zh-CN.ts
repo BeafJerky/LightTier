@@ -54,6 +54,7 @@ export default {
     startFail: '启动失败',
     stoppedSuccess: '已停止',
     stoppedFail: '停止失败',
+    errorWithDetail: '{message}（{detail}）',
     addSuccess: '创建成功',
     addFail: '创建失败',
     addFailDetail: '创建失败：{msg}',
@@ -565,7 +566,9 @@ export default {
     addMapped: '添加监听映射',
     peerSection: '初始节点',
     addPeer: '添加初始节点',
+    peerPlaceholder: 'host:port 或 host',
     proxySection: '子网代理',
+    proxyPlaceholder: '192.168.1.0/24 或 192.168.1.0/24->10.0.0.0/24',
     addProxy: '添加子网代理',
     proxyHint:
       '把本机所在局域网网段代理进虚拟网络，其他节点无需配置即可访问；可写「网段->映射网段」。',
@@ -986,7 +989,7 @@ export default {
     deviceIdentity: '设备标识（可选）',
     hostname: '主机名',
     hostnamePlaceholder: '留空则沿用系统主机名',
-    hostnameInvalid: '主机名最多 64 个字符，且不能包含引号或控制字符',
+    hostnameInvalid: '主机名最多 64 个字符，不能以 - 开头，且不能包含引号、反斜杠或控制字符',
     machineId: '机器 ID',
     machineIdPlaceholder: '留空则由内核从系统获取',
     machineIdInvalid: '机器 ID 只能包含字母、数字及 . _ : -，最多 64 个字符',
@@ -1057,6 +1060,7 @@ export default {
     localHostnameDesc: '新建或导入配置时自动写入 hostname，可随时修改',
     localHostnamePlaceholder: '例如 home-nas',
     hostnameTooLong: '本机名最多 64 个字符',
+    hostnameInvalid: '本机名不能以 - 开头，且不能包含引号、反斜杠或控制字符',
     autoRunConfig: '指定运行配置',
     autoRunConfigDesc: '留空则使用上次运行的配置',
     lastRunConfig: '上次运行的配置',
@@ -1295,7 +1299,7 @@ export default {
     installerLaunchedAndroid: '已打开系统安装器，请按提示完成安装',
     installSingleSourceTitle: '只从一个镜像核验安装包？',
     installSingleSourceMsg:
-      '官方摘要接口当前不可用，只有镜像 {source} 返回了与本地安装包一致的摘要。继续安装会以这个镜像的结果为准，是否继续？',
+      '官方摘要接口当前不可用，只有镜像 {source} 返回了与本地安装包一致的摘要（SHA-256：{digest}）。继续安装会以这个镜像的结果为准，是否继续？',
     installPermissionNeeded: '请先允许 LightTier 安装应用，然后再次点击“立即安装”',
     installPackageMissing: '安装包不存在，请重新下载',
     installLaunchFail: '启动安装器失败'

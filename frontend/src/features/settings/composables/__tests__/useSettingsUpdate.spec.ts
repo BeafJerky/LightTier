@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { useSettingsUpdate } from '@/features/settings/composables/useSettingsUpdate'
 import { ManagerReleaseFetchError } from '@/shared/store/easytier/remote'
-import { MANAGER_INFO_MIRROR_URL } from '@/shared/constants/easytier'
 import type { useMirrorProbe } from '@/shared/composables/useMirrorProbe'
 
 const mocks = vi.hoisted(() => ({
@@ -197,10 +196,10 @@ describe('useSettingsUpdate 安装包完整性', () => {
 
     expect(mocks.invoke).toHaveBeenCalledWith('launch_update_installer', {
       installer: FILE_NAME,
-      mirrorBases: MANAGER_INFO_MIRROR_URL,
       allowSingleSource: false
     })
     expect(mocks.invoke.mock.calls[0][1]).not.toHaveProperty('expectedSha256')
+    expect(mocks.invoke.mock.calls[0][1]).not.toHaveProperty('mirrorBases')
   })
 
   const createUpdateWithConfirm = (confirm: (title: string, message: string) => Promise<boolean>) =>

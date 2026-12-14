@@ -92,8 +92,7 @@ if (-not $Fnpack) { $Fnpack = $env:FNPACK }
 # signing flow needs a 1.3.x build and an older PATH copy would reject --nosign.
 if (-not $Fnpack) {
     foreach ($candidate in @(
-            (Join-Path $root "fnpack-$FnpackVersion-windows-amd64"),
-            "D:\develop\otherProjects\fnos\fnpack-$FnpackVersion-windows-amd64"
+            (Join-Path $root "fnpack-$FnpackVersion-windows-amd64")
         )) {
         if (Test-Path $candidate) { $Fnpack = $candidate; break }
     }

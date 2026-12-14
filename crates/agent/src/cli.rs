@@ -10,6 +10,48 @@ use crate::supervisor::{resolve_core, Supervisor};
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 const CACHE_TTL_MS: i64 = 1000;
+const FINGERPRINT_SAMPLE_BYTES: usize = 64 * 1024;
+
+/// 轻量内容指纹：文件首尾各采样 64 KiB，混入长度与平台文件身份。
+/// 与全量 SHA-256 校验配合，用于避免每次查询都重算整包且阻止仅改 mtime 绕过缓存。
+fn cli_fingerprint(path: &Path) -> Option<(PathBuf, u64, u64)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let meta = std::fs::metadata(path).ok()?;
+    let len = meta.len();
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hash = 0xcbf29ce484222325u64;
+    let mut mix = |bytes: &[u8]| {
+        for &byte in bytes {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+    };
+    let mut head = vec![0u8; FINGERPRINT_SAMPLE_BYTES.min(len as usize)];
+    if !head.is_empty() {
+        file.read_exact(&mut head).ok()?;
+        mix(&head);
+    }
+    if len > FINGERPRINT_SAMPLE_BYTES as u64 {
+        let tail_len = FINGERPRINT_SAMPLE_BYTES.min(len as usize);
+        let mut tail = vec![0u8; tail_len];
+        file.seek(SeekFrom::End(-(tail_len as i64))).ok()?;
+        file.read_exact(&mut tail).ok()?;
+        mix(&tail);
+    }
+    mix(&len.to_le_bytes());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        mix(&meta.dev().to_le_bytes());
+        mix(&meta.ino().to_le_bytes());
+    }
+    if let Ok(created) = meta.created() {
+        if let Ok(duration) = created.duration_since(std::time::UNIX_EPOCH) {
+            mix(&duration.as_nanos().to_le_bytes());
+        }
+    }
+    Some((path.to_path_buf(), hash, len))
+}
 
 #[derive(Clone)]
 struct CacheEntry {
@@ -27,8 +69,8 @@ pub struct CliQuery {
     core_override: Option<PathBuf>,
     timeout: Duration,
     cache: RwLock<HashMap<(String, String), CacheEntry>>,
-    /// 上一次通过哈希校验的 CLI (path, mtime, 长度)，避免每次查询都重算哈希。
-    verified: RwLock<Option<(PathBuf, std::time::SystemTime, u64)>>,
+    /// 上一次通过哈希校验的 CLI 指纹 (path, 首尾内容采样哈希, 长度)，避免每次查询都重算整包哈希。
+    verified: RwLock<Option<(PathBuf, u64, u64)>>,
 }
 
 impl CliQuery {
@@ -50,18 +92,14 @@ impl CliQuery {
         }
     }
 
-    /// 确保 CLI 二进制与发布清单一致：按 (path, mtime, 长度) 记忆化，仅在文件
-    /// 变化时重算哈希，避免 3s 轮询每次都读整包。清单外版本（override/本地）跳过。
+    /// 确保 CLI 二进制与发布清单一致：按 (path, 首尾内容采样哈希, 长度) 记忆化，
+    /// 仅在文件变化时重算整包哈希，避免 3s 轮询每次都读整包；仅伪造 mtime 不再命中缓存。
+    /// 清单外版本（override/本地）跳过。
     async fn ensure_cli_verified(&self, core: &crate::packages::CorePaths) -> Result<(), ApiError> {
         let Some(cli) = &core.cli else {
             return Ok(());
         };
-        let stamp = std::fs::metadata(cli).ok().and_then(|meta| {
-            meta.modified()
-                .ok()
-                .map(|modified| (cli.clone(), modified, meta.len()))
-        });
-        let Some(stamp) = stamp else {
+        let Some(stamp) = cli_fingerprint(cli) else {
             return Ok(());
         };
         if self.verified.read().await.as_ref() == Some(&stamp) {

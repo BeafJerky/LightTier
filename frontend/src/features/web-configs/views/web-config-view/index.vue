@@ -805,7 +805,7 @@ const startWeb = async (item: FormWebData) => {
     }
     const detail = typeof e === 'string' ? e : e?.message
     const base = t('newCommon.startFail')
-    toast(detail ? `${base}（${detail}）` : base, 'error', 6000)
+    toast(detail ? t('newCommon.errorWithDetail', { message: base, detail }) : base, 'error', 6000)
   } finally {
     isStarting.value = false
   }

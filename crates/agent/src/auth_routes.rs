@@ -42,18 +42,38 @@ pub fn session_from_headers(headers: &HeaderMap) -> Option<String> {
         })
 }
 
-fn session_cookie(state: &AppState, raw: &str) -> HeaderValue {
-    let mut value =
-        format!("{COOKIE_NAME}={raw}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_MAX_AGE}");
+/// 网关反代注入的内部头；仅由 `gateway_proxy` 在剥除客户端同名头后写入。
+pub const GATEWAY_PREFIX_HEADER: &str = "x-lighttier-gateway-prefix";
+
+fn cookie_path(headers: &HeaderMap) -> String {
+    headers
+        .get(GATEWAY_PREFIX_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|path| {
+            path.starts_with('/')
+                && path.len() <= 256
+                && path
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.'))
+        })
+        .map(ToString::to_string)
+        .unwrap_or_else(|| "/".to_string())
+}
+
+fn session_cookie(state: &AppState, raw: &str, path: &str) -> HeaderValue {
+    let mut value = format!(
+        "{COOKIE_NAME}={raw}; HttpOnly; SameSite=Strict; Path={path}; Max-Age={COOKIE_MAX_AGE}"
+    );
     if state.auth.cookie_secure() {
         value.push_str("; Secure");
     }
     HeaderValue::from_str(&value).expect("cookie value")
 }
 
-fn cleared_cookie() -> HeaderValue {
+fn cleared_cookie(path: &str) -> HeaderValue {
     HeaderValue::from_str(&format!(
-        "{COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
+        "{COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path={path}; Max-Age=0"
     ))
     .expect("cookie value")
 }
@@ -64,6 +84,7 @@ fn peer_ip(ConnectInfo(addr): ConnectInfo<SocketAddr>) -> String {
 
 pub async fn setup(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     Json(req): Json<SetupReq>,
 ) -> Result<Response, ApiError> {
     let now = chrono::Utc::now().timestamp();
@@ -71,13 +92,14 @@ pub async fn setup(
     let mut response = StatusCode::NO_CONTENT.into_response();
     response
         .headers_mut()
-        .insert(header::SET_COOKIE, session_cookie(&state, &token));
+        .insert(header::SET_COOKIE, session_cookie(&state, &token, &cookie_path(&headers)));
     Ok(response)
 }
 
 pub async fn login(
     State(state): State<Arc<AppState>>,
     peer: ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(req): Json<PasswordReq>,
 ) -> Result<Response, ApiError> {
     let now = chrono::Utc::now().timestamp();
@@ -88,7 +110,7 @@ pub async fn login(
     let mut response = Json(json!({ "ok": true })).into_response();
     response
         .headers_mut()
-        .insert(header::SET_COOKIE, session_cookie(&state, &token));
+        .insert(header::SET_COOKIE, session_cookie(&state, &token, &cookie_path(&headers)));
     Ok(response)
 }
 
@@ -99,7 +121,7 @@ pub async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
     let mut response = StatusCode::NO_CONTENT.into_response();
     response
         .headers_mut()
-        .insert(header::SET_COOKIE, cleared_cookie());
+        .insert(header::SET_COOKIE, cleared_cookie(&cookie_path(&headers)));
     response
 }
 

@@ -1317,17 +1317,40 @@ fn service_op_locks() -> &'static Mutex<HashMap<String, std::sync::Arc<Mutex<()>
     LOCKS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+const MAX_SERVICE_OP_LOCKS: usize = 64;
+
+fn service_lock_key(service: &str) -> String {
+    // Windows 服务名不区分大小写：Foo / foo 必须落到同一把锁。
+    service.to_ascii_lowercase()
+}
+
 fn service_op_lock(service: &str) -> std::sync::Arc<Mutex<()>> {
     let mut locks = service_op_locks()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
+    let key = service_lock_key(service);
+    if !locks.contains_key(&key) && locks.len() >= MAX_SERVICE_OP_LOCKS {
+        // 仅淘汰当前无人持有/等待的锁条目，避免无限增长。
+        locks.retain(|_, lock| std::sync::Arc::strong_count(lock) > 1);
+        if locks.len() >= MAX_SERVICE_OP_LOCKS {
+            if let Some(evicted) = locks
+                .iter()
+                .find(|(_, lock)| std::sync::Arc::strong_count(lock) == 1)
+                .map(|(key, _)| key.clone())
+            {
+                locks.remove(&evicted);
+            }
+        }
+    }
     locks
-        .entry(service.to_string())
+        .entry(key)
         .or_insert_with(|| std::sync::Arc::new(Mutex::new(())))
         .clone()
 }
 
 fn remember_service_snapshot(service_name: &str, key: &str, values: &[String]) {
+    let service_name = service_lock_key(service_name);
+    let service_name = service_name.as_str();
     let mut snapshots = pending_snapshots()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
@@ -1349,6 +1372,8 @@ fn validate_restore_snapshot(
     key: &str,
     values: &[String],
 ) -> Result<(), String> {
+    let service_name = service_lock_key(service_name);
+    let service_name = service_name.as_str();
     let snapshots = pending_snapshots()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
@@ -1363,6 +1388,8 @@ fn validate_restore_snapshot(
 }
 
 fn consume_restored_snapshot(service_name: &str, key: &str) {
+    let service_name = service_lock_key(service_name);
+    let service_name = service_name.as_str();
     let mut snapshots = pending_snapshots()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
@@ -2563,6 +2590,12 @@ fn run_nssm_at(
     launcher: &Path,
 ) -> Result<CommandResult, String> {
     let verified_nssm = open_verified_nssm(root)?;
+    // 同一服务上的 snapshot/restore/start/stop/set/install/remove 等全部串行，
+    // 防止迁移与普通修改交错；大小写归一由 service_op_lock 负责。
+    let svc_lock = args.get(1).map(|name| service_op_lock(name));
+    let _svc_guard = svc_lock
+        .as_ref()
+        .map(|mutex| mutex.lock().unwrap_or_else(|error| error.into_inner()));
     match args.first().map(String::as_str) {
         Some("snapshot") => {
             if args.len() != 2 {
@@ -2608,11 +2641,7 @@ fn run_nssm_at(
                 None => None,
             };
             let result = if checked.first().map(String::as_str) == Some("start") {
-                // 同一服务的 start 迁移串行化，避免并发 get/set 交错
-                let svc_lock = checked.get(1).map(|name| service_op_lock(name));
-                let _svc_guard = svc_lock
-                    .as_ref()
-                    .map(|mutex| mutex.lock().unwrap_or_else(|error| error.into_inner()));
+                // 同服务的 start 迁移已由外层锁串行化（此处不能重复加同一把锁）
                 run_start_sequence(&rewritten, core, launcher, |step| {
                     // 快照与恢复保留 AppParameters 的末尾空格，不能使用会 trim 的通用执行器。
                     run_verified_nssm_raw(&verified_nssm.path, step)
@@ -3131,5 +3160,12 @@ mod service_name_tests {
         }
         assert!(validate_service_name("easytier-family-lan").is_ok());
         assert!(validate_service_name("easytier-web-192.168.1.1").is_ok());
+    }
+
+    #[test]
+    fn service_op_lock_is_case_insensitive_and_reuses_the_same_mutex() {
+        let upper = service_op_lock("LightTier-LockTest");
+        let lower = service_op_lock("lighttier-locktest");
+        assert!(std::sync::Arc::ptr_eq(&upper, &lower));
     }
 }

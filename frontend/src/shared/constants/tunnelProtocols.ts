@@ -14,8 +14,8 @@ export const DEFAULT_TUNNEL_PORTS: Record<TunnelProtocol, number> = {
   udp: 11010,
   wg: 11011,
   quic: 11012,
-  ws: 80,
-  wss: 443
+  ws: 11011,
+  wss: 11012
 }
 
 const PROTOCOL_SET = new Set<string>(TUNNEL_PROTOCOLS)

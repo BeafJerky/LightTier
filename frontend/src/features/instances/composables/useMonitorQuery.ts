@@ -41,6 +41,8 @@ interface UseMonitorQueryOptions {
   refreshInterval: () => number
   /** 成功快照回调：写总览摘要 / P2P 通知 / 趋势采样由调用方编排 */
   onSnapshot: (configName: string, snapshot: MonitorSnapshot) => void
+  /** 页面从隐藏恢复到可见、重新开始轮询之前的回调（重置差分基线等） */
+  onResume?: () => void
 }
 
 export function useMonitorQuery(options: UseMonitorQueryOptions) {
@@ -393,8 +395,9 @@ export function useMonitorQuery(options: UseMonitorQueryOptions) {
       return
     }
     selectedData.value = snapshot
-    // stale 数据仍展示（服务端回填），但不写趋势/摘要，避免画出零速率假曲线
-    consecutiveFailures.value = stale ? Math.max(consecutiveFailures.value, 1) : 0
+    // stale 数据仍展示（服务端回填），但不写趋势/摘要，避免画出零速率假曲线；
+    // 连续 stale 也要累计失败次数，才能在达到上限后给出轮询失败/重试入口
+    consecutiveFailures.value = stale ? Math.min(MAX_FAILURES, consecutiveFailures.value + 1) : 0
     if (stale) return
     options.onSnapshot(configName, snapshot)
   }
@@ -528,7 +531,10 @@ export function useMonitorQuery(options: UseMonitorQueryOptions) {
       stopPolling()
       return
     }
-    if (isMounted) startPolling()
+    if (isMounted) {
+      options.onResume?.()
+      startPolling()
+    }
   }
 
   onMounted(() => {

@@ -97,7 +97,9 @@ const persistSplashPalette = (name: string) => {
         bg: read('--theme-bg', '#fdf8f4'),
         title: read('--theme-text-primary', '#4a3728'),
         accent: read('--theme-accent-primary', '#e8a0a0'),
-        accentSoft: read('--theme-accent-secondary', '#b8a9c9')
+        accentSoft: read('--theme-accent-secondary', '#b8a9c9'),
+        glow: readRgbTriplet('--theme-accent-primary') ?? undefined,
+        ink: readRgbTriplet('--theme-text-primary') ?? undefined
       })
     )
   } catch {

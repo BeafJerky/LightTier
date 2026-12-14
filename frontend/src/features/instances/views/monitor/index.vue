@@ -323,7 +323,7 @@ defineOptions({ name: 'NewMonitor' })
 
 const easyTierStore = useEasyTierStore()
 const islandStore = useIslandStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const isAndroidPlatform = isAndroid()
@@ -389,7 +389,9 @@ const runningChoices = computed(() => displayList.value)
 // 时间戳 → 本地时间字符串（24 小时制）
 const formatTime = (ts: number): string => {
   const d = new Date(ts)
-  return d.toLocaleTimeString('zh-CN', { hour12: false })
+  return d.toLocaleTimeString(locale.value.startsWith('zh') ? 'zh-CN' : 'en-US', {
+    hour12: false
+  })
 }
 
 const { trendPoints, syncTrend, recordTrend, resetBaseline, clearConfigTrend } = useTrendSeries({
@@ -484,6 +486,12 @@ const {
   onSnapshot: (configName, snapshot) => {
     handleSnapshotSuccess(configName, snapshot)
     recordTrend(configName, snapshot)
+  },
+  onResume: () => {
+    const cfg = selectedConfig.value
+    if (!cfg || !runningSet.value.has(cfg.configFileName)) return
+    // 隐藏期间累计流量差分跨度可能长达数分钟：重置基线，避免恢复后出现失真低点
+    resetBaseline(cfg.configFileName)
   }
 })
 
@@ -492,20 +500,6 @@ const heroDescription = computed(() => {
   if (pollFailed.value) return t('newMonitor.fetchFailedDesc')
   return t('newMonitor.loadingData')
 })
-
-// --- 页面可见性（后台标签页暂停轮询，恢复时立即补一次数据） ---
-const visibilityHandler = () => {
-  if (document.hidden) {
-    stopPolling()
-    return
-  }
-  const cfg = selectedConfig.value
-  if (!cfg || !runningSet.value.has(cfg.configFileName)) return
-  // 隐藏期间累计流量差分跨度可能长达数分钟：重置基线，避免恢复后出现失真低点
-  resetBaseline(cfg.configFileName)
-  // 只走 startPolling（内部立即拉取一次），不再手动 fetch，避免同一轮请求两次
-  startPolling()
-}
 
 // 清除已消费的 ?name=，避免后续刷新或再次进入时被旧目标覆盖
 const clearRequestedName = () => {
@@ -692,7 +686,7 @@ const stopSelected = async () => {
   } catch (e) {
     const mapped = agentErrorI18n(e)
     const detail = mapped ? t(mapped.key, mapped.params ?? {}) : getErrorMessage(e)
-    toast(`${t('newCommon.stoppedFail')}（${detail}）`, 'error')
+    toast(t('newCommon.errorWithDetail', { message: t('newCommon.stoppedFail'), detail }), 'error')
   } finally {
     stopping.value = false
   }
@@ -735,13 +729,11 @@ onMounted(async () => {
   easyTierStore.registerPageRefresh(refreshRuntimeState)
   await loadConfigs()
   if (isAndroidPlatform) await syncAndroidSelection()
-  document.addEventListener('visibilitychange', visibilityHandler)
 })
 
 onUnmounted(() => {
   stopPolling()
   easyTierStore.clearPageRefresh()
-  document.removeEventListener('visibilitychange', visibilityHandler)
 })
 </script>
 

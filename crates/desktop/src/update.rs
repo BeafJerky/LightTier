@@ -37,6 +37,13 @@ const OFFICIAL_API_USER_AGENT: &str = concat!("LightTier/", env!("CARGO_PKG_VERS
 const OFFICIAL_API_ACCEPT: &str = "application/vnd.github+json";
 /// 前端凭此前缀识别“只有单个镜像可核验”，弹确认后带固定摘要重新调用。
 const SINGLE_SOURCE_CONFIRM_PREFIX: &str = "NEED_SINGLE_SOURCE_CONFIRM";
+/// 官方摘要接口失败时允许查询的镜像前缀（固定白名单，不接受前端传入）。
+/// 与前端 `MANAGER_INFO_MIRROR_URL` 保持一致；镜像只做来源查询，最终仍按本地包 SHA-256 校验。
+const UPDATE_MIRROR_BASES: &[&str] = &[
+    "https://wget.la/",
+    "https://gh-proxy.com/",
+    "https://gh-proxy.org/",
+];
 
 /// 只接受纯文件名：路径分隔符与 `..` 一律拒绝，防止越出更新目录执行任意程序。
 fn validate_installer_name(installer: &str) -> Result<(), String> {
@@ -207,7 +214,7 @@ async fn fetch_mirror_digest(
 /// 并发查询镜像，返回（成功的 来源→摘要，失败的 来源→原因）；同一镜像只算一票。
 async fn fetch_mirror_digests(
     client: &reqwest::Client,
-    bases: &[String],
+    bases: &[&str],
     installer: &str,
 ) -> (Vec<(String, String)>, Vec<(String, String)>) {
     let mut seen = std::collections::HashSet::new();
@@ -257,7 +264,7 @@ fn pick_digest_agreement(results: &[(String, String)]) -> DigestAgreement {
             None => counts.push((digest.clone(), 1)),
         }
     }
-    counts.sort_by(|a, b| b.1.cmp(&a.1));
+    counts.sort_by_key(|entry| std::cmp::Reverse(entry.1));
     match counts.as_slice() {
         [] => DigestAgreement::None,
         [(digest, votes)] if *votes >= 2 => DigestAgreement::Agreed {
@@ -446,7 +453,6 @@ pub async fn launch_update_installer(
     installer: &str,
     allow_single_source: bool,
     confirmed_digest: Option<&str>,
-    mirror_bases: &[String],
 ) -> Result<(), String> {
     validate_installer_name(installer)?;
 
@@ -475,7 +481,8 @@ pub async fn launch_update_installer(
     {
         Ok(digest) => digest,
         Err(official_error) => {
-            let (successes, failures) = fetch_mirror_digests(&client, mirror_bases, installer).await;
+            let (successes, failures) =
+                fetch_mirror_digests(&client, UPDATE_MIRROR_BASES, installer).await;
             match pick_digest_agreement(&successes) {
                 DigestAgreement::Agreed { digest, .. } => digest,
                 DigestAgreement::Single { digest, source } => {

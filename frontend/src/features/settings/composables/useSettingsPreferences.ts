@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { useCreamToast } from '@/shared/ui/useCreamToast'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { backendMode, backendSettings } from '@/shared/platform/backend'
+import { isValidWebHostname } from '@/shared/lib/webConfigIdentity'
 
 const AGENT_LOG_LEVELS = ['error', 'warn', 'info', 'debug', 'trace'] as const
 type AgentLogLevel = (typeof AGENT_LOG_LEVELS)[number]
@@ -121,6 +122,10 @@ export function useSettingsPreferences() {
     const value = hostnameInput.value.trim()
     if (value.length > 64) {
       hostnameError.value = t('newSettings.hostnameTooLong')
+      return
+    }
+    if (value && !isValidWebHostname(value)) {
+      hostnameError.value = t('newSettings.hostnameInvalid')
       return
     }
     hostnameError.value = ''

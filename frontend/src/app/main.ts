@@ -7,4 +7,12 @@ const start = async () => {
   await import('./bootstrap')
 }
 
-start().catch((error) => console.error('应用启动失败:', error))
+start().catch(async (error) => {
+  console.error('应用启动失败:', error)
+  try {
+    const { dismissLoadingScreen } = await import('./loadingScreen')
+    await dismissLoadingScreen({ immediate: true })
+  } catch {
+    /* 加载层模块不可用时忽略，避免遮蔽启动错误 */
+  }
+})

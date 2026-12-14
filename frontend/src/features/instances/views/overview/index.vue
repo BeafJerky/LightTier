@@ -234,8 +234,13 @@ const notifyExitRouteResult = (
   } else if (result.reason === 'no-exit') {
     toast(t('newConfig.exitRouteNoExit'), 'warning')
   } else if (result.reason === 'command') {
-    const detail = result.message ? `（${result.message}）` : ''
-    toast(t('newConfig.exitRouteFail') + detail, 'error', 5000)
+    const message = result.message
+      ? t('newCommon.errorWithDetail', {
+          message: t('newConfig.exitRouteFail'),
+          detail: result.message
+        })
+      : t('newConfig.exitRouteFail')
+    toast(message, 'error', 5000)
   }
 }
 

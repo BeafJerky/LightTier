@@ -784,6 +784,8 @@ export interface DownloadOptions {
   slowGraceMs?: number
   /** 最低平均速度（字节/秒），0 关闭（默认关闭） */
   minSpeedBps?: number
+  /** 外部中止信号：触发后中止下载并按失败返回 */
+  signal?: AbortSignal
 }
 
 /**
@@ -816,6 +818,10 @@ export async function downloadFile(
   }
   // 响应头超时用 abort 真正掐断连接；进入读流后由停滞/低速检测接管
   const controller = new AbortController()
+  const externalSignal = options?.signal
+  if (externalSignal?.aborted) return false
+  const abortFromExternal = () => controller.abort()
+  externalSignal?.addEventListener('abort', abortFromExternal, { once: true })
   let responseTimer: ReturnType<typeof setTimeout> | null = null
   try {
     // 只允许 HTTPS：内核与安装包必须走加密通道，避免镜像/中间人替换内容
@@ -945,6 +951,7 @@ export async function downloadFile(
     return false
   } finally {
     if (responseTimer) clearTimeout(responseTimer)
+    externalSignal?.removeEventListener('abort', abortFromExternal)
   }
 }
 

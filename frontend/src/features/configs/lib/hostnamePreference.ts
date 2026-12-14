@@ -18,18 +18,33 @@ export const decideImportHostname = (
 }
 
 const escapeTomlString = (value: string): string =>
-  value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r')
+    .replace(/\t/g, '\\t')
+    .replace(/[\s\S]/g, (char) => {
+      const code = char.charCodeAt(0)
+      if (code === 0x7f || (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d)) {
+        return `\\u${code.toString(16).padStart(4, '0')}`
+      }
+      return char
+    })
 
 export const applyHostnameToToml = (content: string, hostname: string): string => {
   const line = `hostname = "${escapeTomlString(hostname.trim())}"`
-  // 只认第一处 hostname 赋值行；行尾注释原样保留
-  const match = /^([ \t]*)hostname[ \t]*=[^\n]*$/m.exec(content)
+  // 只认顶层表头之前的第一个 hostname 赋值行，避免误改 [secure_mode] 等子表字段
+  const headerIndex = content.search(/^[ \t]*\[/m)
+  const head = headerIndex >= 0 ? content.slice(0, headerIndex) : content
+  const rest = headerIndex >= 0 ? content.slice(headerIndex) : ''
+  const match = /^([ \t]*)hostname[ \t]*=[^\r\n]*/m.exec(head)
   if (match) {
     const original = match[0]
     const hashIndex = original.indexOf('#')
     const comment = hashIndex >= 0 ? original.slice(hashIndex) : ''
     const next = `${match[1]}${line}${comment ? ' ' + comment : ''}`
-    return content.slice(0, match.index) + next + content.slice(match.index + original.length)
+    return head.slice(0, match.index) + next + head.slice(match.index + original.length) + rest
   }
   return `${line}\n${content}`
 }

@@ -506,6 +506,20 @@ pub(crate) async fn sha256_file(path: &Path) -> std::io::Result<String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
+/// Subdirectory names accepted as kernel version directories (`v2.6.4`, `2.6.4-rc1`).
+/// Rejects arbitrary directory names such as temp/backup folders so they cannot
+/// win the version comparison just by sorting higher.
+fn looks_like_version_dir(name: &str) -> bool {
+    if !is_safe_version(name) {
+        return false;
+    }
+    let trimmed = name.strip_prefix('v').unwrap_or(name);
+    trimmed
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_digit())
+}
+
 /// Candidate kernels under one root: the root itself when it directly holds
 /// `easytier-core` (version = directory name), plus every `<version>/` subdir
 /// that does. A missing `easytier-cli` only drops the CLI, never the candidate.
@@ -526,17 +540,21 @@ fn core_candidates(root: &Path) -> Vec<CorePaths> {
     if let Ok(entries) = std::fs::read_dir(root) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
-            let core = path.join("easytier-core");
-            if !core.is_file() {
+            // 不跟随符号链接，仅接受版本样式的真实子目录。
+            if !matches!(entry.file_type(), Ok(kind) if kind.is_dir()) {
                 continue;
             }
             let version = path
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default();
+            if !looks_like_version_dir(&version) {
+                continue;
+            }
+            let core = path.join("easytier-core");
+            if !core.is_file() {
+                continue;
+            }
             out.push(CorePaths {
                 core,
                 cli: cli_beside(&path),

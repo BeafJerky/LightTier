@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { waitForAndroidPageLoad } from '../androidPageLoad'
 
 const makePage = (loaded = false) =>
@@ -27,5 +27,18 @@ describe('Android WebView 启动', () => {
 
   it('原生信号先到达时立即继续启动', async () => {
     await expect(waitForAndroidPageLoad(makePage(true))).resolves.toBeUndefined()
+  })
+
+  it('等待原生信号超时后失败，避免启动流程永久挂起', async () => {
+    vi.useFakeTimers()
+    try {
+      const page = makePage()
+      const startup = waitForAndroidPageLoad(page, 50)
+      const assertion = expect(startup).rejects.toThrow('超时')
+      await vi.advanceTimersByTimeAsync(60)
+      await assertion
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

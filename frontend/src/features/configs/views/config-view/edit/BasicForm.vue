@@ -275,7 +275,7 @@
           class="ed-tag-input"
           variant="outline"
           :aria-label="`${t('newEdit.peerSection')} ${i + 1}`"
-          placeholder="host:port 或 host"
+          :placeholder="t('newEdit.peerPlaceholder')"
           @update:model-value="formPeers[i] = joinUri(uriProto(formPeers[i]), $event)"
         />
         <LtButton
@@ -310,7 +310,7 @@
           variant="outline"
           :aria-label="`${t('newEdit.proxySection')} ${i + 1}`"
           :aria-describedby="proxyIssues[i] ? `${fieldId('proxy')}-hint` : undefined"
-          placeholder="192.168.1.0/24 或 192.168.1.0/24->10.0.0.0/24"
+          :placeholder="t('newEdit.proxyPlaceholder')"
         />
         <LtButton
           variant="text"

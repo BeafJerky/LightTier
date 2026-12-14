@@ -213,7 +213,12 @@ export function useInstanceActions(options: InstanceActionsOptions) {
               stopped = false
               const detail = agentFailureDetail(error)
               toast(
-                detail ? `${t('newCommon.stoppedFail')}（${detail}）` : t('newCommon.stoppedFail'),
+                detail
+                  ? t('newCommon.errorWithDetail', {
+                      message: t('newCommon.stoppedFail'),
+                      detail
+                    })
+                  : t('newCommon.stoppedFail'),
                 'error'
               )
               if (reportIsland) {

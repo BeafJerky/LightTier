@@ -62,7 +62,7 @@ const submit = async () => {
 <template>
   <div class="lt-auth">
     <form class="lt-auth__card" novalidate @submit.prevent="submit">
-      <img class="lt-auth__logo" src="/logo.png" alt="" />
+      <img class="lt-auth__logo" src="./logo.png" alt="" />
       <h1 class="lt-auth__title">{{ t('newAuth.setupTitle') }}</h1>
       <p class="lt-auth__subtitle">{{ t('newAuth.setupSubtitle') }}</p>
 

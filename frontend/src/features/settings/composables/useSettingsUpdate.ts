@@ -20,12 +20,7 @@ import { MIRROR_SOURCE_KEY } from '@/shared/composables/useMirrorProbe'
 import { downloadFile, listFiles, readFileContent } from '@/shared/platform/fileUtil'
 import { formatBytes } from '@/shared/lib/monitorFormat'
 import { getAppVersion, getOsType, compareVersions } from '@/shared/platform/sysUtil'
-import {
-  UPDATE_PATH,
-  MANAGER_REPO_URL,
-  MANAGER_INFO_MIRROR_URL,
-  getMirrorUrl
-} from '@/shared/constants/easytier'
+import { UPDATE_PATH, MANAGER_REPO_URL, getMirrorUrl } from '@/shared/constants/easytier'
 import {
   pickManagerInstaller,
   verifyManagerPackage,
@@ -452,7 +447,6 @@ export function useSettingsUpdate(options: SettingsUpdateOptions) {
     const runInstaller = (allowSingleSource: boolean, confirmedDigest?: string) =>
       invoke('launch_update_installer', {
         installer: asset.fileName,
-        mirrorBases: MANAGER_INFO_MIRROR_URL,
         allowSingleSource,
         ...(confirmedDigest ? { confirmedDigest } : {})
       })
@@ -469,7 +463,10 @@ export function useSettingsUpdate(options: SettingsUpdateOptions) {
           digest &&
           (await confirm(
             t('newSettings.installSingleSourceTitle'),
-            t('newSettings.installSingleSourceMsg', { source: source || '-' })
+            t('newSettings.installSingleSourceMsg', {
+              source: source || '-',
+              digest: digest
+            })
           ))
         if (!proceed) {
           launchingInstaller.value = false

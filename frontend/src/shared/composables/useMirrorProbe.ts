@@ -503,10 +503,13 @@ export const useMirrorProbe = () => {
   const downloadFromMirrors = async (
     buildUrl: (base: string) => string,
     run: (url: string, context: { lastAttempt: boolean }) => Promise<boolean>,
-    hooks?: { onSwitch?: (from: string, to: string) => void }
+    hooks?: { onSwitch?: (from: string, to: string) => void; signal?: AbortSignal }
   ): Promise<boolean> => {
+    if (hooks?.signal?.aborted) return false
     const ranked = await rankByThroughput(buildUrl)
+    if (hooks?.signal?.aborted) return false
     for (let i = 0; i < ranked.length; i++) {
+      if (hooks?.signal?.aborted) return false
       const item = ranked[i].item
       if (i > 0) hooks?.onSwitch?.(ranked[i - 1].item.value, item.value)
       const lastAttempt = i === ranked.length - 1

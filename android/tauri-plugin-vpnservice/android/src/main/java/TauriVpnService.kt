@@ -36,8 +36,12 @@ class TauriVpnService : VpnService() {
     }
 
     private lateinit var vpnInterface: ParcelFileDescriptor
+    private var vpnActive: Boolean = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 复用未销毁的服务实例时只会走 onStartCommand；必须在此恢复 self，
+        // 否则插件侧 self?.onRevoke() 找不到实例，旧 VPN 无法撤销。
+        self = this
         println("vpn on start command ${intent?.getExtras()} $intent")
         val args = intent?.getExtras()
         val addrsFromExtra = args?.getStringArray(IPV4_ADDRS)
@@ -47,7 +51,7 @@ class TauriVpnService : VpnService() {
         // 任一地址参数存在即视为带配置（多地址优先，旧的单地址参数仍兼容）。
         if (singleAddr == null && (addrsFromExtra == null || addrsFromExtra.isEmpty())) {
             println("vpn restart without config, stop self")
-            stopSelf()
+            disconnect()
             return START_NOT_STICKY
         }
         ipv4Addrs = addrsFromExtra ?: listOfNotNull(singleAddr).toTypedArray()
@@ -56,7 +60,21 @@ class TauriVpnService : VpnService() {
         routes = args?.getStringArray(ROUTES) ?: emptyArray()
         dns = args?.getString(DNS)
 
-        vpnInterface = createVpnInterface(args)
+        if (this::vpnInterface.isInitialized) {
+            runCatching { vpnInterface.close() }
+            vpnActive = false
+        }
+        val created = try {
+            createVpnInterface(args)
+        } catch (e: Exception) {
+            println("vpn create failed: $e")
+            clearStatus()
+            stopForeground(true)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        vpnInterface = created
+        vpnActive = true
         println("vpn created ${vpnInterface.fd}")
 
         // 提升为前台服务（常驻通知）：否则应用退到后台后进程可能被冻结/回收，VPN 数据面断流
@@ -86,14 +104,17 @@ class TauriVpnService : VpnService() {
         println("vpn on revoke")
         super.onRevoke()
         disconnect()
-        self = null
     }
 
     @Suppress("DEPRECATION")
     private fun disconnect() {
-        if (self == this && this::vpnInterface.isInitialized) {
+        val hadActiveVpn = this::vpnInterface.isInitialized && vpnActive
+        if (this::vpnInterface.isInitialized) {
+            runCatching { vpnInterface.close() }
+            vpnActive = false
+        }
+        if (hadActiveVpn) {
             triggerCallback("vpn_service_stop", JSObject())
-            vpnInterface.close()
         }
         clearStatus()
         // 撤销/停止后退出前台态并结束服务（常驻通知随之移除）；重复调用无害
@@ -164,7 +185,8 @@ class TauriVpnService : VpnService() {
         for (ipv4Addr in addresses) {
             val ipParts = ipv4Addr.split("/")
             if (ipParts.size != 2) throw IllegalArgumentException("Invalid IP addr string")
-            builder.addAddress(ipParts[0], ipParts[1].toInt())
+            val prefix = ipParts[1].toIntOrNull() ?: throw IllegalArgumentException("Invalid IP prefix")
+            builder.addAddress(ipParts[0], prefix)
         }
         builder.addAddress("fd00::1", 128)
 
@@ -174,7 +196,8 @@ class TauriVpnService : VpnService() {
         for (route in routes) {
             val ipParts = route.split("/")
             if (ipParts.size != 2) throw IllegalArgumentException("Invalid route cidr string")
-            builder.addRoute(ipParts[0], ipParts[1].toInt())
+            val prefix = ipParts[1].toIntOrNull() ?: throw IllegalArgumentException("Invalid route prefix")
+            builder.addRoute(ipParts[0], prefix)
         }
         
         for (app in disallowedApplications) {

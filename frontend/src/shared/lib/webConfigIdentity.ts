@@ -9,8 +9,9 @@ export const WEB_IDENTITY_MAX_LENGTH = 64
 
 const MACHINE_ID_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/
 
-const hasControlOrQuote = (value: string): boolean =>
+const isForbiddenHostnameChar = (value: string): boolean =>
   value.includes('"') ||
+  value.includes('\\') ||
   Array.from(value).some((char) => {
     const code = char.codePointAt(0) ?? 0
     return code < 0x20 || code === 0x7f
@@ -32,7 +33,9 @@ export const normalizeWebMachineId = (value?: string | null): string | undefined
 }
 
 export const isValidWebHostname = (value: string): boolean =>
-  value.length <= WEB_IDENTITY_MAX_LENGTH && !hasControlOrQuote(value)
+  value.length <= WEB_IDENTITY_MAX_LENGTH &&
+  !value.startsWith('-') &&
+  !isForbiddenHostnameChar(value)
 
 export const isValidWebMachineId = (value: string): boolean => MACHINE_ID_PATTERN.test(value)
 

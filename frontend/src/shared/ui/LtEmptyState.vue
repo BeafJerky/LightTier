@@ -6,7 +6,7 @@
     <p class="lt-empty__title">{{ title }}</p>
     <span v-if="description" class="lt-empty__desc">{{ description }}</span>
     <div v-if="$slots.default" class="lt-empty__cta">
-      <slot />
+      <slot></slot>
     </div>
   </div>
 </template>

@@ -752,8 +752,13 @@ export function useConfigList(options: UseConfigListOptions) {
       toast(t('newConfig.exitRoutePrecondition'), 'warning', 4000)
     else if (res.reason === 'no-exit') toast(t('newConfig.exitRouteNoExit'), 'warning')
     else if (res.reason === 'command') {
-      const detail = res.message ? `（${res.message}）` : ''
-      toast(t('newConfig.exitRouteFail') + detail, 'error', 5000)
+      const message = res.message
+        ? t('newCommon.errorWithDetail', {
+            message: t('newConfig.exitRouteFail'),
+            detail: res.message
+          })
+        : t('newConfig.exitRouteFail')
+      toast(message, 'error', 5000)
     } else if (res.reason === 'read-failed') {
       toast(t('newConfig.exitRouteFail'), 'error', 3000)
     }

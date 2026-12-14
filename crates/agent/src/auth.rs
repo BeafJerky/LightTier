@@ -94,6 +94,10 @@ impl RateLimiter {
     }
 
     fn record_failure(&mut self, key: &str, now: i64) {
+        if self.entries.len() > 256 {
+            self.entries
+                .retain(|_, attempt| now - attempt.window_start < ATTEMPT_WINDOW_SECS);
+        }
         let attempt = self.entries.entry(key.to_string()).or_insert(Attempt {
             count: 0,
             window_start: now,
@@ -148,7 +152,7 @@ impl AuthStore {
                     token
                 }
             };
-            tracing::warn!(setup_token = %token, "administrator setup token generated");
+            tracing::warn!(path = %setup_token_path.display(), "administrator setup token generated");
             setup_token = Some(token);
         }
 
@@ -179,6 +183,7 @@ impl AuthStore {
     }
 
     pub async fn setup_required(&self) -> bool {
+        self.maybe_reload_from_disk().await;
         self.inner.read().await.password_hash.is_none()
     }
 
@@ -187,6 +192,8 @@ impl AuthStore {
     }
 
     pub async fn setup(&self, token: &str, password: &str, now: i64) -> Result<String, ApiError> {
+        // CLI 可能已在另一端完成初始化，先同步磁盘状态再校验令牌
+        self.reload_if_changed().await;
         {
             let limiter = self.limiter.lock().await;
             if !limiter.allowed("__setup__", now) {
@@ -216,6 +223,7 @@ impl AuthStore {
         let sessions = sessions_snapshot(&inner);
         drop(inner);
 
+        storage::write_json_atomic(&self.sessions_path, &sessions).await?;
         storage::write_json_atomic(
             &self.auth_path,
             &AuthFile {
@@ -224,7 +232,6 @@ impl AuthStore {
             },
         )
         .await?;
-        storage::write_json_atomic(&self.sessions_path, &sessions).await?;
         let _ = tokio::fs::remove_file(&self.setup_token_path).await;
         drop(persist_guard);
         self.limiter.lock().await.clear("__setup__");
@@ -293,6 +300,8 @@ impl AuthStore {
     }
 
     pub async fn logout(&self, raw: &str) {
+        // 先重载外部 CLI 的清会话结果，避免用旧内存快照覆盖并复活已清空会话
+        self.reload_if_changed().await;
         let key = sha256_hex(raw.as_bytes());
         let _persist = self.persist.lock().await;
         let mut inner = self.inner.write().await;
@@ -307,6 +316,7 @@ impl AuthStore {
         old_password: &str,
         password: &str,
     ) -> Result<(), ApiError> {
+        self.reload_if_changed().await;
         if password.chars().count() < MIN_PASSWORD_LEN {
             return Err(ApiError::AuthInvalid);
         }
@@ -323,6 +333,7 @@ impl AuthStore {
         inner.password_hash = Some(hash.clone());
         inner.sessions.clear();
         drop(inner);
+        storage::write_json_atomic(&self.sessions_path, &SessionsFile::default()).await?;
         storage::write_json_atomic(
             &self.auth_path,
             &AuthFile {
@@ -331,7 +342,6 @@ impl AuthStore {
             },
         )
         .await?;
-        storage::write_json_atomic(&self.sessions_path, &SessionsFile::default()).await?;
         Ok(())
     }
 
@@ -339,6 +349,7 @@ impl AuthStore {
     /// session. Packaging hooks call this so the admin password can be set
     /// before the browser is ever opened.
     pub async fn complete_setup(&self, password: &str) -> Result<(), ApiError> {
+        self.reload_if_changed().await;
         if password.chars().count() < MIN_PASSWORD_LEN {
             return Err(ApiError::AuthInvalid);
         }
@@ -355,6 +366,7 @@ impl AuthStore {
         inner.setup_token = None;
         inner.sessions.clear();
         drop(inner);
+        storage::write_json_atomic(&self.sessions_path, &SessionsFile::default()).await?;
         storage::write_json_atomic(
             &self.auth_path,
             &AuthFile {
@@ -363,12 +375,12 @@ impl AuthStore {
             },
         )
         .await?;
-        storage::write_json_atomic(&self.sessions_path, &SessionsFile::default()).await?;
         let _ = tokio::fs::remove_file(&self.setup_token_path).await;
         Ok(())
     }
 
     pub async fn reset_password(&self, password: &str) -> Result<(), ApiError> {
+        self.reload_if_changed().await;
         if password.chars().count() < MIN_PASSWORD_LEN {
             return Err(ApiError::AuthInvalid);
         }
@@ -379,6 +391,7 @@ impl AuthStore {
         inner.setup_token = None;
         inner.sessions.clear();
         drop(inner);
+        storage::write_json_atomic(&self.sessions_path, &SessionsFile::default()).await?;
         storage::write_json_atomic(
             &self.auth_path,
             &AuthFile {
@@ -387,7 +400,6 @@ impl AuthStore {
             },
         )
         .await?;
-        storage::write_json_atomic(&self.sessions_path, &SessionsFile::default()).await?;
         let _ = tokio::fs::remove_file(&self.setup_token_path).await;
         Ok(())
     }
@@ -395,25 +407,42 @@ impl AuthStore {
     /// 检测磁盘上 auth/sessions 被外部改写（如 CLI reset-password）后重载，
     /// 使密码重置与清会话对运行中的服务立即生效。
     async fn reload_if_changed(&self) {
+        // 与所有写盘路径共用 persist 锁：避免读到 change_password/reset
+        // 两步写盘之间的中间态，也避免覆盖并发写入。
+        let _persist = self.persist.lock().await;
         let stamp = FileStamp {
             auth: file_stamp_of(&self.auth_path),
             sessions: file_stamp_of(&self.sessions_path),
         };
-        // 与所有写盘路径共用 persist 锁：避免读到 change_password/reset
-        // 两步写盘之间的中间态，也避免覆盖并发写入。
-        let _persist = self.persist.lock().await;
         let mut last = self.last_sig.lock().await;
         if last.as_ref() == Some(&stamp) {
             return;
         }
-        // 读失败（临时 IO 错误/半写）不覆盖内存，保留上一份已知状态。
-        let auth: AuthFile = match storage::read_json_or_default(&self.auth_path).await {
-            Ok(value) => value,
-            Err(_) => return,
+        // 缺失/读失败/半写不覆盖内存，保留上一份已知状态；否则删掉 auth.json
+        // 会把运行中服务的密码清空并锁死在待初始化状态。
+        let auth: AuthFile = match storage::read_json_optional(&self.auth_path).await {
+            Ok(Some(value)) => value,
+            Ok(None) => {
+                tracing::warn!(path = %self.auth_path.display(), "auth.json missing; keeping in-memory auth state");
+                *last = Some(stamp);
+                return;
+            }
+            Err(err) => {
+                tracing::warn!(%err, "auth.json unreadable; keeping in-memory auth state");
+                return;
+            }
         };
-        let sessions: SessionsFile = match storage::read_json_or_default(&self.sessions_path).await {
-            Ok(value) => value,
-            Err(_) => return,
+        let sessions: SessionsFile = match storage::read_json_optional(&self.sessions_path).await {
+            Ok(Some(value)) => value,
+            Ok(None) => {
+                tracing::warn!(path = %self.sessions_path.display(), "sessions.json missing; keeping in-memory sessions");
+                *last = Some(stamp);
+                return;
+            }
+            Err(err) => {
+                tracing::warn!(%err, "sessions.json unreadable; keeping in-memory auth state");
+                return;
+            }
         };
         let mut inner = self.inner.write().await;
         inner.password_hash = auth.password_hash;

@@ -53,7 +53,7 @@ export const GUIDED_DEFAULT_SERVER_IPV4 = '10.126.126.1/24'
 export const GUIDED_STEP_COUNT = 5
 
 export const createGuidedModel = (androidLocalKernel = false): GuidedModel => ({
-  // Android 本地内核不能入站监听，服务器角色不可用，直接以客户端进入
+  // Android 本地内核已放开监听（引导式配置默认仍为客户端角色、不写入站端口），服务器角色不可用，直接以客户端进入
   role: androidLocalKernel ? 'client' : null,
   configName: '',
   networkName: '',
