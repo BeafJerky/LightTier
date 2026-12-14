@@ -25,4 +25,4 @@ export const joinTunnelUri = (proto: string, rest: string): string => {
 }
 
 /** 常用协议；当前行若使用其他协议，UI 会动态补一项，避免保存时改协议 */
-export const TUNNEL_PROTOCOLS = ['tcp', 'udp', 'wg'] as const
+export { TUNNEL_PROTOCOLS } from '@/shared/constants/tunnelProtocols'

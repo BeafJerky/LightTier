@@ -19,6 +19,13 @@ import {
   isServiceConfigStorageName,
   SERVICE_CONFIG_PREFIX
 } from '@/shared/platform/serviceInstallRecord'
+import {
+  isValidWebHostname,
+  isValidWebMachineId,
+  normalizeWebHostname,
+  normalizeWebMachineId
+} from '@/shared/lib/webConfigIdentity'
+import { isTunnelProtocol } from '@/shared/constants/tunnelProtocols'
 
 export const BACKUP_APP = 'lighttier'
 export const BACKUP_FORMAT_VERSION = 1
@@ -687,11 +694,17 @@ export const parseWebConfigValue = (value: string): ParsedWebConfig[] | null => 
     ) {
       return null
     }
-    if (entry.protocol !== 'udp' && entry.protocol !== 'tcp') return null
+    if (typeof entry.protocol !== 'string' || !isTunnelProtocol(entry.protocol)) return null
+    const protocol = entry.protocol.toLowerCase()
     const host = entry.host
     if (!isBoundedString(host, 255) || !WEB_HOST_PATTERN.test(host)) return null
+    // 端口可留空：内核按协议默认端口连接
     const port = entry.port
-    if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
+    const hasPort = port !== undefined && port !== null && port !== ''
+    if (
+      hasPort &&
+      (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535)
+    ) {
       return null
     }
     const userName = entry.userName
@@ -704,15 +717,26 @@ export const parseWebConfigValue = (value: string): ParsedWebConfig[] | null => 
     }
     const webUrl =
       typeof entry.webUrl === 'string' && URL_PATTERN.test(entry.webUrl) ? entry.webUrl : ''
+    // 设备标识会进入内核命令行；非法值拒绝整份恢复，未设置时不落空字段
+    const hostname = normalizeWebHostname(
+      typeof entry.hostname === 'string' ? entry.hostname : undefined
+    )
+    if (hostname && !isValidWebHostname(hostname)) return null
+    const machineId = normalizeWebMachineId(
+      typeof entry.machineId === 'string' ? entry.machineId : undefined
+    )
+    if (machineId && !isValidWebMachineId(machineId)) return null
     seen.add(name)
     result.push({
       configFileName: name,
-      protocol: entry.protocol,
+      protocol,
       host,
-      port,
+      ...(hasPort ? { port } : {}),
       userName,
       webStartMethod: entry.webStartMethod === undefined ? 2 : (entry.webStartMethod as number),
       webUrl,
+      ...(hostname ? { hostname } : {}),
+      ...(machineId ? { machineId } : {}),
       status: 'notRunning'
     })
   }

@@ -101,15 +101,36 @@ export const isValidIpv4 = (text: string): boolean => {
   return true
 }
 
-/** 对端地址：host:port（IPv6 使用 [addr]:port），端口 1~65535 */
+/**
+ * 对端地址：host[:port]（IPv6 使用 [addr] 或 [addr]:port）。
+ * 端口可省略，内核按协议默认端口连接；未加方括号的 IPv6 无法区分主机与端口，拒绝。
+ */
 export const isValidPeerUri = (uri: string): boolean => {
   const rest = splitTunnelUri(uri).rest.trim()
   if (!rest || /\s/.test(rest)) return false
-  const index = rest.lastIndexOf(':')
-  if (index <= 0 || index === rest.length - 1) return false
-  const host = rest.slice(0, index).trim()
-  if (!host) return false
-  return isValidListenPort(rest.slice(index + 1))
+
+  let host = rest
+  let port: string | undefined
+  if (rest.startsWith('[')) {
+    const end = rest.indexOf(']')
+    if (end <= 1) return false
+    host = rest.slice(0, end + 1)
+    const tail = rest.slice(end + 1)
+    if (tail) {
+      if (!tail.startsWith(':')) return false
+      port = tail.slice(1)
+    }
+  } else {
+    const index = rest.lastIndexOf(':')
+    if (index >= 0) {
+      if (rest.indexOf(':') !== index) return false
+      host = rest.slice(0, index)
+      port = rest.slice(index + 1)
+    }
+  }
+
+  if (!host.trim()) return false
+  return port === undefined ? true : isValidListenPort(port)
 }
 
 const validateConfigName = (

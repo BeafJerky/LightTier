@@ -498,6 +498,8 @@ const defaultFormWebData: FormWebData = {
   port: 22020,
   protocol: 'udp',
   userName: '',
+  hostname: '',
+  machineId: '',
   webStartMethod: 2,
   configFileName: '',
   webUrl: '',

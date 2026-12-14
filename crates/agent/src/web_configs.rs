@@ -48,8 +48,15 @@ const START_METHOD_RANGE: std::ops::RangeInclusive<i64> = 0..=9;
 pub struct WebItem {
     pub protocol: String,
     pub host: String,
-    pub port: u16,
+    /// Omitted means "use the scheme default port" on the kernel side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
     pub user_name: String,
+    /// Empty means "not set": the kernel keeps the value it reads from the system.
+    #[serde(default)]
+    pub hostname: String,
+    #[serde(default)]
+    pub machine_id: String,
     pub web_start_method: i64,
     pub config_file_name: String,
     pub web_url: String,
@@ -63,8 +70,13 @@ pub struct WebItem {
 pub struct WebConfigInput {
     pub protocol: String,
     pub host: String,
-    pub port: i64,
+    #[serde(default)]
+    pub port: Option<i64>,
     pub user_name: String,
+    #[serde(default)]
+    pub hostname: Option<String>,
+    #[serde(default)]
+    pub machine_id: Option<String>,
     #[serde(default)]
     pub web_start_method: Option<i64>,
     pub config_file_name: String,
@@ -273,9 +285,20 @@ impl WebConfigs {
         let settings = self.settings.get().await;
         let log_dir = self.log_dir();
         storage::ensure_dir(&log_dir).await?;
-        let args: Vec<OsString> = vec![
+        let mut args: Vec<OsString> = vec![
             "--config-server".into(),
             server_url(&item).into(),
+        ];
+        // Web 配置没有 TOML：设备标识只能通过命令行传给内核
+        if !item.hostname.is_empty() {
+            args.push("--hostname".into());
+            args.push(item.hostname.clone().into());
+        }
+        if !item.machine_id.is_empty() {
+            args.push("--machine-id".into());
+            args.push(item.machine_id.clone().into());
+        }
+        args.extend([
             "--file-log-dir".into(),
             log_dir.into_os_string(),
             "--file-log-level".into(),
@@ -284,7 +307,7 @@ impl WebConfigs {
             "10".into(),
             "--file-log-count".into(),
             "10".into(),
-        ];
+        ]);
         let (mut child, pid) = spawn_kernel(&core.core, args)?;
         let generation = {
             let mut counter = self.generation.lock().await;
@@ -416,13 +439,23 @@ pub fn validate_items(inputs: Vec<WebConfigInput>) -> Result<Vec<WebItem>, ApiEr
 impl WebItem {
     fn validate(input: WebConfigInput) -> Result<Self, ApiError> {
         validate_config_id(&input.config_file_name)?;
-        if !matches!(input.protocol.as_str(), "udp" | "tcp") {
-            return Err(invalid("protocol must be \"udp\" or \"tcp\""));
+        if !matches!(
+            input.protocol.as_str(),
+            "tcp" | "udp" | "wg" | "quic" | "ws" | "wss"
+        ) {
+            return Err(invalid(
+                "protocol must be one of tcp, udp, wg, quic, ws, wss",
+            ));
         }
-        let port = u16::try_from(input.port)
-            .ok()
-            .filter(|port| *port != 0)
-            .ok_or_else(|| invalid("port must be an integer in 1..=65535"))?;
+        let port = match input.port {
+            None => None,
+            Some(value) => Some(
+                u16::try_from(value)
+                    .ok()
+                    .filter(|port| *port != 0)
+                    .ok_or_else(|| invalid("port must be an integer in 1..=65535 or omitted"))?,
+            ),
+        };
         let host = input.host.trim().to_string();
         if !is_valid_host(&host) {
             return Err(invalid("host is not a valid host name or IPv6 literal"));
@@ -443,6 +476,8 @@ impl WebItem {
             host,
             port,
             user_name: input.user_name,
+            hostname: validate_identity_hostname(input.hostname)?,
+            machine_id: validate_identity_machine_id(input.machine_id)?,
             web_start_method,
             config_file_name: input.config_file_name,
             web_url,
@@ -456,6 +491,44 @@ fn invalid(detail: impl Into<String>) -> ApiError {
     }
 }
 
+/// Optional `--hostname`: trimmed; empty means "let the kernel read it from the
+/// system". Mirrors `isValidWebHostname` in `webConfigIdentity.ts`.
+fn validate_identity_hostname(value: Option<String>) -> Result<String, ApiError> {
+    let hostname = value.unwrap_or_default().trim().to_string();
+    if hostname.is_empty() {
+        return Ok(hostname);
+    }
+    let rejected = hostname.chars().count() > 64
+        || hostname
+            .chars()
+            .any(|c| c == '"' || c == '\u{7f}' || (c as u32) < 0x20);
+    if rejected {
+        return Err(invalid(
+            "hostname must be at most 64 characters and contain no quotes or control characters",
+        ));
+    }
+    Ok(hostname)
+}
+
+/// Optional `--machine-id`: trimmed; empty means "read it from the system".
+/// Mirrors `isValidWebMachineId` in `webConfigIdentity.ts`.
+fn validate_identity_machine_id(value: Option<String>) -> Result<String, ApiError> {
+    let machine_id = value.unwrap_or_default().trim().to_string();
+    if machine_id.is_empty() {
+        return Ok(machine_id);
+    }
+    let valid = machine_id.len() <= 64
+        && machine_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-'));
+    if !valid {
+        return Err(invalid(
+            "machineId may contain letters, digits, and . _ : - (max 64 characters)",
+        ));
+    }
+    Ok(machine_id)
+}
+
 fn find<'a>(items: &'a [WebItem], name: &str) -> Option<&'a WebItem> {
     items.iter().find(|item| item.config_file_name == name)
 }
@@ -467,6 +540,8 @@ fn same_endpoint(left: &WebItem, right: &WebItem) -> bool {
         && left.host == right.host
         && left.port == right.port
         && left.user_name == right.user_name
+        && left.hostname == right.hostname
+        && left.machine_id == right.machine_id
 }
 
 fn views(state: &State) -> Vec<WebConfigView> {
@@ -491,18 +566,23 @@ fn views(state: &State) -> Vec<WebConfigView> {
         .collect()
 }
 
-/// `<protocol>://<authority>:<port>/<userName>`; an IPv6 literal is bracketed,
+/// `<protocol>://<authority>[:<port>]/<userName>`; an IPv6 literal is bracketed,
 /// mirroring `formatWebConfigServerUrl` in
-/// `frontend/src/features/web-configs/lib/webConfigHost.ts`.
+/// `frontend/src/features/web-configs/lib/webConfigHost.ts`. An omitted port
+/// lets the kernel use the scheme default.
 pub fn server_url(item: &WebItem) -> String {
     let authority = if item.host.contains(':') && !item.host.starts_with('[') {
         format!("[{}]", item.host)
     } else {
         item.host.clone()
     };
+    let port = item
+        .port
+        .map(|port| format!(":{port}"))
+        .unwrap_or_default();
     format!(
-        "{}://{}:{}/{}",
-        item.protocol, authority, item.port, item.user_name
+        "{}://{}{}/{}",
+        item.protocol, authority, port, item.user_name
     )
 }
 
@@ -573,8 +653,10 @@ mod tests {
         WebConfigInput {
             protocol: "udp".into(),
             host: "web.example.com".into(),
-            port: 11010,
+            port: Some(11010),
             user_name: "octet".into(),
+            hostname: None,
+            machine_id: None,
             web_start_method: None,
             config_file_name: name.into(),
             web_url: Some("http://web.example.com:11223".into()),
@@ -699,21 +781,21 @@ while true; do sleep 0.1; done
         let cases: Vec<(WebConfigInput, &str)> = vec![
             (
                 WebConfigInput {
-                    protocol: "quic".into(),
+                    protocol: "icmp".into(),
                     ..input("web")
                 },
                 "invalid_settings",
             ),
             (
                 WebConfigInput {
-                    port: 0,
+                    port: Some(0),
                     ..input("web")
                 },
                 "invalid_settings",
             ),
             (
                 WebConfigInput {
-                    port: 70_000,
+                    port: Some(70_000),
                     ..input("web")
                 },
                 "invalid_settings",
@@ -789,6 +871,26 @@ while true; do sleep 0.1; done
         assert_eq!(server_url(&item), "udp://[::1]:11010/octet");
         item.host = "[fe80::1]".into();
         assert_eq!(server_url(&item), "udp://[fe80::1]:11010/octet");
+    }
+
+    #[test]
+    fn accepts_all_tunnel_schemes_and_omitted_port() {
+        for scheme in ["tcp", "udp", "wg", "quic", "ws", "wss"] {
+            let validated = validate_items(vec![WebConfigInput {
+                protocol: scheme.into(),
+                ..input("web")
+            }])
+            .unwrap();
+            assert_eq!(validated[0].protocol, scheme);
+        }
+        let omitted = validate_items(vec![WebConfigInput {
+            protocol: "wss".into(),
+            port: None,
+            ..input("web")
+        }])
+        .unwrap();
+        assert_eq!(omitted[0].port, None);
+        assert_eq!(server_url(&omitted[0]), "wss://web.example.com/octet");
     }
 
     #[tokio::test]
@@ -879,6 +981,8 @@ while true; do sleep 0.1; done
         store
             .replace(vec![WebConfigInput {
                 host: "::1".into(),
+                hostname: Some("home-nas".into()),
+                machine_id: Some("6f1c8e3a-0000-4000-8000-000000000000".into()),
                 ..input("web")
             }])
             .await
@@ -897,10 +1001,68 @@ while true; do sleep 0.1; done
             Some(log_dir.to_str().unwrap())
         );
         assert!(log_dir.is_dir());
+        assert_eq!(
+            value_after(&args, "--hostname"),
+            Some("home-nas"),
+            "hostname must reach the kernel"
+        );
+        assert_eq!(
+            value_after(&args, "--machine-id"),
+            Some("6f1c8e3a-0000-4000-8000-000000000000")
+        );
         assert_eq!(value_after(&args, "--file-log-level"), Some("debug"));
         assert_eq!(value_after(&args, "--file-log-size"), Some("10"));
         assert_eq!(value_after(&args, "--file-log-count"), Some("10"));
         assert!(value_after(&args, "--config-file").is_none());
+    }
+
+    #[tokio::test]
+    async fn omitted_port_reaches_kernel_as_scheme_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = install_core(&dir.path().join("core"), ARG_RECORDING_CORE);
+        let data = dir.path().join("data");
+        let (store, _settings) = app(&data, Some(core)).await;
+        let core_root = dir.path().join("core");
+        store
+            .replace(vec![WebConfigInput {
+                protocol: "wss".into(),
+                port: None,
+                ..input("web")
+            }])
+            .await
+            .unwrap();
+        store.start("web").await.unwrap();
+        let args = read_args(&args_file(&core_root)).await;
+        store.stop("web").await.unwrap();
+
+        assert_eq!(
+            value_after(&args, "--config-server"),
+            Some("wss://web.example.com/octet"),
+            "an omitted port must stay omitted"
+        );
+    }
+
+    #[tokio::test]
+    async fn identity_edit_marks_running_kernel_stale() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = install_core(&dir.path().join("core"), ARG_RECORDING_CORE);
+        let data = dir.path().join("data");
+        let (store, _settings) = app(&data, Some(core)).await;
+        store.replace(vec![input("web")]).await.unwrap();
+        store.start("web").await.unwrap();
+        let pid = store.list().await.unwrap()[0].pid.unwrap();
+
+        let (views, summary) = store
+            .replace(vec![WebConfigInput {
+                hostname: Some("home-nas".into()),
+                ..input("web")
+            }])
+            .await
+            .unwrap();
+        assert_eq!(summary.updated.len(), 1);
+        assert_eq!(views[0].status, "notRunning");
+        assert_eq!(views[0].pid, None);
+        assert_eq!(unsafe { libc::kill(pid as i32, 0) }, -1);
     }
 
     #[tokio::test]

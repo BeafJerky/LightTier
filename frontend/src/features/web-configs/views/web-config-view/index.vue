@@ -227,6 +227,14 @@ import WebConfigDetail from './WebConfigDetail.vue'
 import { isWebChecking, isWebRunning, isWebServiceStatusPending } from '../../lib/webConfigStatus'
 import { formatWebConfigServerUrl, isValidWebHost } from '../../lib/webConfigHost'
 import { resolveServiceStatuses, clearServiceStatusCache } from '@/shared/lib/serviceStatusCache'
+import {
+  buildWebCoreArgs,
+  buildWebServiceArgsString,
+  isValidWebHostname,
+  isValidWebMachineId,
+  normalizeWebHostname,
+  normalizeWebMachineId
+} from '@/shared/lib/webConfigIdentity'
 import { mutateWebConfigList } from '@/shared/platform/webConfigStorage'
 import type { FormWebData } from '@/entities/config/formTypes'
 
@@ -728,6 +736,15 @@ const deleteConfig = async () => {
 }
 
 // ========== 进程管理 ==========
+// 设备标识校验：旧配置可能绕过表单，启动/装服务前再拦截一次
+const webIdentityError = (item: FormWebData): string | null => {
+  const hostname = normalizeWebHostname(item.hostname)
+  if (hostname && !isValidWebHostname(hostname)) return 'newWebForm.hostnameInvalid'
+  const machineId = normalizeWebMachineId(item.machineId)
+  if (machineId && !isValidWebMachineId(machineId)) return 'newWebForm.machineIdInvalid'
+  return null
+}
+
 // 启动 Web 服务进程：以 `--config-server <url>` 拉起内核，并把新 pid 写回配置
 const startWeb = async (item: FormWebData) => {
   if (isStarting.value) return
@@ -760,8 +777,17 @@ const startWeb = async (item: FormWebData) => {
       const latest = list.find((config) => config.configFileName === configFileName)
       if (!latest) throw new Error(t('newWebConfig.configNotFound'))
       if (!isValidWebHost(latest.host)) throw new Error(t('newWebForm.hostInvalid'))
+      const identityError = webIdentityError(latest)
+      if (identityError) throw new Error(t(identityError))
       const url = formatWebConfigServerUrl(latest)
-      const pid = await runEasyTierCoreWeb(url)
+      const identity = {
+        hostname: normalizeWebHostname(latest.hostname),
+        machineId: normalizeWebMachineId(latest.machineId)
+      }
+      const pid =
+        identity.hostname || identity.machineId
+          ? await runEasyTierCoreWeb(url, identity)
+          : await runEasyTierCoreWeb(url)
       if (!Number.isInteger(pid) || pid <= 0) {
         throw new Error(t('newCommon.coreStartInvalidPid'))
       }
@@ -905,15 +931,21 @@ const handleServiceInstalled = async () => {
     toast(t('newWebForm.hostInvalid'), 'error')
     return
   }
+  const identityError = webIdentityError(cfg)
+  if (identityError) {
+    toast(t(identityError), 'error')
+    return
+  }
   svcInstalling.value = true
   try {
     const url = formatWebConfigServerUrl(cfg)
+    const coreArgs = buildWebCoreArgs(url, cfg)
     const installMethod = svcForm.value.installMethod
     beginServiceProgress('newConfig.svcProgressInstallTitle', 'newConfig.svcProgressInstallStep')
-    const ok = await installWebService(cfg.configFileName, `--config-server ${url}`, {
+    const ok = await installWebService(cfg.configFileName, buildWebServiceArgsString(coreArgs), {
       installMethod,
       // 官方 CLI 没有 TOML：核心参数逐项传给 service install
-      coreArgs: ['--config-server', url],
+      coreArgs,
       enableAutostart: svcForm.value.enableAutostart,
       username: svcForm.value.username || undefined,
       password: svcForm.value.password || undefined,
@@ -1183,9 +1215,10 @@ const handleMigrateToOfficial = async () => {
 
   serviceSwitch.step = t('newConfig.migrateInstalling')
   const url = formatWebConfigServerUrl(cfg)
-  const installed = await installWebService(configFileName, `--config-server ${url}`, {
+  const coreArgs = buildWebCoreArgs(url, cfg)
+  const installed = await installWebService(configFileName, buildWebServiceArgsString(coreArgs), {
     installMethod: 'official',
-    coreArgs: ['--config-server', url],
+    coreArgs,
     enableAutostart,
     username: '',
     password: '',

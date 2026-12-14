@@ -72,7 +72,14 @@ describe('guidedConfig / 校验', () => {
     expect(isValidPeerUri('tcp://1.2.3.4:11010')).toBe(true)
     expect(isValidPeerUri('example.com:11010')).toBe(true)
     expect(isValidPeerUri('[fd00::1]:11010')).toBe(true)
-    expect(isValidPeerUri('tcp://example.com')).toBe(false)
+    // 端口可省略：内核按协议默认端口连接
+    expect(isValidPeerUri('tcp://example.com')).toBe(true)
+    expect(isValidPeerUri('example.com')).toBe(true)
+    expect(isValidPeerUri('wss://example.com')).toBe(true)
+    expect(isValidPeerUri('[fd00::1]')).toBe(true)
+    // 未加方括号的 IPv6 无法区分主机与端口
+    expect(isValidPeerUri('fd00::1')).toBe(false)
+    expect(isValidPeerUri('tcp://example.com:')).toBe(false)
     expect(isValidPeerUri('tcp://example.com:0')).toBe(false)
   })
 })

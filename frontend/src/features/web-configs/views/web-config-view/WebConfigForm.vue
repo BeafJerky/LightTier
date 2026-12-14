@@ -49,7 +49,7 @@
             inputmode="numeric"
             :maxlength="5"
             :input-id="fieldId('port')"
-            placeholder="22020"
+            :placeholder="t('newWebForm.portPlaceholder')"
             :aria-label="t('newWebForm.port')"
             :aria-invalid="!!portError"
             :aria-describedby="portError ? 'wcf-port-error' : undefined"
@@ -88,6 +88,36 @@
           />
         </div>
       </div>
+    </div>
+
+    <!-- 设备标识（可选）：Web 配置没有 TOML，启动时经命令行传入 -->
+    <div class="wcf-section">
+      <div class="wcf-section-title">{{ t('newWebForm.deviceIdentity') }}</div>
+      <div class="wcf-grid">
+        <div class="wcf-field">
+          <label class="wcf-label">{{ t('newWebForm.hostname') }}</label>
+          <LtInput
+            v-model="form.hostname"
+            variant="outline"
+            :maxlength="64"
+            :placeholder="t('newWebForm.hostnamePlaceholder')"
+            :aria-label="t('newWebForm.hostname')"
+          />
+          <span v-if="hostnameError" class="wcf-error" role="alert">{{ hostnameError }}</span>
+        </div>
+        <div class="wcf-field">
+          <label class="wcf-label">{{ t('newWebForm.machineId') }}</label>
+          <LtInput
+            v-model="form.machineId"
+            variant="outline"
+            :maxlength="64"
+            :placeholder="t('newWebForm.machineIdPlaceholder')"
+            :aria-label="t('newWebForm.machineId')"
+          />
+          <span v-if="machineIdError" class="wcf-error" role="alert">{{ machineIdError }}</span>
+        </div>
+      </div>
+      <p class="wcf-hint">{{ t('newWebForm.machineIdHint') }}</p>
     </div>
 
     <template #footer>
@@ -140,16 +170,18 @@ import { LtButton, LtInput, LtSelect } from '@/shared/ui'
 import type { FormWebData } from '@/entities/config/formTypes'
 import DefaultData from '@/entities/config/defaultData'
 import { isValidConfigName, isConfigNameTaken } from '@/shared/lib/configNameUtil'
+import { TUNNEL_PROTOCOLS } from '@/shared/constants/tunnelProtocols'
+import {
+  isValidWebHostname,
+  isValidWebMachineId,
+  normalizeWebHostname,
+  normalizeWebMachineId
+} from '@/shared/lib/webConfigIdentity'
 import { isWindows } from '@/shared/platform/platformUtil'
 import { isValidWebHost } from '../../lib/webConfigHost'
 import { cloneDeep } from 'lodash-es'
 
 const { t } = useI18n()
-
-const protocolOptions = [
-  { label: 'udp', value: 'udp' },
-  { label: 'tcp', value: 'tcp' }
-]
 
 const props = defineProps<{
   modelValue: boolean
@@ -180,6 +212,13 @@ watch(visible, (v) => {
 })
 
 const form = ref<FormWebData>(cloneDeep(DefaultData.defaultFormWebData))
+// 当前配置若使用列表外协议（旧数据），动态补一项避免只改协议就改坏原值
+const protocolOptions = computed(() => {
+  const values: string[] = [...TUNNEL_PROTOCOLS]
+  const current = String(form.value.protocol ?? '')
+  if (current && !values.includes(current)) values.push(current)
+  return values.map((value) => ({ label: value, value }))
+})
 // 端口以文本承接原始输入，避免非法字符被数字输入立即吞掉而无法提示
 const portInput = ref(String(form.value.port ?? ''))
 const handlePortInput = (value: string) => {
@@ -192,6 +231,8 @@ const nameError = ref('')
 const hostError = ref('')
 const userError = ref('')
 const portError = ref('')
+const hostnameError = ref('')
+const machineIdError = ref('')
 const saving = ref(false)
 // 脏检查基线：打开/重置时的表单快照
 const baseline = ref('')
@@ -214,6 +255,8 @@ const resetForm = () => {
   hostError.value = ''
   userError.value = ''
   portError.value = ''
+  hostnameError.value = ''
+  machineIdError.value = ''
   baseline.value = formSignature()
 }
 
@@ -253,9 +296,15 @@ const handleBeforeClose = async (): Promise<boolean> => {
 
 defineExpose({ isDirty: () => dirty.value, confirmDiscard })
 
-// 端口失焦校验：非整数或越界时就地提示，不回写默认值（UX-303）
+// 端口失焦校验：留空表示使用协议默认端口；非整数或越界时就地提示（UX-303）
 const validatePort = () => {
-  const port = Number(form.value.port)
+  const raw = portInput.value.trim()
+  if (!raw) {
+    form.value.port = undefined
+    portError.value = ''
+    return
+  }
+  const port = Number(raw)
   portError.value =
     !Number.isInteger(port) || port < 1 || port > 65535 ? t('newWebForm.portInvalid') : ''
 }
@@ -266,6 +315,8 @@ const validate = (): boolean => {
   hostError.value = ''
   userError.value = ''
   portError.value = ''
+  hostnameError.value = ''
+  machineIdError.value = ''
   let ok = true
 
   if (props.mode === 'add') {
@@ -298,12 +349,33 @@ const validate = (): boolean => {
     ok = false
   }
 
-  const port = Number(form.value.port)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    portError.value = t('newWebForm.portInvalid')
+  const rawPort = portInput.value.trim()
+  if (!rawPort) {
+    form.value.port = undefined
+  } else {
+    const port = Number(rawPort)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      portError.value = t('newWebForm.portInvalid')
+      ok = false
+    } else {
+      form.value.port = port
+    }
+  }
+
+  const hostname = normalizeWebHostname(form.value.hostname)
+  if (hostname && !isValidWebHostname(hostname)) {
+    hostnameError.value = t('newWebForm.hostnameInvalid')
     ok = false
   } else {
-    form.value.port = port
+    form.value.hostname = hostname
+  }
+
+  const machineId = normalizeWebMachineId(form.value.machineId)
+  if (machineId && !isValidWebMachineId(machineId)) {
+    machineIdError.value = t('newWebForm.machineIdInvalid')
+    ok = false
+  } else {
+    form.value.machineId = machineId
   }
 
   return ok
@@ -378,6 +450,13 @@ const handleSave = async () => {
 .wcf-error {
   font-size: 12px;
   color: var(--theme-color-error, #c26868);
+}
+
+.wcf-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--theme-text-secondary, #7a6e5e);
 }
 
 .wcf-discard-msg {

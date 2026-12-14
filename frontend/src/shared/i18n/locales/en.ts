@@ -877,7 +877,8 @@ export default {
     clientSecretHint: 'Ask the network owner for the network name and secret',
     serverSecretHint: 'Share the network name and secret with devices that need to join',
     peerTitle: 'Peer addresses',
-    peerHint: 'Enter at least one reachable peer, e.g. tcp://1.2.3.4:11010',
+    peerHint:
+      'Enter at least one reachable peer, e.g. tcp://1.2.3.4:11010; the port may be omitted to use the protocol default',
     addPeer: 'Add peer',
     removePeer: 'Remove peer',
     listenPort: 'Listen port',
@@ -1026,6 +1027,16 @@ export default {
     usernamePlaceholder: 'Registered username',
     consoleAddr: 'Console URL',
     consolePlaceholder: 'Quick link to Web console',
+    deviceIdentity: 'Device identity (optional)',
+    hostname: 'Hostname',
+    hostnamePlaceholder: 'Leave empty to use the system hostname',
+    hostnameInvalid:
+      'Hostname must be at most 64 characters and contain no quotes or control characters',
+    machineId: 'Machine ID',
+    machineIdPlaceholder: 'Leave empty to let the core read it from the system',
+    machineIdInvalid: 'Machine ID may contain letters, digits, and . _ : - (max 64 characters)',
+    machineIdHint:
+      'After a change the server treats this device as new; restoring configurations after reconnect may not work',
     addHint: 'The new configuration will be saved to data.json',
     editHint: 'Saving will overwrite the original configuration',
     create: 'Create',
@@ -1038,7 +1049,8 @@ export default {
     userInvalid: "Only letters, numbers, {'@'}, {'.'}, -, _ allowed",
     hostEmpty: 'Host cannot be empty',
     hostInvalid: 'Host must be a domain or IP address (letters, digits, dots, hyphens)',
-    portInvalid: 'Port must be an integer between 1 and 65535'
+    portInvalid: 'Port must be an integer between 1 and 65535',
+    portPlaceholder: 'Leave empty for the protocol default port'
   },
   newSettings: {
     settings: 'Settings',

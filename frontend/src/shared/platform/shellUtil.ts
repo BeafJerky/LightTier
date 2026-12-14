@@ -25,6 +25,7 @@ import {
   normalizeLogLevel,
   parsePositiveInt
 } from '@/shared/lib/coreLogUtil'
+import { buildWebCoreArgs, type WebIdentity } from '@/shared/lib/webConfigIdentity'
 import { getPlatform, sleep } from './sysUtil'
 import * as systemOps from './systemOps'
 import * as toml from 'smol-toml'
@@ -355,8 +356,9 @@ export async function runEasyTierCore(configFileName: string): Promise<number> {
 }
 
 // 运行 easytier-core web配置
+// Web 配置没有本地 TOML，hostname/machine_id 只能通过命令行传入
 // @returns 内核进程 PID；启动失败（含 spawn 失败/无效 PID）抛出异常
-export async function runEasyTierCoreWeb(url: string): Promise<number> {
+export async function runEasyTierCoreWeb(url: string, identity?: WebIdentity): Promise<number> {
   try {
     const program = await getCoreDir()
     let logDir = './logs'
@@ -365,12 +367,11 @@ export async function runEasyTierCoreWeb(url: string): Promise<number> {
     } catch {
       /* 非 Tauri 环境或目录创建失败时保留相对兜底 */
     }
-    // Web 配置没有本地 TOML，统一使用默认日志策略，避免日志落到进程 CWD 或被关闭
+    // 统一使用默认日志策略，避免日志落到进程 CWD 或被关闭
     const res = await invoke<string>('run_command', {
       program,
       args: [
-        '--config-server',
-        `${url}`,
+        ...buildWebCoreArgs(url, identity),
         '--file-log-dir',
         logDir,
         '--file-log-level',

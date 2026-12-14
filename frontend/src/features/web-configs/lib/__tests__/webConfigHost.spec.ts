@@ -47,6 +47,25 @@ describe('isValidWebHost', () => {
     ).toBe('tcp://[::1]:22020/alice')
   })
 
+  it('端口留空时不写端口，由内核使用协议默认端口', () => {
+    expect(
+      formatWebConfigServerUrl({
+        protocol: 'ws',
+        host: 'web.example.com',
+        port: undefined,
+        userName: 'alice'
+      })
+    ).toBe('ws://web.example.com/alice')
+    expect(
+      formatWebConfigServerUrl({
+        protocol: 'wss',
+        host: '[::1]',
+        port: 0,
+        userName: 'alice'
+      })
+    ).toBe('wss://[::1]/alice')
+  })
+
   it('拒绝空值与空白主机', () => {
     expect(isValidWebHost('')).toBe(false)
     expect(isValidWebHost('   ')).toBe(false)

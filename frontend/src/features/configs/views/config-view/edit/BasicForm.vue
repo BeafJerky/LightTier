@@ -275,7 +275,7 @@
           class="ed-tag-input"
           variant="outline"
           :aria-label="`${t('newEdit.peerSection')} ${i + 1}`"
-          placeholder="host:port"
+          placeholder="host:port 或 host"
           @update:model-value="formPeers[i] = joinUri(uriProto(formPeers[i]), $event)"
         />
         <LtButton

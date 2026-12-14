@@ -414,13 +414,40 @@ describe('分类载荷校验', () => {
       userName: 'u',
       configFileName: 'a'
     }
+    for (const protocol of ['tcp', 'udp', 'wg', 'quic', 'ws', 'wss']) {
+      expect(parseWebConfigValue(JSON.stringify([{ ...base, protocol }]))).not.toBeNull()
+    }
     expect(parseWebConfigValue(JSON.stringify([{ ...base, protocol: 'icmp' }]))).toBeNull()
+    // 端口可留空：由内核按协议默认端口连接
+    const noPort = parseWebConfigValue(JSON.stringify([{ ...base, port: undefined }]))?.[0]
+    expect(noPort).not.toBeNull()
+    expect(noPort).not.toHaveProperty('port')
+    expect(parseWebConfigValue(JSON.stringify([{ ...base, port: null }]))?.[0]).not.toHaveProperty(
+      'port'
+    )
+    expect(parseWebConfigValue(JSON.stringify([{ ...base, port: 70000 }]))).toBeNull()
     expect(parseWebConfigValue(JSON.stringify([{ ...base, host: 'bad host' }]))).toBeNull()
     expect(parseWebConfigValue(JSON.stringify([{ ...base, host: '../evil' }]))).toBeNull()
     expect(parseWebConfigValue(JSON.stringify([{ ...base, port: 0 }]))).toBeNull()
     expect(parseWebConfigValue(JSON.stringify([{ ...base, port: '22020' }]))).toBeNull()
     expect(parseWebConfigValue(JSON.stringify([{ ...base, userName: 'bad user' }]))).toBeNull()
     expect(parseWebConfigValue(JSON.stringify([{ ...base, webStartMethod: 99 }]))).toBeNull()
+
+    // 设备标识：合法值原样保留；未设置时不落空字段；非法值拒绝整份恢复
+    const identity = {
+      ...base,
+      hostname: '家庭 NAS',
+      machineId: '6f1c8e3a-0000-4000-8000-000000000000'
+    }
+    expect(parseWebConfigValue(JSON.stringify([identity]))?.[0]).toMatchObject({
+      hostname: '家庭 NAS',
+      machineId: '6f1c8e3a-0000-4000-8000-000000000000'
+    })
+    const withoutIdentity = parseWebConfigValue(JSON.stringify([base]))?.[0]
+    expect(withoutIdentity).not.toHaveProperty('hostname')
+    expect(withoutIdentity).not.toHaveProperty('machineId')
+    expect(parseWebConfigValue(JSON.stringify([{ ...base, hostname: 'x'.repeat(65) }]))).toBeNull()
+    expect(parseWebConfigValue(JSON.stringify([{ ...base, machineId: 'bad id' }]))).toBeNull()
   })
 
   it('偏好载荷仅接受白名单字段与正确类型', () => {

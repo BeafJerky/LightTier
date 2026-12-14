@@ -339,6 +339,41 @@ describe('Web 启动串行队列读取最新配置', () => {
   })
 })
 
+describe('Web 配置设备标识', () => {
+  it('启动时把 hostname/machineId 传给内核', async () => {
+    mocks.stored = [config({ hostname: 'home-nas', machineId: 'mid-1' })]
+    await mountView()
+
+    mocks.start!(useEasyTierStore().configWebList[0])
+    await vi.waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1))
+
+    expect(mocks.run).toHaveBeenCalledWith('http://old.example.com:11211/alice', {
+      hostname: 'home-nas',
+      machineId: 'mid-1'
+    })
+  })
+
+  it('端口留空时使用不带端口的 config-server URL', async () => {
+    mocks.stored = [config({ port: undefined })]
+    await mountView()
+
+    mocks.start!(useEasyTierStore().configWebList[0])
+    await vi.waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1))
+
+    expect(mocks.run).toHaveBeenCalledWith('http://old.example.com/alice')
+  })
+
+  it('非法 hostname 拒绝启动', async () => {
+    mocks.stored = [config({ hostname: 'x'.repeat(65) })]
+    await mountView()
+
+    mocks.start!(useEasyTierStore().configWebList[0])
+    await vi.waitFor(() => expect(mocks.toast).toHaveBeenCalled())
+
+    expect(mocks.run).not.toHaveBeenCalled()
+  })
+})
+
 describe('agent 模式：服务端托管运行态与启停', () => {
   beforeEach(() => {
     mocks.backendMode = 'agent'

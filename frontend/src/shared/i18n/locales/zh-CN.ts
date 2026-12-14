@@ -843,7 +843,7 @@ export default {
     clientSecretHint: '请向网络创建者索取网络名称和密钥',
     serverSecretHint: '把网络名称和密钥发给需要加入的设备',
     peerTitle: '对端地址',
-    peerHint: '至少填写一个可连接的对端，例如 tcp://1.2.3.4:11010',
+    peerHint: '至少填写一个可连接的对端，例如 tcp://1.2.3.4:11010；端口可省略，按协议默认端口连接',
     addPeer: '添加对端',
     removePeer: '删除对端',
     listenPort: '监听端口',
@@ -983,6 +983,14 @@ export default {
     usernamePlaceholder: '注册的用户名',
     consoleAddr: '控制台地址',
     consolePlaceholder: '用于快速跳转 Web 控制台',
+    deviceIdentity: '设备标识（可选）',
+    hostname: '主机名',
+    hostnamePlaceholder: '留空则沿用系统主机名',
+    hostnameInvalid: '主机名最多 64 个字符，且不能包含引号或控制字符',
+    machineId: '机器 ID',
+    machineIdPlaceholder: '留空则由内核从系统获取',
+    machineIdInvalid: '机器 ID 只能包含字母、数字及 . _ : -，最多 64 个字符',
+    machineIdHint: '修改后服务端会视为一台新设备，断线重连后的配置恢复可能失效',
     addHint: '新建配置将写入 data.json',
     editHint: '保存后将覆盖原配置',
     create: '创建',
@@ -994,7 +1002,8 @@ export default {
     userInvalid: "只能包含字母、数字、{'@'}、{'.'}、-、_",
     hostEmpty: '主机不能为空',
     hostInvalid: '主机只能是域名或 IP（字母、数字、点、连字符）',
-    portInvalid: '端口需为 1–65535 的整数'
+    portInvalid: '端口需为 1–65535 的整数',
+    portPlaceholder: '留空使用协议默认端口'
   },
   newSettings: {
     settings: '设置',

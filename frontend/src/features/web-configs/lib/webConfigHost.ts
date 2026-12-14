@@ -37,5 +37,7 @@ export const formatWebConfigServerUrl = (
 ): string => {
   const host = (config.host ?? '').trim()
   const authority = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
-  return `${config.protocol}://${authority}:${config.port}/${config.userName}`
+  const port = Number(config.port)
+  const portPart = Number.isInteger(port) && port > 0 ? `:${port}` : ''
+  return `${config.protocol}://${authority}${portPart}/${config.userName}`
 }

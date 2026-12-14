@@ -219,7 +219,7 @@ async fn put_validates_every_field() {
 
     let cases: Vec<(Value, StatusCode, &str)> = vec![
         (
-            json!({ "items": [json!({ "configFileName": "web", "protocol": "quic", "host": "h", "port": 1, "userName": "u" })] }),
+            json!({ "items": [json!({ "configFileName": "web", "protocol": "icmp", "host": "h", "port": 1, "userName": "u" })] }),
             StatusCode::UNPROCESSABLE_ENTITY,
             "invalid_settings",
         ),
@@ -255,6 +255,16 @@ async fn put_validates_every_field() {
         ),
         (
             json!({ "items": [json!({ "configFileName": "web", "protocol": "udp", "host": "h", "port": 1, "userName": "u", "webStartMethod": -1 })] }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_settings",
+        ),
+        (
+            json!({ "items": [json!({ "configFileName": "web", "protocol": "udp", "host": "h", "port": 1, "userName": "u", "hostname": "x".repeat(65) })] }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_settings",
+        ),
+        (
+            json!({ "items": [json!({ "configFileName": "web", "protocol": "udp", "host": "h", "port": 1, "userName": "u", "machineId": "bad id" })] }),
             StatusCode::UNPROCESSABLE_ENTITY,
             "invalid_settings",
         ),
@@ -322,6 +332,113 @@ async fn put_validates_every_field() {
     assert_eq!(
         common::json_body(res).await["items"][0]["webStartMethod"],
         2
+    );
+
+    // Every tunnel scheme the core supports is accepted.
+    let schemes = ["tcp", "udp", "wg", "quic", "ws", "wss"];
+    let items: Vec<Value> = schemes
+        .iter()
+        .enumerate()
+        .map(|(index, scheme)| {
+            let mut entry = item(&format!("scheme{index}"));
+            entry["protocol"] = json!(scheme);
+            entry["port"] = json!(11010 + index);
+            entry
+        })
+        .collect();
+    let res = put(&app, &cookie, items).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let listed = common::json_body(res).await;
+    for (index, scheme) in schemes.iter().enumerate() {
+        assert_eq!(listed["items"][index]["protocol"], json!(scheme));
+    }
+
+    // The port may be omitted: the kernel falls back to the scheme default.
+    let mut no_port = item("no-port");
+    no_port.as_object_mut().unwrap().remove("port");
+    let res = put(&app, &cookie, vec![no_port]).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let listed = common::json_body(res).await;
+    assert!(
+        listed["items"][0].get("port").is_none(),
+        "omitted port must stay omitted: {listed}"
+    );
+}
+
+#[tokio::test]
+async fn identity_flags_reach_kernel_and_edit_restarts_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let args_file = dir.path().join("kernel-args.txt");
+    let body = format!(
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\ntrap 'exit 0' TERM\nwhile true; do sleep 0.1; done\n",
+        args_file.display()
+    );
+    let app = test_app(dir.path(), &body).await;
+    let cookie = app.session().await;
+
+    let mut entry = item("home");
+    entry["hostname"] = json!("home-nas");
+    entry["machineId"] = json!("6f1c8e3a-0000-4000-8000-000000000000");
+    let res = put(&app, &cookie, vec![entry.clone()]).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let created = common::json_body(res).await;
+    assert_eq!(created["items"][0]["hostname"], "home-nas");
+    assert_eq!(
+        created["items"][0]["machineId"],
+        "6f1c8e3a-0000-4000-8000-000000000000"
+    );
+    // Both values are user-authored fields and belong in the persisted table.
+    let raw = tokio::fs::read_to_string(app.data_dir().join("state/web-configs.json"))
+        .await
+        .unwrap();
+    let stored: Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(stored["items"][0]["hostname"], "home-nas");
+    assert_eq!(
+        stored["items"][0]["machineId"],
+        "6f1c8e3a-0000-4000-8000-000000000000"
+    );
+
+    app.send(
+        "POST",
+        "/api/v1/web-configs/home/start",
+        None,
+        Some(&cookie),
+    )
+    .await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !args_file.exists() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let args = tokio::fs::read_to_string(&args_file)
+        .await
+        .expect("kernel must record its argv");
+    let lines: Vec<&str> = args.lines().collect();
+    assert!(
+        lines
+            .windows(2)
+            .any(|pair| pair == ["--hostname", "home-nas"]),
+        "{args}"
+    );
+    assert!(
+        lines
+            .windows(2)
+            .any(|pair| pair == ["--machine-id", "6f1c8e3a-0000-4000-8000-000000000000"]),
+        "{args}"
+    );
+
+    // Changing an identity value changes the kernel argv: the running kernel is stale.
+    let before = list(&app, &cookie).await;
+    let pid = before["items"][0]["pid"].as_u64().expect("running pid");
+    let mut edited = entry;
+    edited["hostname"] = json!("home-nas-2");
+    let res = put(&app, &cookie, vec![edited]).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let after = common::json_body(res).await;
+    assert_eq!(after["items"][0]["status"], "notRunning");
+    assert_eq!(after["items"][0]["pid"], Value::Null);
+    assert!(
+        !Path::new(&format!("/proc/{pid}")).exists(),
+        "the stale kernel must be stopped"
     );
 }
 

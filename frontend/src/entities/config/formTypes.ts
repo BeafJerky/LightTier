@@ -136,6 +136,9 @@ export interface FormWebData {
   host: Partial<string> | undefined
   port: Partial<number> | undefined
   userName: string
+  /** 可选设备标识：Web 配置没有 TOML，启动时经 --hostname / --machine-id 传入 */
+  hostname?: string | undefined
+  machineId?: string | undefined
   webStartMethod: Partial<number>
   configFileName: string
   webUrl: Partial<string> | undefined

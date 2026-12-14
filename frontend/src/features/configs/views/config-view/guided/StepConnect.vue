@@ -69,7 +69,7 @@
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LtButton, LtGlyph, LtInput, LtSelect } from '@/shared/ui'
-import { joinTunnelUri, splitTunnelUri } from '@/features/configs/lib/tunnelUri'
+import { joinTunnelUri, splitTunnelUri, TUNNEL_PROTOCOLS } from '@/features/configs/lib/tunnelUri'
 import { injectRequired } from '@/shared/lib/inject'
 import { GUIDED_MODEL_KEY } from './context'
 
@@ -85,12 +85,11 @@ const { t } = useI18n()
 const model = injectRequired(GUIDED_MODEL_KEY, 'GuidedStepConnect')
 const portId = `${useId()}-listen-port`
 
-const GUIDED_PROTOCOLS = ['tcp', 'udp', 'ws', 'wss']
 const protoOf = (uri: string) => splitTunnelUri(uri).proto
 const restOf = (uri: string) => splitTunnelUri(uri).rest
 const protoOptions = (uri: string) => {
   const current = protoOf(uri)
-  const values = [...GUIDED_PROTOCOLS]
+  const values: string[] = [...TUNNEL_PROTOCOLS]
   if (current && !values.includes(current)) values.push(current)
   return values.map((value) => ({ label: value, value }))
 }

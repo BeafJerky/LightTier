@@ -322,6 +322,22 @@ describe('Web 配置启动参数（F-12）', () => {
     })
   })
 
+  it('按需追加 --hostname 与 --machine-id 启动参数', async () => {
+    await runEasyTierCoreWeb('tcp://example.com:11010', {
+      hostname: 'home-nas',
+      machineId: '6f1c8e3a-0000-4000-8000-000000000000'
+    })
+    const args = tauriMocks.invoke.mock.calls[0][1].args as string[]
+    expect(args.slice(0, 6)).toEqual([
+      '--config-server',
+      'tcp://example.com:11010',
+      '--hostname',
+      'home-nas',
+      '--machine-id',
+      '6f1c8e3a-0000-4000-8000-000000000000'
+    ])
+  })
+
   it('Web 日志目录获取失败时回落到相对 ./logs', async () => {
     fileMocks.getWebKernelLogsDir.mockRejectedValueOnce(new Error('no fs'))
     await runEasyTierCoreWeb('tcp://example.com:11010')

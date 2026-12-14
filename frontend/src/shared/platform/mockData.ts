@@ -10,6 +10,7 @@
 import { ref } from 'vue'
 import { isTauri as isTauriRuntime } from '@tauri-apps/api/core'
 import type { FormWebData, ServiceInstallConfig } from '@/entities/config/formTypes'
+import type { WebIdentity } from '@/shared/lib/webConfigIdentity'
 import { clearServiceInstallMethod, saveServiceInstallMethod } from './serviceInstallRecord'
 
 /** 服务安装参数：表单字段 + 当前内核版本（官方 CLI 分支据此适配参数格式） */
@@ -612,7 +613,7 @@ export const useMockData = () => {
       fileName: name
     }))
   }
-  const mockRunEasyTierCoreWeb = async (_url: string): Promise<any> => {
+  const mockRunEasyTierCoreWeb = async (_url: string, _identity?: WebIdentity): Promise<any> => {
     return new Promise((resolve) => {
       // 模拟启动耗时，便于观察 UI 加载态
       setTimeout(() => {
@@ -665,9 +666,9 @@ export const useMockData = () => {
 
   const getRunEasyTierCoreWeb = () => {
     if (isMock) return mockRunEasyTierCoreWeb
-    return async (url: string) => {
+    return async (url: string, identity?: WebIdentity) => {
       const { runEasyTierCoreWeb } = await import('@/shared/platform/shellUtil')
-      return runEasyTierCoreWeb(url)
+      return runEasyTierCoreWeb(url, identity)
     }
   }
 

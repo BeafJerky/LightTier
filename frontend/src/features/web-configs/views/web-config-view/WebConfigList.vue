@@ -58,7 +58,9 @@
             </span>
             <span class="nwc-row-text">
               <span class="nwc-row-name">{{ item.configFileName }}</span>
-              <span class="nwc-row-sub">{{ item.protocol }}://{{ item.host }}:{{ item.port }}</span>
+              <span class="nwc-row-sub"
+                >{{ item.protocol }}://{{ item.host }}{{ item.port ? `:${item.port}` : '' }}</span
+              >
             </span>
             <svg
               class="nwc-row-chev"
@@ -98,7 +100,7 @@
             >
           </div>
           <div class="nwc-card-name">{{ item.configFileName }}</div>
-          <div class="nwc-card-sub">{{ item.host }}:{{ item.port }}</div>
+          <div class="nwc-card-sub">{{ item.host }}{{ item.port ? `:${item.port}` : '' }}</div>
           <div class="nwc-card-actions" @click.stop @keydown.stop>
             <!-- 单一生命周期主操作：按状态在运行/停止之间切换 -->
             <LtButton
