@@ -551,11 +551,12 @@ onMounted(() => {
   }
 
   .nw-root.nw-android :deep(.nw-left-scroll) {
-    display: block;
+    display: flex;
     min-height: 0;
     padding-right: 2px;
     overflow-y: auto;
     flex: 1;
+    flex-direction: column;
   }
 
   .nw-root.nw-android :deep(.nw-right) {

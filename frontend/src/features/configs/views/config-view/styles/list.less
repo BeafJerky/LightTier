@@ -51,6 +51,11 @@
   display: block;
 }
 
+/* 列表为空时不保留占位，让空态卡片在纵向 flex 容器中居中 */
+.nw-card-list:empty {
+  display: none;
+}
+
 .nw-card-list .nw-card + .nw-card {
   margin-top: var(--theme-space-3);
 }

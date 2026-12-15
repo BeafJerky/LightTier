@@ -44,7 +44,7 @@ withDefaults(
   width: 100%;
   max-width: 520px;
   padding: 34px var(--theme-space-5);
-  margin: 4px auto;
+  margin: auto;
   background: var(--theme-bg-card);
   border: 1px solid var(--theme-border);
   border-radius: var(--theme-radius-xl);

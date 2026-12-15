@@ -305,10 +305,11 @@
 /* Android 宽屏：列表常驻可滚动（与主从断点一致，覆盖平板竖屏） */
 @media (width >= 768px) {
   .nwc-root.nwc-android .nwc-left-scroll {
-    display: block;
+    display: flex;
     min-height: 0;
     padding-right: 2px;
     overflow-y: auto;
     flex: 1;
+    flex-direction: column;
   }
 }
