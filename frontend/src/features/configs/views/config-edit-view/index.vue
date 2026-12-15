@@ -458,6 +458,20 @@ const handleSaved = async (name: string, content: string, done: (ok: boolean) =>
   margin-top: 12px;
 }
 
+@media (hover: none) {
+  .nce-page :deep(.ed-adv-summary) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .nce-page :deep(.ed-acl-rule-summary) {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+}
+
 /* 安全模式卡 */
 .nce-page :deep(.ed-secure-section) {
   padding-top: 14px;
