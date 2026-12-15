@@ -1,5 +1,3 @@
-# LightTier Help
-
 LightTier puts your home PC, work laptop and phone on one virtual LAN, so they behave as if they were plugged into the same router at home.
 
 ## Connect two devices
