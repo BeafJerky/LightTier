@@ -150,6 +150,7 @@ import { useLocaleStore } from '@/shared/store/locale'
 import { changeLocale } from '@/shared/i18n'
 import { useThemeLoader } from '@/shared/composables/useThemeLoader'
 import { getAppVersion } from '@/shared/platform/sysUtil'
+import pkg from '@/../../package.json'
 import { isAndroid } from '@/shared/platform/platformUtil'
 import {
   readSplashPacing,
@@ -335,8 +336,8 @@ onMounted(async () => {
   try {
     appVersion.value = await getAppVersion()
   } catch {
-    // 浏览器 Mock 无 Tauri 版本 API，明确显示未知而不是一直占位闪烁
-    appVersion.value = t('newSettings.unknown')
+    // 浏览器 Mock 无 Tauri 版本 API：回退构建期版本号，与桌面 About 保持一致
+    appVersion.value = pkg.version
   }
 })
 </script>

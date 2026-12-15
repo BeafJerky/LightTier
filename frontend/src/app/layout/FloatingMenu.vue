@@ -8,6 +8,7 @@
         class="fab-menu"
         role="menu"
         :aria-label="t('newCommon.quickActions')"
+        @keydown="handleMenuKeydown"
       >
         <!-- 刷新配置 -->
         <LtButton variant="bare" class="fab-menu-item" role="menuitem" @click="handleRefresh">
@@ -150,8 +151,9 @@ const menuRef = ref<HTMLElement | null>(null)
 
 // 展开后聚焦首个菜单项：键盘用户可直接操作，Esc 也能从菜单内冒泡到根节点
 const toggleMenu = async () => {
-  menuOpen.value = !menuOpen.value
-  if (!menuOpen.value) return
+  const next = !menuOpen.value
+  menuOpen.value = next
+  if (!next) return
   await nextTick()
   menuRef.value?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
 }
@@ -161,6 +163,21 @@ const handleEscape = () => {
   if (!menuOpen.value) return
   menuOpen.value = false
   fabRoot.value?.querySelector<HTMLElement>('.fab-trigger')?.focus()
+}
+
+// 方向键 / Home / End 在菜单项间循环移动焦点
+const handleMenuKeydown = (e: KeyboardEvent) => {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+  const items = Array.from(menuRef.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') || [])
+  if (!items.length) return
+  e.preventDefault()
+  const current = items.indexOf(document.activeElement as HTMLElement)
+  let next = 0
+  if (e.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length
+  else if (e.key === 'ArrowUp') {
+    next = current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length
+  } else if (e.key === 'End') next = items.length - 1
+  items[next].focus()
 }
 
 // 刷新配置（重新加载所有配置文件 + 刷新当前页运行时状态）

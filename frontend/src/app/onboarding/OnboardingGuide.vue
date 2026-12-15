@@ -12,7 +12,7 @@
         <div :key="step" class="og-body">
           <!-- 欢迎步 -->
           <div v-if="currentStep === 'welcome'" class="og-welcome">
-            <img class="og-logo" src="./logo.png" alt="" />
+            <img class="og-logo" src="/logo.png" alt="" />
             <h2 id="og-title" class="og-title">{{ t('newOnboarding.welcomeTitle') }}</h2>
             <p class="og-desc">{{ t('newOnboarding.welcomeDesc') }}</p>
           </div>

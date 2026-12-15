@@ -7,6 +7,7 @@
  */
 import { NIcon } from 'naive-ui'
 import { Icon } from '@iconify/vue'
+import './localIcons'
 
 withDefaults(
   defineProps<{

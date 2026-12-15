@@ -8,7 +8,7 @@
     :tabindex="single ? undefined : 0"
   >
     <div class="sd-about">
-      <img class="sd-about-logo" src="./logo.png" alt="" />
+      <img class="sd-about-logo" src="/logo.png" alt="" />
       <div class="sd-about-info">
         <h3 class="sd-about-name">LightTier</h3>
         <span class="sd-about-ver">v{{ appVersion }}</span>

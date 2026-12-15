@@ -86,7 +86,7 @@
       <!-- 左侧边栏（仅桌面；Android 使用底部导航） -->
       <aside v-if="!isAndroidPlatform" class="nl-sidebar" :class="{ open: sidebarOpen }">
         <div class="nl-sidebar-header">
-          <img class="nl-logo" src="./logo.png" alt="" />
+          <img class="nl-logo" src="/logo.png" alt="" />
           <span class="nl-brand">LightTier</span>
         </div>
 
@@ -99,6 +99,7 @@
             variant="bare"
             class="nl-menu-item"
             :class="{ active: isActive(item.fullPath) }"
+            :aria-current="isActive(item.fullPath) ? 'page' : undefined"
             @click="navigate(item.fullPath)"
           >
             <span class="nl-menu-icon">
@@ -774,8 +775,9 @@ const menuItems = (newLayoutRouterMap[0]?.children || [])
     icon: (r.meta!.icon as string) || ''
   }))
 
-// 选中态判定：一级页自身及其子路径均高亮
+// 选中态判定：一级页自身及其子路径均高亮；总览仅精确匹配，避免所有 /new/* 子页都高亮
 const isActive = (path: string) => {
+  if (path === '/new') return route.path === '/new'
   return route.path === path || route.path.startsWith(`${path}/`)
 }
 
