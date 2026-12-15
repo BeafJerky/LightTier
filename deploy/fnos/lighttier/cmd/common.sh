@@ -55,12 +55,13 @@ apply_tun_mode() {
     f=$(compose_file)
     [ -f "$f" ] || { log "缺少 compose：$f"; return 1; }
     if [ -c /dev/net/tun ]; then
-        sed -i 's|^    cap_add: .*|    cap_add: ["NET_ADMIN", "NET_RAW", "DAC_OVERRIDE"]|' "$f"
+        sed -i 's|^    cap_add: .*|    cap_add: ["CHOWN", "NET_ADMIN", "NET_RAW", "DAC_OVERRIDE"]|' "$f"
         sed -i 's|^    devices: .*|    devices: ["/dev/net/tun:/dev/net/tun"]|' "$f"
     else
-        # DAC_OVERRIDE 与 TUN 无关：data 目录属主是包用户，去掉它容器 root 写不进去。
+        # DAC_OVERRIDE/CHOWN 与 TUN 无关：data 目录属主是包用户，去掉它们容器 root 写不进去、
+        # 也无法把新建目录对齐为包用户（卸载时清理不掉）。
         log "未检测到 /dev/net/tun：部署为无 TUN 模式，容器内实例需自行关闭 TUN"
-        sed -i 's|^    cap_add: .*|    cap_add: ["DAC_OVERRIDE"]|' "$f"
+        sed -i 's|^    cap_add: .*|    cap_add: ["CHOWN", "DAC_OVERRIDE"]|' "$f"
         sed -i 's|^    devices: .*|    devices: []|' "$f"
     fi
 }

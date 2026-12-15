@@ -13,7 +13,8 @@ services:
     # 无 TUN 的主机由 cmd/install_callback 把下面两行整行改小。
     # 留着 devices 指向不存在的设备，dockerd 会直接拒绝创建容器。
     # DAC_OVERRIDE：data 目录属主是包用户，cap_drop ALL 后容器 root 也被权限检查拦住。
-    cap_add: ["NET_ADMIN", "NET_RAW", "DAC_OVERRIDE"]
+    # CHOWN：容器内新建的日志/状态/内核目录需要对齐为 data 目录属主，卸载时包用户才能清理。
+    cap_add: ["CHOWN", "NET_ADMIN", "NET_RAW", "DAC_OVERRIDE"]
     devices: ["/dev/net/tun:/dev/net/tun"]
     volumes:
       - ${TRIM_PKGVAR:?}/data:/data

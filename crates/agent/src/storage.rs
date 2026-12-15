@@ -1,11 +1,105 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokio::io::AsyncWriteExt;
 
+#[cfg(unix)]
+use std::sync::OnceLock;
+
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(unix)]
+static DATA_OWNER: OnceLock<Option<(PathBuf, u32, u32)>> = OnceLock::new();
+
+/// 记录数据目录在宿主机上的属主（如 fnOS 包用户）。容器内以 root 运行时
+/// 把新建/既有的目录与文件对齐到该属主，卸载清理由包用户执行才能删除。
+/// 独立 Docker 下 `/data` 属主是 root（uid 0），保持原行为不做任何对齐。
+#[cfg(unix)]
+pub fn bind_data_owner(data_dir: &Path) {
+    use std::os::unix::fs::MetadataExt;
+    let owner = std::fs::metadata(data_dir).ok().and_then(|meta| {
+        let uid = meta.uid();
+        let gid = meta.gid();
+        (unsafe { libc::geteuid() } == 0 && uid != 0).then_some((data_dir.to_path_buf(), uid, gid))
+    });
+    let _ = DATA_OWNER.set(owner);
+}
+
+#[cfg(not(unix))]
+pub fn bind_data_owner(_data_dir: &Path) {}
+
+#[cfg(unix)]
+fn chown_path(path: &Path, uid: u32, gid: u32) {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c_path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return;
+    };
+    unsafe {
+        let _ = libc::chown(c_path.as_ptr(), uid, gid);
+    }
+}
+
+/// 把路径及其在数据目录下的各级祖先属主对齐到数据目录属主；只改属主，
+/// 不改权限位（0700/0600 等收紧策略保持不变）。
+#[cfg(unix)]
+pub fn adopt_owner(path: &Path) {
+    let Some(Some((root, uid, gid))) = DATA_OWNER.get() else {
+        return;
+    };
+    if !path.starts_with(root) {
+        return;
+    }
+    let mut current = Some(path);
+    while let Some(p) = current {
+        chown_path(p, *uid, *gid);
+        if p == root.as_path() {
+            break;
+        }
+        current = p.parent();
+    }
+}
+
+#[cfg(not(unix))]
+pub fn adopt_owner(_path: &Path) {}
+
+/// 启动时将数据目录下已有条目（旧版本/运行中创建的 root 属主目录与文件）
+/// 递归对齐到数据目录属主；跳过符号链接，避免越界修改目标。
+#[cfg(unix)]
+pub fn adopt_tree(root: &Path) {
+    if !matches!(DATA_OWNER.get(), Some(Some(_))) {
+        return;
+    }
+    let Ok(meta) = std::fs::symlink_metadata(root) else {
+        return;
+    };
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return;
+    }
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(entry_meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if entry_meta.file_type().is_symlink() {
+                continue;
+            }
+            adopt_owner(&path);
+            if entry_meta.is_dir() {
+                stack.push(path);
+            }
+        }
+    }
+}
+
+#[cfg(not(unix))]
+pub fn adopt_tree(_root: &Path) {}
 
 pub async fn ensure_dir(path: &Path) -> std::io::Result<()> {
     tokio::fs::create_dir_all(path).await?;
@@ -15,6 +109,7 @@ pub async fn ensure_dir(path: &Path) -> std::io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         let _ = tokio::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).await;
     }
+    adopt_owner(path);
     Ok(())
 }
 
@@ -50,6 +145,7 @@ pub async fn write_text_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 pub async fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let parent = path.parent().unwrap_or_else(|| Path::new("")).to_path_buf();
     tokio::fs::create_dir_all(&parent).await?;
+    adopt_owner(&parent);
     let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("state");
     let tmp = path.with_file_name(format!(".{file_name}.{}.{seq}.tmp", std::process::id()));
@@ -66,6 +162,7 @@ pub async fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
         use std::os::unix::fs::PermissionsExt;
         tokio::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)).await?;
     }
+    adopt_owner(&tmp);
     tokio::fs::rename(&tmp, path).await?;
     // Best effort: fsync the directory so the rename itself is durable. Not every
     // platform allows opening a directory; a failure here must not fail the write.

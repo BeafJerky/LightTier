@@ -67,6 +67,7 @@ impl Audit {
                         std::fs::Permissions::from_mode(0o600),
                     )
                     .await;
+                    crate::storage::adopt_owner(&self.path);
                 }
                 let mut text = line.to_string();
                 text.push('\n');

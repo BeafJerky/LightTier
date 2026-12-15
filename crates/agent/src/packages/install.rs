@@ -170,6 +170,7 @@ impl Packages {
         let inner = &*self.inner;
         let tmp = inner.tmp_dir(id);
         tokio::fs::create_dir_all(&tmp).await?;
+        crate::storage::adopt_owner(&tmp);
         let archive = tmp.join("package.zip");
         let stage = tmp.join("stage");
 
@@ -202,7 +203,9 @@ impl Packages {
         for name in BINARIES {
             make_executable(&stage.join(name)).await?;
         }
-        tokio::fs::create_dir_all(inner.target_root()).await?;
+        let target_root = inner.target_root();
+        tokio::fs::create_dir_all(&target_root).await?;
+        crate::storage::adopt_owner(&target_root);
         let target = inner.target_dir(pkg.version);
         // Re-checked right before publishing: a concurrent install or a manual
         // `mkdir` must not be overwritten.
@@ -368,6 +371,7 @@ fn extract_verified(archive: &Path, stage: &Path, pkg: &LinuxPackage) -> Result<
         });
     }
     std::fs::create_dir_all(stage)?;
+    crate::storage::adopt_owner(stage);
     // ONE counter for the whole staging tree, shared by every entry we extract:
     // the cap is a property of what we write to disk, not of a single entry, so
     // an archive cannot multiply its budget by splitting the payload up.

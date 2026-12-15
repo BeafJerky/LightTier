@@ -29,7 +29,9 @@ use std::sync::Arc;
 pub async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = config::AgentConfig::from_env()?;
     std::fs::create_dir_all(&cfg.data_dir)?;
+    storage::bind_data_owner(&cfg.data_dir);
     let _guard = logging::init(&cfg.data_dir.join("logs/agent"))?;
+    storage::adopt_tree(&cfg.data_dir);
     let auth = crate::auth::AuthStore::load(&cfg).await?;
     let configs = Arc::new(configs::Configs::new(&cfg.data_dir));
     let audit = Arc::new(audit::Audit::new(&cfg.data_dir));

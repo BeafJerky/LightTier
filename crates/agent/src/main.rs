@@ -75,6 +75,8 @@ fn print_setup_token() -> Result<(), Box<dyn std::error::Error>> {
 /// stdin and consumes `state/setup-token`. Idempotent on an initialized store.
 fn setup_from_stdin() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = AgentConfig::from_env()?;
+    lighttier_agent::storage::bind_data_owner(&cfg.data_dir);
+    lighttier_agent::storage::adopt_tree(&cfg.data_dir);
     let mut password = String::new();
     std::io::stdin().read_line(&mut password)?;
     let password = password.trim_end_matches(['\r', '\n']);
@@ -102,6 +104,8 @@ fn setup_from_stdin() -> Result<(), Box<dyn std::error::Error>> {
 
 fn reset_password() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = AgentConfig::from_env()?;
+    lighttier_agent::storage::bind_data_owner(&cfg.data_dir);
+    lighttier_agent::storage::adopt_tree(&cfg.data_dir);
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;

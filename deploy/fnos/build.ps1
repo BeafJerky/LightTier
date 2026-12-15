@@ -166,7 +166,7 @@ try {
     Assert ($packedCompose -match "container_name:\s*lighttier") "compose container_name != lighttier"
     Assert ($packedCompose -match '\$\{TRIM_PKGVAR:\?\}/data:/data') "compose data mount must use \${TRIM_PKGVAR:?}/data"
     Assert ($packedCompose -match 'devices:\s*\["/dev/net/tun:/dev/net/tun"\]') "compose TUN device missing"
-    Assert ($packedCompose -match 'cap_add:\s*\["NET_ADMIN", "NET_RAW", "DAC_OVERRIDE"\]') "compose capabilities missing"
+    Assert ($packedCompose -match 'cap_add:\s*\["CHOWN", "NET_ADMIN", "NET_RAW", "DAC_OVERRIDE"\]') "compose capabilities missing"
     Assert ($packedCompose -match 'lighttier-agent"\s*,\s*"healthcheck') "compose healthcheck missing"
     Assert ($packedCompose -match 'LT_BIND=0\.0\.0\.0:17800') "compose LT_BIND port != 17800"
 
@@ -191,7 +191,7 @@ try {
     Assert ($common -match '\$image" setup') "auto-setup command missing"
     Assert ($common -match 'devices: \[\]') "no-TUN fallback for devices missing"
     Assert ($common -match 'docker image inspect "\$image"') "auto_setup must skip pull when image already exists"
-    Assert ($common -match 'cap_add: \["DAC_OVERRIDE"\]') "no-TUN fallback must keep DAC_OVERRIDE"
+    Assert ($common -match 'cap_add: \["CHOWN", "DAC_OVERRIDE"\]') "no-TUN fallback must keep CHOWN/DAC_OVERRIDE"
     $installCallback = Read-Text (Join-Path $temp "cmd/install_callback")
     Assert ($installCallback -match 'auto_setup') "install_callback does not run auto_setup"
     $uninstallCallback = Read-Text (Join-Path $temp "cmd/uninstall_callback")
