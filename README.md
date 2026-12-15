@@ -7,7 +7,7 @@ LightTier 是一款专为 [EasyTier](https://github.com/EasyTier/EasyTier) 内�
 - 可视化配置管理：表单 + TOML 代码双模式编辑，支持导入/模板/高级字段（安全模式、凭据、IPv6、SOCKS5 等）
 - 一键启动/停止组网：并发启动串行队列、端口冲突预检、P2P 直连通知
 - 实时运行监控：节点列表、Peer 详情、NAT 类型、上传/下载/延迟趋势图（120 点环形缓冲）
-- Web 配置管理：远程配置服务器（config-server）连接管理与服务化
+- Web 配置管理：远程配置服务器（config-server）连接管理与服务化，支持自定义主机名/机器 ID 与 tcp/udp/wg/quic/ws/wss 隧道协议
 - 服务管理：nssm / 官方 CLI 双模式安装 Windows 服务；SCM 统一通过安全启动器再次校验内核，开机自启
 - 退出节点路由：启用后自动写入系统路由表，停止自动清除，异常退出残留自动补清
 - 内核管理：从内置兼容列表下载/安装 EasyTier 内核（v2.4.5–v2.7.1），GitHub 镜像加速源自动测速；安装包与 core/cli 均按官方摘要校验
