@@ -308,9 +308,13 @@ html[data-input='keyboard'] .lt-btn:focus-visible {
     content: '';
   }
 
-  .lt-btn--xs::after,
-  .lt-btn--compact::after {
+  .lt-btn.lt-btn--sm::after {
     inset: -8px;
+  }
+
+  .lt-btn.lt-btn--xs::after,
+  .lt-btn.lt-btn--compact::after {
+    inset: -10px;
   }
 }
 </style>

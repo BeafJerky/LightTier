@@ -77,18 +77,37 @@
 
   /* 开关类：视觉尺寸保持不变（放大滑块会破坏行内比例），
      用透明 ::after 把命中区上下各扩 12px（20px + 24px = 44dp） */
-  .sd-switch,
-  .lv-switch,
-  .ed-form-switch {
+  .lt-switch {
     position: relative;
   }
 
-  .sd-switch::after,
-  .lv-switch::after,
-  .ed-form-switch::after {
+  .lt-switch::after {
     position: absolute;
     inset: -12px -4px;
     content: '';
+  }
+
+  /* 输入框 / 下拉框 / 搜索框：触屏下统一提升到 44dp */
+  .lt-input.n-input {
+    --n-height: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+  }
+
+  .lt-input .n-input__input-el {
+    height: 44px !important;
+    min-height: 44px !important;
+  }
+
+  .lt-select.n-base-selection {
+    --n-height: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+  }
+
+  .lt-select .n-base-selection-label {
+    height: 44px !important;
+    min-height: 44px !important;
   }
 }
 
