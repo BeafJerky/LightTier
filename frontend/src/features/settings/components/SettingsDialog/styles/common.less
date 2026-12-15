@@ -158,4 +158,33 @@ label.sd-row:active {
   .sd-row {
     flex-wrap: wrap;
   }
+
+  /* 带输入框/下拉框的设置行：窄屏改为上下排布，标题说明占整行、控件下移全宽 */
+  .sd-row-field {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--theme-space-2);
+  }
+
+  .sd-row-field .sd-row-info {
+    width: 100%;
+    flex: none;
+  }
+
+  .sd-row-field .sd-hostname-wrap,
+  .sd-row-field .sd-select-field,
+  .sd-row-field .sd-number-wrap {
+    width: 100%;
+    align-items: stretch;
+    flex-shrink: 1;
+  }
+
+  .sd-row-field .sd-number-wrap .sd-number {
+    width: 100%;
+  }
+
+  .sd-row-field .sd-field-error {
+    max-width: none;
+    text-align: left;
+  }
 }

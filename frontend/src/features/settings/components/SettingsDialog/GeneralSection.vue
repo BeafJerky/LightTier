@@ -19,7 +19,7 @@
       />
     </label>
 
-    <div v-if="store.autoRunNetworkSetting && !isAgentMode" class="sd-row">
+    <div v-if="store.autoRunNetworkSetting && !isAgentMode" class="sd-row sd-row-field">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.autoRunConfig') }}</span>
         <span class="sd-row-desc">{{ t('newSettings.autoRunConfigDesc') }}</span>
@@ -50,7 +50,7 @@
       />
     </label>
 
-    <div class="sd-row">
+    <div class="sd-row sd-row-field">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.localHostname') }}</span>
         <span class="sd-row-desc">{{ t('newSettings.localHostnameDesc') }}</span>
@@ -75,7 +75,7 @@
       </div>
     </div>
 
-    <div class="sd-row">
+    <div class="sd-row sd-row-field">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.refreshInterval') }}</span>
         <span class="sd-row-desc">{{ t('newSettings.refreshIntervalDesc') }}</span>
@@ -101,7 +101,7 @@
     </div>
 
     <!-- 启动动画：样式与节奏，下次启动生效 -->
-    <div class="sd-row">
+    <div class="sd-row sd-row-field">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.splash') }}</span>
         <span class="sd-row-desc">{{ t('newSettings.splashApplyHint') }}</span>
@@ -116,7 +116,7 @@
       </div>
     </div>
 
-    <div class="sd-row">
+    <div class="sd-row sd-row-field">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.splashPacing') }}</span>
       </div>
@@ -130,7 +130,7 @@
       </div>
     </div>
 
-    <div v-if="isDesktopRuntime && servicesSupported" class="sd-row">
+    <div v-if="isDesktopRuntime && servicesSupported" class="sd-row sd-row-field">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.defaultServiceMethod') }}</span>
       </div>
@@ -195,7 +195,7 @@
         />
       </label>
 
-      <div class="sd-row" :class="{ 'is-disabled': agentSettingsBusy }">
+      <div class="sd-row sd-row-field" :class="{ 'is-disabled': agentSettingsBusy }">
         <div class="sd-row-info">
           <span class="sd-row-title">{{ t('newSettings.agentLogLevel') }}</span>
           <span class="sd-row-desc">{{ t('newSettings.agentLogLevelDesc') }}</span>

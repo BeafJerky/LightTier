@@ -63,7 +63,7 @@ const handleMotionSelect = (value: string | number | null) => {
       />
     </label>
 
-    <div class="sd-row" :class="{ 'is-disabled': !island.settings.enabled }">
+    <div class="sd-row sd-row-field" :class="{ 'is-disabled': !island.settings.enabled }">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.islandIdle') }}</span>
       </div>
@@ -119,7 +119,7 @@ const handleMotionSelect = (value: string | number | null) => {
       />
     </label>
 
-    <div class="sd-row" :class="{ 'is-disabled': !island.settings.enabled }">
+    <div class="sd-row sd-row-field" :class="{ 'is-disabled': !island.settings.enabled }">
       <div class="sd-row-info">
         <span class="sd-row-title">{{ t('newSettings.islandMotion') }}</span>
         <span class="sd-row-desc">{{ t('newSettings.islandMotionDesc') }}</span>
