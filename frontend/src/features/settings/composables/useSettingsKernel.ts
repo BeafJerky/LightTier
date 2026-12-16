@@ -72,6 +72,8 @@ export function useSettingsKernel(options: SettingsKernelOptions) {
   // agent 版本选择是否已按服务端清单播种过（重复进入内核页时保留用户选择）
   let agentVersionSeeded = false
   let agentPollTimer: ReturnType<typeof setInterval> | null = null
+  // 页面隐藏时暂停轮询、恢复可见立即补拉的监听句柄
+  let agentPollVisibility: (() => void) | null = null
 
   const agentInstalledVersions = computed(() => agentPackages.value?.installed ?? [])
   // installAllowed=false（LT_CORE_DIR 覆盖）时安装入口整体禁用，不让用户去撞 409
@@ -106,6 +108,10 @@ export function useSettingsKernel(options: SettingsKernelOptions) {
       clearInterval(agentPollTimer)
       agentPollTimer = null
     }
+    if (agentPollVisibility && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', agentPollVisibility)
+    }
+    agentPollVisibility = null
   }
 
   // 终态统一处理（轮询与取消请求共用）：done 重新拉清单，failed 用 error.code 出文案，
@@ -129,24 +135,36 @@ export function useSettingsKernel(options: SettingsKernelOptions) {
     }
   }
 
-  // 1s 轮询任务快照：终态后停止；done 重新拉清单，failed 用 error.code 出文案
+  // 单次轮询任务快照；终态统一走 applyAgentTerminal
+  const pollAgentTask = async (taskId: string, version: string) => {
+    let view: TaskView
+    try {
+      view = await backendPackages().task(taskId)
+    } catch {
+      stopAgentPoll()
+      // 轮询已停：允许再次点“取消安装”，否则按钮会停在禁用的取消中态
+      agentCancelRequested.value = false
+      return
+    }
+    agentTask.value = view
+    if (view.state === 'done' || view.state === 'failed' || view.state === 'canceled') {
+      await applyAgentTerminal(view, version)
+    }
+  }
+
+  // 1s 轮询任务快照：终态后停止；done 重新拉清单，failed 用 error.code 出文案。
+  // 页面隐藏时跳过请求，恢复可见立即补拉一次（与运行态 agent 轮询一致）
   const startAgentPoll = (taskId: string, version: string) => {
     stopAgentPoll()
-    agentPollTimer = setInterval(async () => {
-      let view: TaskView
-      try {
-        view = await backendPackages().task(taskId)
-      } catch {
-        stopAgentPoll()
-        // 轮询已停：允许再次点“取消安装”，否则按钮会停在禁用的取消中态
-        agentCancelRequested.value = false
-        return
-      }
-      agentTask.value = view
-      if (view.state === 'done' || view.state === 'failed' || view.state === 'canceled') {
-        await applyAgentTerminal(view, version)
-      }
+    agentPollTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      void pollAgentTask(taskId, version)
     }, 1000)
+    if (typeof document === 'undefined') return
+    agentPollVisibility = () => {
+      if (!document.hidden && agentPollTimer) void pollAgentTask(taskId, version)
+    }
+    document.addEventListener('visibilitychange', agentPollVisibility)
   }
 
   const refreshAgentPackages = async () => {

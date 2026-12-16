@@ -231,6 +231,52 @@ describe('useSettingsKernel (agent)', () => {
     expect(api.toast.success).toHaveBeenCalledWith('newSettings.agentInstallDone')
   })
 
+  it('安装轮询：页面隐藏暂停请求，恢复可见立即补拉一次', async () => {
+    vi.useFakeTimers()
+    const listeners = new Set<() => void>()
+    const doc = {
+      hidden: false,
+      visibilityState: 'visible' as DocumentVisibilityState,
+      addEventListener: vi.fn((_type: string, handler: () => void) => listeners.add(handler)),
+      removeEventListener: vi.fn((_type: string, handler: () => void) => listeners.delete(handler))
+    }
+    vi.stubGlobal('document', doc)
+    const fireVisibility = (hidden: boolean) => {
+      doc.hidden = hidden
+      doc.visibilityState = hidden ? 'hidden' : 'visible'
+      listeners.forEach((handler) => handler())
+    }
+    const kernel = createKernel()
+    try {
+      await kernel.loadCoreState()
+      api.packages.install.mockResolvedValue('task-v')
+      api.packages.task.mockResolvedValue({
+        id: 'task-v',
+        version: 'v2.6.4',
+        state: 'downloading',
+        downloaded: 10,
+        total: 100,
+        error: null
+      })
+
+      await kernel.handleInstallCore()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(api.packages.task).toHaveBeenCalledTimes(1)
+
+      fireVisibility(true)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(api.packages.task).toHaveBeenCalledTimes(1)
+
+      fireVisibility(false)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(api.packages.task).toHaveBeenCalledTimes(2)
+    } finally {
+      kernel.stopAgentPoll()
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
+  })
+
   it('安装失败：用 error.code 映射文案', async () => {
     vi.useFakeTimers()
     const kernel = createKernel()
