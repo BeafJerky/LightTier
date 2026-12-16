@@ -6,6 +6,7 @@ import { useIslandStore } from '@/shared/store/island'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { useIslandBridge } from '@/shared/composables/useIslandBridge'
 import { noticeDuration } from '@/shared/lib/island/queue'
+import { shouldAnimateFace } from '@/shared/lib/island/faceMotion'
 import type { IslandAction } from '@/shared/lib/island/types'
 import IslandFace from './IslandFace.vue'
 import IslandCard from './IslandCard.vue'
@@ -152,7 +153,15 @@ const faceMood = computed<'calm' | 'sleepy' | 'happy' | 'worried' | 'excited' | 
   return health.value === 'idle' ? 'sleepy' : 'calm'
 })
 
-const faceAnimate = computed(() => island.settings.face && !reducedMotion.value)
+const faceAnimate = computed(() =>
+  shouldAnimateFace({
+    faceEnabled: island.settings.face,
+    reducedMotion: reducedMotion.value,
+    active: mode.value !== 'idle',
+    hovered: hovered.value,
+    focused: focused.value
+  })
+)
 
 const shellStyle = computed(() => ({
   '--island-card-width': `${cardWidth.value}px`,
@@ -457,7 +466,6 @@ onBeforeUnmount(() => {
   box-shadow:
     0 10px 30px rgb(var(--theme-text-primary-rgb, 74, 55, 40), 0.08),
     inset 0 1px 0 rgb(255 255 255, 90%);
-  backdrop-filter: blur(14px) saturate(1.1);
   contain: layout paint;
   transition:
     box-shadow var(--theme-duration) var(--theme-ease-out),
