@@ -76,14 +76,15 @@ export function useGuidedConfig(options: UseGuidedConfigOptions) {
   const portAutoAvoided = ref<{ from: number; to: number } | null>(null)
 
   let instanceId = randomConfigId()
-  let baseline = JSON.stringify(model)
+  // 用 ref 保证重置基线时 isDirty 重新计算
+  const baseline = ref(JSON.stringify(model))
   let scanToken = 0
 
   const snapshot = () => JSON.stringify(model)
-  const isDirty = computed(() => snapshot() !== baseline)
+  const isDirty = computed(() => snapshot() !== baseline.value)
   // 用户明确放弃修改：重置基线，避免关闭动画/路由跳转再次触发提示
   const commitDiscard = () => {
-    baseline = snapshot()
+    baseline.value = snapshot()
   }
 
   const existingNames = () => store.configList.map((item) => item.configFileName)
@@ -106,7 +107,7 @@ export function useGuidedConfig(options: UseGuidedConfigOptions) {
     portScanFailed.value = false
     portAutoAvoided.value = null
     instanceId = randomConfigId()
-    baseline = snapshot()
+    baseline.value = snapshot()
   }
 
   // 读取现有配置 TOML，收集监听端口；单个文件失败不影响其它文件
@@ -217,8 +218,13 @@ export function useGuidedConfig(options: UseGuidedConfigOptions) {
       const ok = await new Promise<boolean>((resolve) => {
         options.emitSaved(name, content, resolve)
       })
-      if (ok) options.onClose()
-      else saveFailed.value = true
+      if (ok) {
+        // 保存成功后已落盘，重置基线避免关闭/路由离开时被当成未保存修改
+        baseline.value = snapshot()
+        options.onClose()
+      } else {
+        saveFailed.value = true
+      }
     } finally {
       saving.value = false
     }
