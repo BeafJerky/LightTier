@@ -31,6 +31,15 @@
   }
 }
 
+/* ==================== 页面不可见：暂停全部 CSS 动画 ==================== */
+/* 最小化/收进托盘/后台标签时 WebView2 仍会合成无限动画并持续出帧；
+   由 shared/lib/pageVisibility.ts 在 html 上切换 lt-anim-paused，恢复可见后动画续播 */
+html.lt-anim-paused *,
+html.lt-anim-paused *::before,
+html.lt-anim-paused *::after {
+  animation-play-state: paused !important;
+}
+
 /* ==================== 触屏：按压态反馈 + 命中区 ==================== */
 @media (hover: none) {
   /* 触屏无 hover，点按过程需要即时视觉反馈（桌面端由 :hover 承担） */

@@ -53,6 +53,7 @@ import { createApp } from 'vue'
 import App from './App.vue'
 
 import { t } from '@/shared/i18n/t'
+import { bindVisibilityAnimationPause } from '@/shared/lib/pageVisibility'
 import { scrollFade } from '@/shared/ui/scrollFade'
 import { dismissLoadingScreen } from './loadingScreen'
 
@@ -60,6 +61,8 @@ import { dismissLoadingScreen } from './loadingScreen'
 // 记录最近一次输入模态：指针输入后关闭焦点环，任一按键（含 Esc）恢复键盘模态，
 // 这样 Esc 关闭弹窗后还原焦点的按钮仍能被识别为键盘聚焦。
 const rootEl = document.documentElement
+// 页面/窗口不可见时暂停全局 CSS 动画，避免最小化驻留期间持续出帧空转
+bindVisibilityAnimationPause()
 window.addEventListener('pointerdown', () => (rootEl.dataset.input = 'pointer'), true)
 window.addEventListener(
   'keydown',
