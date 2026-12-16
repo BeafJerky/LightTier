@@ -362,18 +362,6 @@ const {
   dirty
 } = editor
 
-// 弹窗打开时重置内部状态（配置名 / 校验错误 / 模板选择 / 脏检查基线）
-watch(
-  () => props.modelValue,
-  (v) => {
-    visible.value = v
-    if (v) {
-      templateId.value = 'custom'
-      templateDropdownOpen.value = false
-      resetOnOpen()
-    }
-  }
-)
 watch(visible, (v) => {
   emit('update:modelValue', v)
   if (!v) closeTemplateDropdown()
@@ -405,6 +393,22 @@ const templateMenuRef = ref<HTMLElement | null>(null)
 const templateDropdownOpen = ref(false)
 const templateHighlighted = ref(0)
 const templateMenuStyle = ref<Record<string, string>>({})
+
+// 弹窗打开时重置内部状态（配置名 / 校验错误 / 模板选择 / 脏检查基线）。
+// EditDialog 为按需懒挂载：首次打开时组件才创建且 modelValue 已为 true，
+// 必须 immediate 才会执行初始化，否则首次编辑会显示空表单。
+watch(
+  () => props.modelValue,
+  (v) => {
+    visible.value = v
+    if (v) {
+      templateId.value = 'custom'
+      templateDropdownOpen.value = false
+      resetOnOpen()
+    }
+  },
+  { immediate: true }
+)
 
 // 弹层 Teleport 到 body，用 fixed 坐标贴合触发器；空间不足时向上展开
 const positionTemplateMenu = () => {

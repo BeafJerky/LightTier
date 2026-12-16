@@ -285,6 +285,10 @@ impl WebConfigs {
         let settings = self.settings.get().await;
         let log_dir = self.log_dir();
         storage::ensure_dir(&log_dir).await?;
+        // web client 会把 machine_id 持久化到 $XDG_DATA_HOME/easytier，
+        // 容器根文件系统只读时默认 /root/.local/share 不可写，内核会在启动期直接退出。
+        let xdg_data_home = self.data_dir.join("xdg");
+        storage::ensure_dir(&xdg_data_home.join("easytier")).await?;
         let mut args: Vec<OsString> = vec![
             "--config-server".into(),
             server_url(&item).into(),
@@ -298,6 +302,10 @@ impl WebConfigs {
             args.push("--machine-id".into());
             args.push(item.machine_id.clone().into());
         }
+        // 与普通实例共用 agent 全局 noTun 设置：无 TUN 主机上避免内核尝试创建 TUN 报错
+        if settings.no_tun {
+            args.push("--no-tun".into());
+        }
         args.extend([
             "--file-log-dir".into(),
             log_dir.into_os_string(),
@@ -308,7 +316,11 @@ impl WebConfigs {
             "--file-log-count".into(),
             "10".into(),
         ]);
-        let (mut child, pid) = spawn_kernel(&core.core, args)?;
+        let (mut child, pid) = spawn_kernel(
+            &core.core,
+            args,
+            &[("XDG_DATA_HOME", xdg_data_home.into_os_string())],
+        )?;
         let generation = {
             let mut counter = self.generation.lock().await;
             *counter += 1;
@@ -671,6 +683,7 @@ mod tests {
 
     const ARG_RECORDING_CORE: &str = r#"#!/bin/sh
 trap 'exit 0' TERM
+printf '%s\n' "$XDG_DATA_HOME" > "$(dirname "$0")/xdg.txt"
 for arg in "$@"; do
   printf '%s\n' "$arg"
 done > "$(dirname "$0")/args.txt"
@@ -1015,6 +1028,35 @@ while true; do sleep 0.1; done
         assert_eq!(value_after(&args, "--file-log-size"), Some("10"));
         assert_eq!(value_after(&args, "--file-log-count"), Some("10"));
         assert!(value_after(&args, "--config-file").is_none());
+        let xdg_root = data.join("xdg");
+        let recorded_xdg = tokio::fs::read_to_string(core_root.join("v9.9.9/xdg.txt"))
+            .await
+            .unwrap();
+        assert_eq!(recorded_xdg.trim(), xdg_root.to_str().unwrap());
+        assert!(xdg_root.join("easytier").is_dir());
+        assert!(!args.iter().any(|arg| arg == "--no-tun"));
+    }
+
+    #[tokio::test]
+    async fn spawn_args_add_no_tun_when_enabled() {
+        let dir = tempfile::tempdir().unwrap();
+        let core_root = dir.path().join("core");
+        let core = install_core(&core_root, ARG_RECORDING_CORE);
+        let data = dir.path().join("data");
+        let (store, settings) = app(&data, Some(core)).await;
+        settings
+            .update(crate::settings::SettingsPatch {
+                no_tun: Some(true),
+                ..crate::settings::SettingsPatch::default()
+            })
+            .await
+            .unwrap();
+        store.replace(vec![input("web")]).await.unwrap();
+        store.start("web").await.unwrap();
+        let args = read_args(&args_file(&core_root)).await;
+        store.stop("web").await.unwrap();
+
+        assert!(args.iter().any(|arg| arg == "--no-tun"));
     }
 
     #[tokio::test]

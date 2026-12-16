@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { useConfigEditor } from '@/features/configs/composables/useConfigEditor'
+import { ADVANCED_FLAG_DEFS } from '@/entities/config/defaultData'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))
@@ -51,5 +52,45 @@ describe('useConfigEditor 保存基线', () => {
     expect(editor.saveError.value).toBe('')
     expect(emitSaved).not.toHaveBeenCalled()
     expect(visible.value).toBe(false)
+  })
+})
+
+describe('useConfigEditor 首次打开初始化', () => {
+  it('resetOnOpen 立即解析传入 TOML，表单与代码切换后 flags/监听保持同步', () => {
+    const visible = ref(true)
+    const editor = useConfigEditor({
+      props: {
+        configName: 'home',
+        tomlContent: [
+          'hostname = "home"',
+          'listeners = ["udp://0.0.0.0:11010"]',
+          '',
+          '[flags]',
+          'latency_first = true'
+        ].join('\n'),
+        dialogMode: 'edit'
+      },
+      emitSaved: vi.fn(),
+      visible
+    })
+
+    // 懒挂载首次打开时组件以 modelValue=true 直接创建，需立即完成初始化
+    editor.resetOnOpen()
+
+    expect(editor.editMode.value).toBe('form')
+    expect(editor.formData.value.hostname).toBe('home')
+    expect(editor.formListeners.value).toEqual(['udp://0.0.0.0:11010'])
+    expect(editor.formData.value.flags?.latency_first).toBe(true)
+
+    const latencyFirst = ADVANCED_FLAG_DEFS.find((f) => f.key === 'latency_first')!
+    editor.toggleAdvancedFlag(latencyFirst)
+    editor.switchToCode()
+    expect(editor.tomlContent.value).not.toContain('latency_first')
+    expect(editor.tomlContent.value).toContain('udp://0.0.0.0:11010')
+
+    editor.switchToForm()
+    expect(editor.editMode.value).toBe('form')
+    expect(editor.formListeners.value).toEqual(['udp://0.0.0.0:11010'])
+    expect(editor.formData.value.flags?.latency_first).toBeUndefined()
   })
 })

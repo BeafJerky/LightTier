@@ -341,7 +341,7 @@ impl Supervisor {
         if settings.no_tun {
             args.push("--no-tun".into());
         }
-        let (mut child, pid) = spawn_kernel(&core.core, args)?;
+        let (mut child, pid) = spawn_kernel(&core.core, args, &[])?;
         let stderr = child.stderr.take();
         // Register the pid before the waiter can observe the exit, otherwise a
         // kernel that dies immediately would leave a stale pid behind.
@@ -695,10 +695,12 @@ async fn resolve_rpc_portal(
 pub(crate) fn spawn_kernel(
     program: &Path,
     args: Vec<OsString>,
+    envs: &[(&str, OsString)],
 ) -> Result<(tokio::process::Child, u32), ApiError> {
     let mut command = tokio::process::Command::new(program);
     command
         .args(args)
+        .envs(envs.iter().map(|(key, value)| (key, value)))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
