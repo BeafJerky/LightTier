@@ -40,3 +40,26 @@ export const bindVisibilityAnimationPause = (
     }
   }
 }
+
+export interface HostWindowVisibility {
+  /** 注册推送监听；resolve 表示监听已就绪 */
+  subscribe(handler: (hidden: boolean) => void): Promise<unknown>
+  /** 当前宿主窗口是否隐藏/最小化（启动首帧广播早于监听注册时兜底） */
+  readHidden(): Promise<boolean>
+}
+
+export const bindHostWindowVisibility = (
+  binding: VisibilityAnimationBinding,
+  host: HostWindowVisibility
+): Promise<void> => {
+  let gotEvent = false
+  return host
+    .subscribe((hidden) => {
+      gotEvent = true
+      binding.setWindowHidden(hidden)
+    })
+    .then(async () => {
+      const hidden = await host.readHidden()
+      if (!gotEvent) binding.setWindowHidden(hidden)
+    })
+}

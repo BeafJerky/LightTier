@@ -54,7 +54,8 @@ import { isTauri } from '@tauri-apps/api/core'
 import App from './App.vue'
 
 import { t } from '@/shared/i18n/t'
-import { bindVisibilityAnimationPause } from '@/shared/lib/pageVisibility'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { bindHostWindowVisibility, bindVisibilityAnimationPause } from '@/shared/lib/pageVisibility'
 import { isAndroid } from '@/shared/platform/platformUtil'
 import { onWindowVisibility } from '@/shared/platform/runtimeApi'
 import { scrollFade } from '@/shared/ui/scrollFade'
@@ -67,7 +68,14 @@ const rootEl = document.documentElement
 // 页面/窗口不可见时暂停全局 CSS 动画，避免最小化驻留期间持续出帧空转
 const visibilityPause = bindVisibilityAnimationPause()
 if (isTauri() && !isAndroid()) {
-  onWindowVisibility(({ hidden }) => visibilityPause.setWindowHidden(hidden)).catch((e) => {
+  bindHostWindowVisibility(visibilityPause, {
+    subscribe: (handler) => onWindowVisibility(({ hidden }) => handler(hidden)),
+    readHidden: async () => {
+      const win = getCurrentWindow()
+      const [visible, minimized] = await Promise.all([win.isVisible(), win.isMinimized()])
+      return !visible || minimized
+    }
+  }).catch((e) => {
     console.warn('[Visibility] 订阅窗口可见性失败:', e)
   })
 }

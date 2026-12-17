@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   PAGE_HIDDEN_ANIMATION_CLASS,
+  bindHostWindowVisibility,
   bindVisibilityAnimationPause
 } from '@/shared/lib/pageVisibility'
 
@@ -65,6 +66,37 @@ describe('pageVisibility', () => {
     expect(classes.has(PAGE_HIDDEN_ANIMATION_CLASS)).toBe(true)
 
     setVisibility('visible')
+    expect(classes.has(PAGE_HIDDEN_ANIMATION_CLASS)).toBe(false)
+    binding.dispose()
+  })
+
+  it('注册监听后主动读取宿主可见性：首帧事件丢失时仍能按初始隐藏状态暂停', async () => {
+    const { doc, classes } = createDoc('visible')
+    const binding = bindVisibilityAnimationPause(doc)
+    const handlerRef: { current?: (hidden: boolean) => void } = {}
+
+    await bindHostWindowVisibility(binding, {
+      subscribe: async (handler) => {
+        handlerRef.current = handler
+      },
+      readHidden: async () => true
+    })
+
+    expect(handlerRef.current).toBeTypeOf('function')
+    expect(classes.has(PAGE_HIDDEN_ANIMATION_CLASS)).toBe(true)
+    binding.dispose()
+  })
+
+  it('初始读取完成前事件先到达时以事件为准，过期读取不覆盖', async () => {
+    const { doc, classes } = createDoc('visible')
+    const binding = bindVisibilityAnimationPause(doc)
+    await bindHostWindowVisibility(binding, {
+      subscribe: async (handler) => {
+        handler(false)
+      },
+      readHidden: async () => true
+    })
+
     expect(classes.has(PAGE_HIDDEN_ANIMATION_CLASS)).toBe(false)
     binding.dispose()
   })
