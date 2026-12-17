@@ -127,6 +127,23 @@
     return anim
   }
 
+  // 移除开屏层前必须取消动画：脱离 DOM 的无限 WebAnimations 仍会持续驱动合成器出帧
+  function dispose() {
+    anims.forEach(function (anim) {
+      try {
+        anim.cancel()
+      } catch (e) {}
+    })
+    anims.length = 0
+    if (typeof root.getAnimations === 'function') {
+      root.getAnimations({ subtree: true }).forEach(function (anim) {
+        try {
+          anim.cancel()
+        } catch (e) {}
+      })
+    }
+  }
+
   function esc(text) {
     return String(text).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -814,7 +831,9 @@
     if (reduced) {
       root.style.transition = 'opacity 200ms ease-in'
       root.style.opacity = '0'
-      exiting = wait(220)
+      exiting = wait(220).then(function () {
+        dispose()
+      })
       return exiting
     }
     if (style === 'poster') {
@@ -833,12 +852,15 @@
       )
       exiting = wait(590).then(function () {
         if (edge.parentNode) edge.parentNode.removeChild(edge)
+        dispose()
       })
       return exiting
     }
     // 经典 / 精致：整层淡出（与 CSS 的 is-leaving 过渡一致）
     root.classList.add('is-leaving')
-    exiting = wait(420)
+    exiting = wait(420).then(function () {
+      dispose()
+    })
     return exiting
   }
 
@@ -882,6 +904,7 @@
   window.__ltSplash = {
     ready: ready,
     exit: exit,
+    dispose: dispose,
     startedAt: startedAt,
     style: style
   }

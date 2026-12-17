@@ -43,6 +43,14 @@ const nextFrame = () =>
 const getSplashHandle = (): SplashHandle | undefined =>
   (window as unknown as { __ltSplash?: SplashHandle }).__ltSplash
 
+// 移除前取消层内全部动画，否则脱离 DOM 的无限 WebAnimations 仍会驱动出帧空转
+const removeLoader = (el: HTMLElement) => {
+  if (typeof el.getAnimations === 'function') {
+    el.getAnimations({ subtree: true }).forEach((animation) => animation.cancel())
+  }
+  el.remove()
+}
+
 /**
  * 移除首屏加载层。
  *
@@ -55,7 +63,7 @@ export async function dismissLoadingScreen(options: { immediate?: boolean } = {}
   if (!el) return
 
   if (options.immediate) {
-    el.remove()
+    removeLoader(el)
     return
   }
 
@@ -90,11 +98,12 @@ export async function dismissLoadingScreen(options: { immediate?: boolean } = {}
 
   if (splash) {
     await splash.exit()
-    el.remove()
+    splash.dispose()
+    removeLoader(el)
     return
   }
 
   el.classList.add('is-leaving')
   await wait(exitWaitMs(el))
-  el.remove()
+  removeLoader(el)
 }

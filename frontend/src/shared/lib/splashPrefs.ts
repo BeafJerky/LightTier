@@ -51,10 +51,12 @@ export const readSplashPacing = (): SplashPacing => {
 export const writeSplashStyle = (value: SplashStyle) => writeRaw(SPLASH_STYLE_KEY, value)
 export const writeSplashPacing = (value: SplashPacing) => writeRaw(SPLASH_PACING_KEY, value)
 
-/** 首屏 loading.js 暴露的动效句柄（应用侧只依赖 ready / exit / startedAt） */
+/** 首屏 loading.js 暴露的动效句柄（应用侧依赖 ready / exit / dispose / startedAt） */
 export interface SplashHandle {
   ready: Promise<void>
   exit: () => Promise<void>
+  /** 取消防开屏动画，避免脱离 DOM 的无限动画继续驱动渲染帧 */
+  dispose: () => void
   startedAt: number
   style: SplashStyle
 }
