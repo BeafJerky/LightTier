@@ -116,6 +116,15 @@ export const onHealthSnapshot = (
 ): Promise<UnlistenFn> =>
   listen<RuntimeHealthSnapshot>('health:snapshot', (event) => handler(event.payload))
 
+export interface WindowVisibility {
+  hidden: boolean
+}
+
+export const onWindowVisibility = (
+  handler: (visibility: WindowVisibility) => void
+): Promise<UnlistenFn> =>
+  listen<WindowVisibility>('window:visibility', (event) => handler(event.payload))
+
 /** 后端实例 → 前端运行记录（PID 为 0 时视为无 PID，与 Android 一致） */
 export const toRunningItem = (instance: RuntimeInstance): RunningItem => ({
   configFileName: instance.configFileName,

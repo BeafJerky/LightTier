@@ -17,7 +17,7 @@ use tokio::time::Instant;
 use crate::platform;
 use crate::types::{
     HealthSample, HealthSnapshot, HealthSubscription, MonitorSnapshot, MonitorSubscription,
-    RunningInstance, RuntimeSnapshot,
+    RunningInstance, RuntimeSnapshot, WindowVisibility,
 };
 
 /// 工作线程节拍：只做轻量判断，重活（扫描/采样）在线程内异步完成。
@@ -128,9 +128,16 @@ impl RuntimeService {
                 tokio::time::sleep(Duration::from_millis(WORKER_TICK_MS)).await;
                 if last_visibility_check.is_none_or(|at| at.elapsed() >= Duration::from_millis(1000)) {
                     last_visibility_check = Some(Instant::now());
-                    service
-                        .idle_scale
-                        .store(service.query_idle_scale(), Ordering::Relaxed);
+                    let next_scale = service.query_idle_scale();
+                    let prev_scale = service.idle_scale.swap(next_scale, Ordering::Relaxed);
+                    if prev_scale != next_scale {
+                        service.emit(
+                            "window:visibility",
+                            &WindowVisibility {
+                                hidden: next_scale > 1,
+                            },
+                        );
+                    }
                 }
                 let interval =
                     Duration::from_millis(platform::SCAN_INTERVAL_MS * service.idle_scale() as u64);

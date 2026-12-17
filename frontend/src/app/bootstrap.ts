@@ -49,11 +49,14 @@ import { installAgentAuthGuard } from './router/authGuard'
 import { initBackend } from '@/shared/platform/backend'
 
 import { createApp } from 'vue'
+import { isTauri } from '@tauri-apps/api/core'
 
 import App from './App.vue'
 
 import { t } from '@/shared/i18n/t'
 import { bindVisibilityAnimationPause } from '@/shared/lib/pageVisibility'
+import { isAndroid } from '@/shared/platform/platformUtil'
+import { onWindowVisibility } from '@/shared/platform/runtimeApi'
 import { scrollFade } from '@/shared/ui/scrollFade'
 import { dismissLoadingScreen } from './loadingScreen'
 
@@ -62,7 +65,12 @@ import { dismissLoadingScreen } from './loadingScreen'
 // 这样 Esc 关闭弹窗后还原焦点的按钮仍能被识别为键盘聚焦。
 const rootEl = document.documentElement
 // 页面/窗口不可见时暂停全局 CSS 动画，避免最小化驻留期间持续出帧空转
-bindVisibilityAnimationPause()
+const visibilityPause = bindVisibilityAnimationPause()
+if (isTauri() && !isAndroid()) {
+  onWindowVisibility(({ hidden }) => visibilityPause.setWindowHidden(hidden)).catch((e) => {
+    console.warn('[Visibility] 订阅窗口可见性失败:', e)
+  })
+}
 window.addEventListener('pointerdown', () => (rootEl.dataset.input = 'pointer'), true)
 window.addEventListener(
   'keydown',

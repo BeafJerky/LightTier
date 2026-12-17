@@ -101,3 +101,10 @@ pub struct HealthSnapshot {
     pub sampled_at: u64,
     pub instances: Vec<HealthSample>,
 }
+
+/// 主窗口可见性变化：隐藏/最小化/收进托盘为 true（前端据此暂停动画）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowVisibility {
+    pub hidden: bool,
+}
