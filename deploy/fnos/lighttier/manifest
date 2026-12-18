@@ -1,8 +1,8 @@
 appname               = lighttier
-version               = 2.20.2
+version               = 2.20.3
 display_name          = LightTier
 desc                  = EasyTier 组网内核的 Web 管理器：配置、启停、监控、日志与内核包安装。安装向导中填写管理员密码即可直接登录；留空则首次打开时用初始化令牌完成设置（令牌查看方式见向导提示）。
-changelog             = 修复配置编辑首次打开空表单与 agent Web 配置启动失败；降低后台空闲渲染开销。
+changelog             = 修复窗口隐藏或最小化后动画仍持续渲染的问题，降低空闲 CPU 占用。
 source                = thirdparty
 platform              = x86
 os_min_version        = 1.1.3100
