@@ -4284,7 +4284,10 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tauri",
+ "tauri-plugin-window-state",
  "tokio",
+ "webview2-com",
+ "windows-core 0.61.2",
 ]
 
 [[package]]

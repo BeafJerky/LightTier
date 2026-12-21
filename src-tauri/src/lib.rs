@@ -69,7 +69,9 @@ pub fn run() {
             commands::runtime::monitor_unsubscribe,
             commands::runtime::monitor_get_snapshot,
             commands::runtime::health_subscribe,
-            commands::runtime::health_unsubscribe
+            commands::runtime::health_unsubscribe,
+            commands::tray::tray_sync,
+            commands::tray::tray_hide_main_window
         ]);
     }
 
@@ -107,9 +109,13 @@ pub fn run() {
 
     #[cfg(desktop)]
     {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            focus_main_window(app);
-        }));
+        builder = builder
+            .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+                focus_main_window(app);
+            }))
+            .on_window_event(|window, event| {
+                lighttier_desktop::tray::on_window_event(window, event);
+            });
     }
 
     builder = builder.plugin(lighttier_core::logging::init());
@@ -161,6 +167,10 @@ pub fn run() {
 
     app_builder
         .setup(|app| {
+            // 桌面托盘状态监听（托盘本体在前端下发 i18n 文案后创建）
+            #[cfg(desktop)]
+            lighttier_desktop::tray::setup(app.handle());
+
             // 运行态服务：后台扫描运行中实例并推送监控快照
             app.manage(lighttier_runtime::setup(app.handle()));
 

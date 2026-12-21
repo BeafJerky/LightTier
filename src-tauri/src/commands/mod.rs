@@ -10,4 +10,7 @@ pub mod sysops;
 pub mod system;
 
 #[cfg(desktop)]
+pub mod tray;
+
+#[cfg(desktop)]
 pub mod update;

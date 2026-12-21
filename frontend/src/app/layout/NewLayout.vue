@@ -484,6 +484,7 @@ import { LtButton } from '@/shared/ui'
 import { restoreTheme } from '@/shared/composables/useExternalThemes'
 import { resolveDefaultTheme, useThemeLoader } from '@/shared/composables/useThemeLoader'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { isTauri as isTauriRuntime } from '@tauri-apps/api/core'
 import { isAndroid } from '@/shared/platform/platformUtil'
 import { getAppVersion } from '@/shared/platform/sysUtil'
@@ -679,8 +680,8 @@ const handleTrayOpenSettings = () => {
 }
 
 // 托盘页面入口：先关掉设置/主题弹窗，再跳目标路由
-const handleTrayNavigate = (event: Event) => {
-  const path = (event as CustomEvent<TrayNavigateDetail>).detail?.path
+const handleTrayNavigate = (payload: TrayNavigateDetail) => {
+  const path = payload?.path
   if (!path) return
   settingsDialogVisible.value = false
   themeDialogVisible.value = false
@@ -792,6 +793,7 @@ const navigate = (path: string) => {
 // 浏览器 Mock 下所有操作静默跳过，避免 Tauri API 抛错
 const isMaximized = ref(false)
 let unlistenResize: (() => void) | null = null
+let unlistenTray: UnlistenFn[] = []
 let unmounted = false
 
 const syncMaximized = async () => {
@@ -836,8 +838,21 @@ const closeWindow = async () => {
 onMounted(() => {
   document.addEventListener('click', handleOutsideClick)
   document.addEventListener('visibilitychange', handleVisibilityChange)
-  window.addEventListener(TRAY_OPEN_SETTINGS_EVENT, handleTrayOpenSettings)
-  window.addEventListener(TRAY_NAVIGATE_EVENT, handleTrayNavigate)
+  if (isDesktopShell) {
+    // 托盘在 Rust 侧，打开页面/设置弹窗前由后端恢复窗口并 emit 事件
+    listen(TRAY_OPEN_SETTINGS_EVENT, () => handleTrayOpenSettings())
+      .then((unlisten) => {
+        if (unmounted) unlisten()
+        else unlistenTray.push(unlisten)
+      })
+      .catch(() => {})
+    listen<TrayNavigateDetail>(TRAY_NAVIGATE_EVENT, (event) => handleTrayNavigate(event.payload))
+      .then((unlisten) => {
+        if (unmounted) unlisten()
+        else unlistenTray.push(unlisten)
+      })
+      .catch(() => {})
+  }
   const saved = localStorage.getItem('theme')
   // 主题初始水合：仅在页面尚未设置 data-theme 时兜底恢复
   //（index.html 已按「存储 > 系统深色偏好」预设，此处避免遗漏导致无主题）
@@ -876,8 +891,8 @@ onBeforeUnmount(() => {
   unmounted = true
   document.removeEventListener('click', handleOutsideClick)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
-  window.removeEventListener(TRAY_OPEN_SETTINGS_EVENT, handleTrayOpenSettings)
-  window.removeEventListener(TRAY_NAVIGATE_EVENT, handleTrayNavigate)
+  unlistenTray.forEach((unlisten) => unlisten())
+  unlistenTray = []
   stopSystemThemeWatch?.()
   unlistenResize?.()
 })

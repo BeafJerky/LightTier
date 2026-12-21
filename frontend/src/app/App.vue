@@ -12,7 +12,7 @@ import StartupTasks from '@/app/StartupTasks.vue'
 import { LtButton, LtGlyph, LtInput } from '@/shared/ui'
 import { useEasyTierStore } from '@/shared/store/easytier'
 import { checkDir } from '@/shared/platform/fileUtil'
-import { initTray } from '@/shared/platform/trayUtil'
+import { hideMainWindowToTray, initTray } from '@/shared/platform/trayUtil'
 import { restoreStateCurrent, StateFlags } from '@tauri-apps/plugin-window-state'
 // 引入 Tauri API（getCurrentWindow 供窗口显隐/聚焦事件，currentMonitor 供窗口越界校正）
 import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window'
@@ -235,8 +235,7 @@ onMounted(async () => {
   // 检查是否启动后最小化到托盘（桌面 Tauri 专属行为）
   const minimizeOnStart = localStorage.getItem('settings.minimizeOnStart') === 'true'
   if (minimizeOnStart && !isAndroidPlatform && isTauriPlatform) {
-    const window = getCurrentWindow()
-    await window.hide().catch((e) => {
+    await hideMainWindowToTray().catch((e) => {
       console.error('Failed to hide window:', e)
     })
   }
