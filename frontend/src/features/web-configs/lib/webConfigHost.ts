@@ -5,6 +5,7 @@
  * 因此拒绝空白、引号、斜杠及可破坏 URL 的字符；域名之外允许标准 IPv6 字面量。
  */
 import type { FormWebData } from '@/entities/config/formTypes'
+import { normalizeWebPath } from '@/shared/lib/webConfigPath'
 
 const HOST_LABEL = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/
 
@@ -33,11 +34,12 @@ export const isValidWebHost = (host: string | undefined | null): boolean => {
 }
 
 export const formatWebConfigServerUrl = (
-  config: Pick<FormWebData, 'protocol' | 'host' | 'port' | 'userName'>
+  config: Pick<FormWebData, 'protocol' | 'host' | 'port' | 'userName' | 'path'>
 ): string => {
   const host = (config.host ?? '').trim()
   const authority = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
   const port = Number(config.port)
   const portPart = Number.isInteger(port) && port > 0 ? `:${port}` : ''
-  return `${config.protocol}://${authority}${portPart}/${config.userName}`
+  const pathPart = normalizeWebPath(config.path) ?? ''
+  return `${config.protocol}://${authority}${portPart}${pathPart}/${config.userName}`
 }

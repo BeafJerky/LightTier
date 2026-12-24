@@ -495,6 +495,7 @@ export const CONFIG_TEMPLATES: ConfigTemplate[] = [
 ]
 const defaultFormWebData: FormWebData = {
   host: '',
+  path: '',
   port: 22020,
   protocol: 'udp',
   userName: '',

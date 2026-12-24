@@ -51,6 +51,9 @@ pub struct WebItem {
     /// Omitted means "use the scheme default port" on the kernel side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
+    /// 可选的 URL 路径前缀（已归一化为以 `/` 开头、无尾斜杠），拼在用户名之前。
+    #[serde(default)]
+    pub path: String,
     pub user_name: String,
     /// Empty means "not set": the kernel keeps the value it reads from the system.
     #[serde(default)]
@@ -72,6 +75,8 @@ pub struct WebConfigInput {
     pub host: String,
     #[serde(default)]
     pub port: Option<i64>,
+    #[serde(default)]
+    pub path: Option<String>,
     pub user_name: String,
     #[serde(default)]
     pub hostname: Option<String>,
@@ -472,6 +477,8 @@ impl WebItem {
         if !is_valid_host(&host) {
             return Err(invalid("host is not a valid host name or IPv6 literal"));
         }
+        let path = normalize_web_path(input.path.as_deref().unwrap_or(""))
+            .ok_or_else(|| invalid("path must be ASCII segments separated by / and contain no spaces, .., //, ? or #"))?;
         if !is_valid_user_name(&input.user_name) {
             return Err(invalid("userName must match ^[a-zA-Z0-9@._-]{1,36}$"));
         }
@@ -487,6 +494,7 @@ impl WebItem {
             protocol: input.protocol,
             host,
             port,
+            path,
             user_name: input.user_name,
             hostname: validate_identity_hostname(input.hostname)?,
             machine_id: validate_identity_machine_id(input.machine_id)?,
@@ -552,6 +560,7 @@ fn same_endpoint(left: &WebItem, right: &WebItem) -> bool {
     left.protocol == right.protocol
         && left.host == right.host
         && left.port == right.port
+        && left.path == right.path
         && left.user_name == right.user_name
         && left.hostname == right.hostname
         && left.machine_id == right.machine_id
@@ -579,8 +588,8 @@ fn views(state: &State) -> Vec<WebConfigView> {
         .collect()
 }
 
-/// `<protocol>://<authority>[:<port>]/<userName>`; an IPv6 literal is bracketed,
-/// mirroring `formatWebConfigServerUrl` in
+/// `<protocol>://<authority>[:<port>][<path>]/<userName>`; an IPv6 literal is
+/// bracketed, mirroring `formatWebConfigServerUrl` in
 /// `frontend/src/features/web-configs/lib/webConfigHost.ts`. An omitted port
 /// lets the kernel use the scheme default.
 pub fn server_url(item: &WebItem) -> String {
@@ -593,10 +602,47 @@ pub fn server_url(item: &WebItem) -> String {
         .port
         .map(|port| format!(":{port}"))
         .unwrap_or_default();
+    let path = if item.path.is_empty() || item.path.starts_with('/') {
+        item.path.clone()
+    } else {
+        format!("/{}", item.path)
+    };
     format!(
-        "{}://{}{}/{}",
-        item.protocol, authority, port, item.user_name
+        "{}://{}{}{}/{}",
+        item.protocol, authority, port, path, item.user_name
     )
+}
+
+/// 归一化 Web 配置的可选路径前缀：空值返回空串；合法值以 `/` 开头、无尾斜杠；
+/// 仅允许 ASCII 字母数字及 `. _ - ~` 的路径段，拒绝 `.`/`..`、空段、空白与 URL 定界符。
+pub fn normalize_web_path(raw: &str) -> Option<String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Some(String::new());
+    }
+    if value.chars().count() > 256 {
+        return None;
+    }
+    let trimmed = value.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return if value == "/" { Some(String::new()) } else { None };
+    }
+    if trimmed.starts_with("//") {
+        return None;
+    }
+    let body = trimmed.strip_prefix('/').unwrap_or(trimmed);
+    if body.is_empty() {
+        return Some(String::new());
+    }
+    let valid = body.split('/').all(|segment| {
+        !segment.is_empty()
+            && segment != "."
+            && segment != ".."
+            && segment
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '~'))
+    });
+    valid.then(|| format!("/{body}"))
 }
 
 /// Equivalent of `isValidWebHost`: no whitespace/control characters, domain
@@ -667,6 +713,7 @@ mod tests {
             protocol: "udp".into(),
             host: "web.example.com".into(),
             port: Some(11010),
+            path: None,
             user_name: "octet".into(),
             hostname: None,
             machine_id: None,
@@ -885,6 +932,48 @@ while true; do sleep 0.1; done
         assert_eq!(server_url(&item), "udp://[::1]:11010/octet");
         item.host = "[fe80::1]".into();
         assert_eq!(server_url(&item), "udp://[fe80::1]:11010/octet");
+    }
+
+    #[test]
+    fn path_prefix_is_normalized_and_precedes_user() {
+        let mut item = WebItem::validate(WebConfigInput {
+            protocol: "wss".into(),
+            port: None,
+            path: Some("et/".into()),
+            ..input("web")
+        })
+        .unwrap();
+        assert_eq!(item.path, "/et");
+        assert_eq!(server_url(&item), "wss://web.example.com/et/octet");
+
+        item.path = String::new();
+        assert_eq!(server_url(&item), "wss://web.example.com/octet");
+        let root = validate_items(vec![WebConfigInput {
+            path: Some("/".into()),
+            ..input("web")
+        }])
+        .unwrap();
+        assert_eq!(root[0].path, "");
+    }
+
+    #[test]
+    fn rejects_invalid_path_prefixes() {
+        for path in [
+            "//et",
+            "/et//x",
+            "/et/../x",
+            "/et?x=1",
+            "/et#x",
+            "/et x",
+            "/中文",
+        ] {
+            let err = validate_items(vec![WebConfigInput {
+                path: Some(path.into()),
+                ..input("web")
+            }])
+            .unwrap_err();
+            assert_eq!(err.code(), "invalid_settings", "{path}");
+        }
     }
 
     #[test]

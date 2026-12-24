@@ -60,7 +60,19 @@
             portError
           }}</span>
         </div>
+        <div class="wcf-field">
+          <label class="wcf-label">{{ t('newWebForm.path') }}</label>
+          <LtInput
+            v-model="form.path"
+            variant="outline"
+            :maxlength="256"
+            :placeholder="t('newWebForm.pathPlaceholder')"
+            :aria-label="t('newWebForm.path')"
+          />
+          <span v-if="pathError" class="wcf-error" role="alert">{{ pathError }}</span>
+        </div>
       </div>
+      <p class="wcf-hint">{{ t('newWebForm.pathHint') }}</p>
     </div>
 
     <!-- 用户名 + 控制台地址 -->
@@ -159,7 +171,7 @@
 /**
  * WebConfigForm — Web 控制台配置表单（新增 / 编辑双模式，web-config-view 专用弹窗）
  *
- * 字段：配置名（仅新增）、协议/主机/端口、用户名与控制台地址。
+ * 字段：配置名（仅新增）、协议/主机/端口/路径前缀、用户名与控制台地址。
  * 校验规则与 config-view 的 EditDialog 不同：用户名允许 @ 与点号（EasyTier 用户名语义）；
  * 端口非法时就地提示并阻止保存，不再静默回退默认值；保存需等待父组件写盘结果。
  */
@@ -178,6 +190,7 @@ import {
   normalizeWebMachineId
 } from '@/shared/lib/webConfigIdentity'
 import { isWindows } from '@/shared/platform/platformUtil'
+import { normalizeWebPath } from '@/shared/lib/webConfigPath'
 import { isValidWebHost } from '../../lib/webConfigHost'
 import { cloneDeep } from 'lodash-es'
 
@@ -229,6 +242,7 @@ const handlePortInput = (value: string) => {
 // 各字段校验错误文案（非空时在输入框下方展示）
 const nameError = ref('')
 const hostError = ref('')
+const pathError = ref('')
 const userError = ref('')
 const portError = ref('')
 const hostnameError = ref('')
@@ -253,6 +267,7 @@ const resetForm = () => {
   portInput.value = String(form.value.port ?? '')
   nameError.value = ''
   hostError.value = ''
+  pathError.value = ''
   userError.value = ''
   portError.value = ''
   hostnameError.value = ''
@@ -313,6 +328,7 @@ const validatePort = () => {
 const validate = (): boolean => {
   nameError.value = ''
   hostError.value = ''
+  pathError.value = ''
   userError.value = ''
   portError.value = ''
   hostnameError.value = ''
@@ -347,6 +363,14 @@ const validate = (): boolean => {
   } else if (!isValidWebHost(form.value.host)) {
     hostError.value = t('newWebForm.hostInvalid')
     ok = false
+  }
+
+  const normalizedPath = normalizeWebPath(form.value.path)
+  if (normalizedPath === null) {
+    pathError.value = t('newWebForm.pathInvalid')
+    ok = false
+  } else {
+    form.value.path = normalizedPath
   }
 
   const rawPort = portInput.value.trim()

@@ -432,6 +432,12 @@ describe('分类载荷校验', () => {
     expect(parseWebConfigValue(JSON.stringify([{ ...base, port: '22020' }]))).toBeNull()
     expect(parseWebConfigValue(JSON.stringify([{ ...base, userName: 'bad user' }]))).toBeNull()
     expect(parseWebConfigValue(JSON.stringify([{ ...base, webStartMethod: 99 }]))).toBeNull()
+    // 路径前缀：合法值归一化保留；未设置时不落空字段；非法值拒绝整份恢复
+    expect(parseWebConfigValue(JSON.stringify([{ ...base, path: 'et/' }]))?.[0].path).toBe('/et')
+    expect(parseWebConfigValue(JSON.stringify([base]))?.[0]).not.toHaveProperty('path')
+    for (const path of ['//et', '/et//x', '/et/../x', '/et?x=1', 123]) {
+      expect(parseWebConfigValue(JSON.stringify([{ ...base, path }]))).toBeNull()
+    }
 
     // 设备标识：合法值原样保留；未设置时不落空字段；非法值拒绝整份恢复
     const identity = {

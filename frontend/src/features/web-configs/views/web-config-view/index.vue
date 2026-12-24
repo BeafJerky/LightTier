@@ -226,6 +226,7 @@ import WebConfigList from './WebConfigList.vue'
 import WebConfigDetail from './WebConfigDetail.vue'
 import { isWebChecking, isWebRunning, isWebServiceStatusPending } from '../../lib/webConfigStatus'
 import { formatWebConfigServerUrl, isValidWebHost } from '../../lib/webConfigHost'
+import { normalizeWebPath } from '@/shared/lib/webConfigPath'
 import { resolveServiceStatuses, clearServiceStatusCache } from '@/shared/lib/serviceStatusCache'
 import {
   buildWebCoreArgs,
@@ -745,6 +746,9 @@ const webIdentityError = (item: FormWebData): string | null => {
   return null
 }
 
+const webPathError = (item: FormWebData): string | null =>
+  normalizeWebPath(item.path) === null ? 'newWebForm.pathInvalid' : null
+
 // 启动 Web 服务进程：以 `--config-server <url>` 拉起内核，并把新 pid 写回配置
 const startWeb = async (item: FormWebData) => {
   if (isStarting.value) return
@@ -777,6 +781,8 @@ const startWeb = async (item: FormWebData) => {
       const latest = list.find((config) => config.configFileName === configFileName)
       if (!latest) throw new Error(t('newWebConfig.configNotFound'))
       if (!isValidWebHost(latest.host)) throw new Error(t('newWebForm.hostInvalid'))
+      const pathError = webPathError(latest)
+      if (pathError) throw new Error(t(pathError))
       const identityError = webIdentityError(latest)
       if (identityError) throw new Error(t(identityError))
       const url = formatWebConfigServerUrl(latest)
@@ -929,6 +935,10 @@ const handleServiceInstalled = async () => {
   // host 会被拼进内核启动参数；旧配置可能绕过表单校验，安装前再拦截一次
   if (!isValidWebHost(cfg.host)) {
     toast(t('newWebForm.hostInvalid'), 'error')
+    return
+  }
+  if (webPathError(cfg)) {
+    toast(t('newWebForm.pathInvalid'), 'error')
     return
   }
   const identityError = webIdentityError(cfg)
@@ -1157,6 +1167,10 @@ const handleUninstallService = async () => {
 const handleMigrateToOfficial = async () => {
   if (!selectedConfig.value) return
   const cfg = selectedConfig.value
+  if (webPathError(cfg)) {
+    toast(t('newWebForm.pathInvalid'), 'error')
+    return
+  }
   const configFileName = cfg.configFileName
   const serviceName = PREFIX_SVC_WEB + configFileName
   const manager = await detectServiceManager(configFileName)

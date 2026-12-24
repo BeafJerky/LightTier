@@ -66,6 +66,27 @@ describe('isValidWebHost', () => {
     ).toBe('wss://[::1]/alice')
   })
 
+  it('路径前缀拼在用户名之前，留空保持旧格式', () => {
+    expect(
+      formatWebConfigServerUrl({
+        protocol: 'wss',
+        host: 'et.example.com',
+        path: 'et/',
+        port: undefined,
+        userName: 'adminxxxx'
+      })
+    ).toBe('wss://et.example.com/et/adminxxxx')
+    expect(
+      formatWebConfigServerUrl({
+        protocol: 'wss',
+        host: 'et.example.com',
+        path: '/',
+        port: 443,
+        userName: 'adminxxxx'
+      })
+    ).toBe('wss://et.example.com:443/adminxxxx')
+  })
+
   it('拒绝空值与空白主机', () => {
     expect(isValidWebHost('')).toBe(false)
     expect(isValidWebHost('   ')).toBe(false)

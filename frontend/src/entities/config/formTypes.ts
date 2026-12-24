@@ -134,6 +134,8 @@ export interface EasyTierFormData {
 export interface FormWebData {
   protocol: Partial<string> | undefined
   host: Partial<string> | undefined
+  /** 可选的 URL 路径前缀，会拼在用户名之前（如 /et -> wss://host/et/user） */
+  path?: string | undefined
   port: Partial<number> | undefined
   userName: string
   /** 可选设备标识：Web 配置没有 TOML，启动时经 --hostname / --machine-id 传入 */

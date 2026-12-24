@@ -1025,6 +1025,11 @@ export default {
     host: 'Host',
     hostPlaceholder: '127.0.0.1 or example.com',
     port: 'Port',
+    path: 'Path (optional)',
+    pathPlaceholder: '/et',
+    pathHint: 'Reverse-proxy path prefix, e.g. /et; final URL: protocol://host:port/path/username',
+    pathInvalid:
+      'Path may contain letters, digits, and . _ - ~ / only; spaces, ? #, .. and // are not allowed',
     account: 'Account',
     username: 'Username',
     usernamePlaceholder: 'Registered username',

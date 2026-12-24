@@ -26,6 +26,7 @@ import {
   normalizeWebMachineId
 } from '@/shared/lib/webConfigIdentity'
 import { isTunnelProtocol } from '@/shared/constants/tunnelProtocols'
+import { normalizeWebPath } from '@/shared/lib/webConfigPath'
 
 export const BACKUP_APP = 'lighttier'
 export const BACKUP_FORMAT_VERSION = 1
@@ -669,7 +670,7 @@ export interface ParsedWebConfig {
 /**
  * 解析并清洗 Web 配置列表：仅保留可安全写回的字段。
  * - configFileName 必须可作为配置名与进程/服务标识（拒绝路径片段与重名）
- * - protocol/host/port/userName 会拼装为 --config-server URL，按表单规则白名单校验
+ * - protocol/host/port/path/userName 会拼装为 --config-server URL，按表单规则白名单校验
  * - webUrl 仅保留 http(s)，避免“打开控制台”被诱导打开本地路径；非法值静默清空
  * - status/pid 属于运行时状态，恢复时统一重置，避免伪造运行中状态
  */
@@ -709,6 +710,10 @@ export const parseWebConfigValue = (value: string): ParsedWebConfig[] | null => 
     }
     const userName = entry.userName
     if (!isBoundedString(userName, 36) || !WEB_USER_PATTERN.test(userName)) return null
+    const rawPath = entry.path
+    if (rawPath !== undefined && typeof rawPath !== 'string') return null
+    const path = normalizeWebPath(typeof rawPath === 'string' ? rawPath : undefined)
+    if (path === null) return null
     if (entry.webStartMethod !== undefined) {
       const method = entry.webStartMethod
       if (typeof method !== 'number' || !Number.isInteger(method) || method < 0 || method > 9) {
@@ -733,6 +738,7 @@ export const parseWebConfigValue = (value: string): ParsedWebConfig[] | null => 
       host,
       ...(hasPort ? { port } : {}),
       userName,
+      ...(path ? { path } : {}),
       webStartMethod: entry.webStartMethod === undefined ? 2 : (entry.webStartMethod as number),
       webUrl,
       ...(hostname ? { hostname } : {}),
