@@ -74,4 +74,42 @@ describe('detectCoreVersion（native 模式）', () => {
     expect(store.coreVersionRaw.value).toBe('easytier-cli 2.6.4')
     expect(mocks.list).not.toHaveBeenCalled()
   })
+
+  it('检测进行中并发调用复用同一请求，完成后清除 detecting', async () => {
+    mockBackend('native')
+    vi.doMock('@/shared/platform/coreApi', () => ({ getCoreVersion: mocks.getCoreVersion }))
+    let resolveVersion: (value: string) => void = () => {}
+    mocks.getCoreVersion.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveVersion = resolve
+        })
+    )
+    const { createKernelDomain } = await import('../kernel')
+
+    const store = createKernelDomain()
+    const first = store.detectCoreVersion()
+    const second = store.detectCoreVersion()
+    expect(store.coreVersionDetecting.value).toBe(true)
+    await vi.waitFor(() => expect(mocks.getCoreVersion).toHaveBeenCalledTimes(1))
+
+    resolveVersion('easytier-cli 2.7.2')
+    await expect(Promise.all([first, second])).resolves.toEqual(['v2.7.2', 'v2.7.2'])
+    expect(store.detectedCoreVersion.value).toBe('v2.7.2')
+    expect(store.coreVersionDetecting.value).toBe(false)
+  })
+
+  it('残留的 coreVersionDetecting=true（旧持久化状态）不会阻塞重新检测', async () => {
+    mockBackend('native')
+    vi.doMock('@/shared/platform/coreApi', () => ({ getCoreVersion: mocks.getCoreVersion }))
+    mocks.getCoreVersion.mockResolvedValue('easytier-cli 2.7.2')
+    const { createKernelDomain } = await import('../kernel')
+
+    const store = createKernelDomain()
+    store.coreVersionDetecting.value = true
+    await expect(store.detectCoreVersion()).resolves.toBe('v2.7.2')
+    expect(mocks.getCoreVersion).toHaveBeenCalledTimes(1)
+    expect(store.coreVersionDetecting.value).toBe(false)
+    expect(store.coreVersionRaw.value).toBe('easytier-cli 2.7.2')
+  })
 })

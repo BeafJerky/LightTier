@@ -11,6 +11,10 @@
 - 配置兼容：含 `derp://` 对端时按内核规则预检（网络名称 3–64 字符且非保留名、网络密钥 ≥16 UTF-8 字节且至少两类字符、不支持凭据模式、不可显式关闭安全模式），旧内核提示需要 v2.7.2；旧内核的端口转发备注给出忽略提示
 - 监控展示：Android 进程内 RPC 的对等节点列表与 `easytier-cli` 2.7.2 对齐，DERP overlay 适配器显示为 `overlay-<id>`、本机 ring 路径 cost 显示 `ring`
 
+### 优化与修复
+
+- 修复内核版本检测的“检测中”状态被持久化到本地后，重启应用会一直停在“检测中…”且“重新检测”无效的问题（检测标记不再落盘，并发检测复用同一在途请求）
+
 ### 内核与平台
 
 - 桌面内核列表：v2.7.2（stable）替换 v2.7.1 预览并成为默认下载/引导版本；信任清单保留 v2.7.1 摘要（已安装预览版仍可启动）；flags 仍 46 个、顶层字段无变化
@@ -20,7 +24,7 @@
 
 ### 验证
 
-- 前端：105 个测试文件 / 978 条用例通过，`vue-tsc`、ESLint、Prettier、Stylelint 通过
+- 前端：105 个测试文件 / 980 条用例通过，`vue-tsc`、ESLint、Prettier、Stylelint 通过
 - 浏览器 Mock 预览：DERP map 粘贴导入（跳过 STUNOnly、添加 2 个节点）、DERP 兼容提示、端口转发备注（宽屏/窄屏）经截图核对（`docs/local/preview/272-*.png`）
 - Rust：宿主 `cargo check` 通过（workspace 含 version 2.21.0）；`lighttier-core` 6 项单测通过；`crates/agent` 在 WSL 共 242 项测试通过（lib 173 + 集成 69）；Android `aarch64-linux-android` 目标 `cargo check` 通过
 - Android：`android/lt-android-repack.ps1 -Abi arm64` 构建 arm64 Release 签名 APK 成功（production dist 133 个资源内嵌）；`-Abi x86_64` 构建通过
