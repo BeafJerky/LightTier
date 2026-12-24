@@ -108,12 +108,12 @@ async fn list_reports_available_releases_and_no_installed_versions() {
         .iter()
         .map(|item| item["version"].as_str().unwrap())
         .collect();
-    assert_eq!(versions, ["v2.7.1", "v2.6.4", "v2.5.0", "v2.4.5"]);
+    assert_eq!(versions, ["v2.7.2", "v2.6.4", "v2.5.0", "v2.4.5"]);
     let channels: Vec<&str> = available
         .iter()
         .map(|item| item["channel"].as_str().unwrap())
         .collect();
-    assert_eq!(channels, ["prerelease", "stable", "prerelease", "stable"]);
+    assert_eq!(channels, ["stable", "stable", "prerelease", "stable"]);
     assert!(available.iter().all(|item| item["installed"] == false));
 }
 

@@ -20,6 +20,7 @@ import {
   VPN_PORTAL_V2_FIELDS,
   type CoreFeature
 } from '@/entities/kernel/kernelCompat'
+import { isDerpPeerUri } from '@/entities/config/derpMap'
 
 export type CoreVersionTuple = [number, number, number]
 
@@ -56,6 +57,41 @@ const isEmptyString = (value: unknown): boolean => typeof value === 'string' && 
 /** 必填字段缺失判定：undefined / null / 空白字符串 */
 const isMissingValue = (value: unknown): boolean =>
   value === undefined || value === null || isEmptyString(value)
+
+/** UTF-8 字节长度（与内核 Rust `String::len` 对齐） */
+const utf8ByteLength = (value: string): number => {
+  let bytes = 0
+  for (const char of value) {
+    const codePoint = char.codePointAt(0) ?? 0
+    bytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4
+  }
+  return bytes
+}
+
+/** DERP 密钥字符类别数：小写 / 大写 / 数字 / 其他（与内核 validate_derp_settings 对齐） */
+const derpSecretClassCount = (value: string): number => {
+  let lower = false
+  let upper = false
+  let numeric = false
+  let other = false
+  for (const char of value) {
+    if (/\p{Ll}/u.test(char)) lower = true
+    else if (/\p{Lu}/u.test(char)) upper = true
+    else if (/\p{N}/u.test(char)) numeric = true
+    else other = true
+  }
+  return Number(lower) + Number(upper) + Number(numeric) + Number(other)
+}
+
+const DERP_RESERVED_NETWORK_NAMES = new Set([
+  'default',
+  'easytier',
+  'mesh',
+  'network',
+  'test',
+  'vpn'
+])
+const DERP_MIN_SECRET_BYTES = 16
 
 const compareTuple = (a: CoreVersionTuple, b: CoreVersionTuple): number =>
   a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
@@ -351,6 +387,58 @@ export const checkConfigCompat = (config: unknown, version: string | null): Comp
   // 旧内核按布尔解析 dhcp，字符串会直接导致配置解析失败
   if (typeof config.dhcp === 'string' && !versionAtLeast(caps.version, 'v2.7.1')) {
     push('error', 'dhcpCidrNeedsVersion', { since: 'v2.7.1', version: caps.version })
+  }
+
+  // === DERP 对端（v2.7.2+） ===
+  // derp:// 自 v2.7.2 起才被内核识别；启用时内核在加载配置阶段强校验身份与安全模式
+  const peerRows = Array.isArray(config.peer) ? config.peer : []
+  const hasDerpPeer = peerRows.some((row) => isPlainObject(row) && isDerpPeerUri(row.uri))
+  if (hasDerpPeer) {
+    if (!versionAtLeast(caps.version, 'v2.7.2')) {
+      push('error', 'derpNeedsVersion', { since: 'v2.7.2', version: caps.version })
+    } else {
+      const identity = isPlainObject(config.network_identity) ? config.network_identity : {}
+      const rawName = typeof identity.network_name === 'string' ? identity.network_name : ''
+      const trimmedName = rawName.trim()
+      const nameLength = [...trimmedName].length
+      if (nameLength < 3 || nameLength > 64) {
+        push('error', 'derpNetworkNameLength', { version: caps.version })
+      } else if (DERP_RESERVED_NETWORK_NAMES.has(trimmedName.toLowerCase())) {
+        push('error', 'derpNetworkNameReserved', { version: caps.version })
+      }
+      const secureMode = isPlainObject(config.secure_mode) ? config.secure_mode : undefined
+      if (secureMode?.enabled === false) {
+        push('error', 'derpSecureModeDisabled', { version: caps.version })
+      }
+      const secret = typeof identity.network_secret === 'string' ? identity.network_secret : ''
+      const hasSecret = secret !== ''
+      const hasIdentity = isPlainObject(config.network_identity)
+      // 内核把「安全模式开启 + 无网络密钥」视为凭据节点，DERP 不支持凭据认证
+      if (hasIdentity && secureMode?.enabled === true && !hasSecret) {
+        push('error', 'derpCredentialUnsupported', { version: caps.version })
+      } else if (!hasSecret || secret.trim() === '') {
+        push('error', 'derpSecretRequired', { version: caps.version })
+      } else if (utf8ByteLength(secret) < DERP_MIN_SECRET_BYTES) {
+        push('error', 'derpSecretTooShort', {
+          min: DERP_MIN_SECRET_BYTES,
+          version: caps.version
+        })
+      } else if (derpSecretClassCount(secret) < 2) {
+        push('error', 'derpSecretClasses', { version: caps.version })
+      }
+    }
+  }
+
+  // === 端口转发备注（v2.7.2+） ===
+  // ≤v2.7.1 的 PortForwardConfig 未启用 deny_unknown_fields：旧内核静默忽略 comment
+  if (!versionAtLeast(caps.version, 'v2.7.2') && Array.isArray(config.port_forward)) {
+    const hasComment = config.port_forward.some((row) => isPlainObject(row) && 'comment' in row)
+    if (hasComment) {
+      push('warning', 'portForwardCommentNeedsVersion', {
+        since: 'v2.7.2',
+        version: caps.version
+      })
+    }
   }
 
   // === peer_public_key（v2.6.0+） ===

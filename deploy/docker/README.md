@@ -55,20 +55,20 @@ rm -rf data
 
 ### 内核放置
 
-镜像已内置一个内核版本（默认 v2.6.4，构建参数见下节）到 `/opt/lighttier/core/<version>/`（agent 的 `BUILTIN_CORE_DIR`）；界面安装的内核写入 `data/core/<version>/`：
+镜像已内置一个内核版本（默认 v2.7.2，构建参数见下节）到 `/opt/lighttier/core/<version>/`（agent 的 `BUILTIN_CORE_DIR`）；界面安装的内核写入 `data/core/<version>/`：
 
 ```
-/opt/lighttier/core/v2.6.4/easytier-core   # 镜像内置，只读
-/opt/lighttier/core/v2.6.4/easytier-cli
-data/core/v2.7.1/easytier-core             # 界面安装，可写
-data/core/v2.7.1/easytier-cli
+/opt/lighttier/core/v2.7.2/easytier-core   # 镜像内置，只读
+/opt/lighttier/core/v2.7.2/easytier-cli
+data/core/v2.6.4/easytier-core             # 界面安装，可写
+data/core/v2.6.4/easytier-cli
 ```
 
 解析顺序：默认扫描 `/opt/lighttier/core`（镜像内置）与 `data/core`（界面安装）两个根，取全根范围内版本号最大的内核；同版本时优先 `data/core`。设置 `LT_CORE_DIR` 时只扫描该目录（不再扫描上述两个根）。缺少 `easytier-core` 时启动实例返回 `409 core_missing`；同目录缺少 `easytier-cli` 时 node/peers 查询返回 `409 core_missing`。
 
 ### 内核安装（M3）
 
-- 界面“设置 → 内核”列出 manifest（`crates/agent/src/packages/manifest.rs`）的 4 个官方版本：`v2.7.1`（prerelease）、`v2.6.4`（stable，默认）、`v2.5.0`（prerelease）、`v2.4.5`（stable）。安装会下载对应 `easytier-linux-x86_64-<version>.zip`、校验 sha256（压缩包与两个二进制都校验）后解压到 `data/core/<version>/`，进度经 `GET /api/v1/packages/tasks/<id>` 轮询。
+- 界面“设置 → 内核”列出 manifest（`crates/agent/src/packages/manifest.rs`）的 4 个官方版本：`v2.7.2`（stable，默认）、`v2.6.4`（stable）、`v2.5.0`（prerelease）、`v2.4.5`（stable）。安装会下载对应 `easytier-linux-x86_64-<version>.zip`、校验 sha256（压缩包与两个二进制都校验）后解压到 `data/core/<version>/`，进度经 `GET /api/v1/packages/tasks/<id>` 轮询。
 - 镜像内置版本在列表里标记 `builtin`，其目录是只读的，界面禁用“卸载/重装”；对内置版本发起删除会返回 `403 builtin_package`。
 - 界面不允许安装与任何已存在版本同名的内核（包括镜像内置版本），安装接口返回 `409 package_exists`；如需替换内置副本，可由宿主机手工把同版本内核放进 `data/core/<version>`，此时同版本优先使用 `data/core`（删除该目录后自动回落到镜像内置副本）。
 - 若设置了 `LT_CORE_DIR`，agent 只扫描该目录，`GET /api/v1/packages` 返回 `installAllowed:false`，界面把安装入口置灰（只读提示）；直接调用安装接口返回 `409 core_override_read_only`。此时请改由宿主机把内核放进该目录。
@@ -77,13 +77,13 @@ data/core/v2.7.1/easytier-cli
 
 ```bash
 cd deploy/docker
-# 默认内置 v2.6.4（stable）
+# 默认内置 v2.7.2（stable）
 docker compose build
 
 # 换内置版本：版本与 sha256 必须同时给，sha 取自 manifest.rs 的 package 字段
 docker compose build \
-  --build-arg LT_CORE_VERSION=v2.7.1 \
-  --build-arg LT_CORE_ZIP_SHA=8dc4f8576c7a4978c1f000630014b75ec88d172f6cb10935e72092ddd5ec7a9a
+  --build-arg LT_CORE_VERSION=v2.6.4 \
+  --build-arg LT_CORE_ZIP_SHA=61b659eaedba658fa66fe47d17e1426cdd77e5d02fa15fed447bb4357c09dfd6
 ```
 
 内置内核资产只有 `linux-x86_64`；在 arm64 主机/引擎上需按 amd64 构建与运行——例如 `DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build`（或 `docker build --platform linux/amd64` 与 `docker run --platform linux/amd64`），也可在 compose 文件中为服务设置 `platform: linux/amd64`。
@@ -100,15 +100,15 @@ docker compose build \
 
 ```bash
 cd deploy/docker
-mkdir -p data/core/v2.6.4
+mkdir -p data/core/v2.7.2
 curl -fL --retry 3 -o /tmp/easytier.zip \
-  https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-linux-x86_64-v2.6.4.zip
+  https://github.com/EasyTier/EasyTier/releases/download/v2.7.2/easytier-linux-x86_64-v2.7.2.zip
 # 资产内是 easytier-linux-x86_64/ 顶层目录，-j 拍平到版本目录
-unzip -oj /tmp/easytier.zip -d data/core/v2.6.4
-chmod +x data/core/v2.6.4/easytier-core data/core/v2.6.4/easytier-cli
+unzip -oj /tmp/easytier.zip -d data/core/v2.7.2
+chmod +x data/core/v2.7.2/easytier-core data/core/v2.7.2/easytier-cli
 ```
 
-若资产名 404，用 `gh release view v2.6.4 -R EasyTier/EasyTier --json assets --jq '.assets[].name'` 查实际文件名。
+若资产名 404，用 `gh release view v2.7.2 -R EasyTier/EasyTier --json assets --jq '.assets[].name'` 查实际文件名。
 
 ### TUN 说明
 

@@ -604,6 +604,26 @@ export default {
     portForwardProto: 'Protocol',
     portForwardBind: 'Bind address',
     portForwardDst: 'Destination address',
+    portForwardComment: 'Comment (optional)',
+    derpMapAdd: 'Import DERP map',
+    derpMapTitle: 'Import DERP map',
+    derpMapPurpose:
+      'With DERP relays, peers can discover each other first and then try a direct path.',
+    derpMapServices:
+      'Use a relay service compatible with the Tailscale DERP protocol: run your own, or use one that allows third-party clients.',
+    derpMapSourceLabel: 'DERP map URL or JSON content',
+    derpMapSourcePlaceholder: 'https://example.com/derp-map.json, or paste the JSON',
+    derpMapConfirm: 'Add peers',
+    derpMapSuccess: 'Added {added} DERP peer(s), skipped {skipped} duplicate(s)',
+    derpMapHelp:
+      'Usable peers are added to the initial peers once and are not refreshed automatically. DERP requires security mode and a strong network secret of at least 16 bytes; upgrade every device in the same network to 2.7.2 first.',
+    derpMapErrorInvalidSource: 'Enter an HTTPS URL or paste the map JSON',
+    derpMapErrorFetchFailed:
+      'Could not fetch the DERP map; check the URL returns the map, or paste the JSON instead',
+    derpMapErrorTimeout: 'Fetching the DERP map timed out; please try again',
+    derpMapErrorTooLarge: 'The DERP map exceeds the 1 MiB limit',
+    derpMapErrorInvalidMap: 'Invalid DERP map; check the JSON and node entries',
+    derpMapErrorNoNodes: 'The map has no usable DERP nodes',
     addFlag: 'Add Flag',
     flagsSection: 'Custom Flags',
     securitySection: 'Security Mode',
@@ -947,7 +967,21 @@ export default {
     dhcpCidrNeedsVersion:
       'dhcp subnet notation requires {since} or later; the current kernel {version} only accepts a boolean and may refuse to start',
     compressAlgoNeedsVersion:
-      'Compression algorithm {algo} requires {since} or later; the current kernel {version} does not support it and may refuse to start'
+      'Compression algorithm {algo} requires {since} or later; the current kernel {version} does not support it and may refuse to start',
+    derpNeedsVersion:
+      'DERP peers require {since} or later; the current kernel {version} does not support them',
+    derpNetworkNameLength: 'DERP requires a network name of 3 to 64 characters',
+    derpNetworkNameReserved:
+      'DERP network names cannot be default, easytier, mesh, network, test or vpn',
+    derpSecureModeDisabled: 'DERP requires security mode; secure_mode.enabled cannot be false',
+    derpCredentialUnsupported:
+      'DERP does not support credential mode; set a network secret instead',
+    derpSecretRequired: 'DERP requires a network secret',
+    derpSecretTooShort: 'DERP network secrets must be at least {min} UTF-8 bytes',
+    derpSecretClasses:
+      'DERP network secrets must include at least two of lowercase, uppercase, digits and other characters',
+    portForwardCommentNeedsVersion:
+      'Port forward comments require {since} or later; the current kernel {version} will ignore them'
   },
   newWebConfig: {
     addConfig: 'New Configuration',

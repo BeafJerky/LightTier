@@ -416,6 +416,11 @@ export function useConfigEditor(options: UseConfigEditorOptions) {
   const dnsSupported = computed(
     () => isCoreFeatureSupported('magicDns', store.coreCaps) && !lockedTopKeys.value.has('dns')
   )
+  // v2.7.2：DERP 对端与端口转发备注
+  const derpSupported = computed(() => isCoreFeatureSupported('derp', store.coreCaps))
+  const portForwardCommentSupported = computed(() =>
+    isCoreFeatureSupported('portForwardComment', store.coreCaps)
+  )
   // WireGuard 门户新旧结构由内核能力判定；未知版本按新结构展示
   const vpnPortalFormat = computed(() => store.coreCaps?.vpnPortalFormat ?? 'v2.7')
   // Android 进程内内核为客户端模式：不能绑定入站监听（listener/WG portal/端口转发）
@@ -486,6 +491,13 @@ export function useConfigEditor(options: UseConfigEditorOptions) {
   const addPeer = () => {
     formPeers.value.push('')
     formPeerExtras.value.push({})
+  }
+  const addDerpPeers = (uris: string[]) => {
+    uris.forEach((uri) => {
+      if (!uri) return
+      formPeers.value.push(uri)
+      formPeerExtras.value.push({})
+    })
   }
   const removePeer = (i: number) => {
     formPeers.value.splice(i, 1)
@@ -952,6 +964,8 @@ export function useConfigEditor(options: UseConfigEditorOptions) {
     dhcpCidrSupported,
     dhcpv6Supported,
     dnsSupported,
+    derpSupported,
+    portForwardCommentSupported,
     visibleSelectOptions,
     setAdvancedSelect,
     lockedEntries,
@@ -967,6 +981,7 @@ export function useConfigEditor(options: UseConfigEditorOptions) {
     buildFormToml,
     removeFlag,
     addPeer,
+    addDerpPeers,
     removePeer,
     addProxy,
     removeProxy,

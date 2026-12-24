@@ -17,8 +17,15 @@ pub struct CoreHashes {
 }
 
 /// 由官方 Release 核对后填入；新增受支持版本时必须同步追加。
-/// v2.7.1 的 package 值已与官方 `SHA256SUMS` 核对；其余版本由官方 zip 计算。
+/// v2.7.2 / v2.7.1 的 package 值已与官方 `SHA256SUMS` 核对；其余版本由官方 zip 计算。
+/// 保留 v2.7.1 条目以便已安装预览版继续通过启动校验（下载列表由前端 CORE_VERSION_OPTIONS 控制）。
 pub const CORE_MANIFEST: &[CoreHashes] = &[
+    CoreHashes {
+        version: "v2.7.2",
+        package: "db80fa6721df18cd2a11df9a9ee5061fc39d6ce2ffca005f213eb2b5d9c8bc95",
+        core_exe: "e0b4c1fdb1041e179235451ad6433d691e4b2978e87e8c762db48cb7baa747a9",
+        cli_exe: "2fe5d84768fa6e9942715310306f6759fc108a8f7715a446ac9e75eb6d3ac611",
+    },
     CoreHashes {
         version: "v2.7.1",
         package: "6279ce18906f345345780b2f0c507125fcae861a54c45cc62efe58d5312de46b",
@@ -238,7 +245,7 @@ mod tests {
 
     #[test]
     fn covers_all_supported_versions() {
-        for version in ["v2.7.1", "v2.6.4", "v2.5.0", "v2.4.5"] {
+        for version in ["v2.7.2", "v2.7.1", "v2.6.4", "v2.5.0", "v2.4.5"] {
             assert!(
                 expected_package(version).is_some(),
                 "missing manifest for {version}"

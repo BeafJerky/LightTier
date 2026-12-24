@@ -35,20 +35,20 @@ RUN cd crates/agent && cargo build --release
 FROM debian:bookworm-slim AS runtime
 
 # Baked kernel: BUILTIN_CORE_DIR (`/opt/lighttier/core`) in the agent. The
-# defaults mirror crates/agent/src/packages/manifest.rs (stable v2.6.4).
+# defaults mirror crates/agent/src/packages/manifest.rs (stable v2.7.2).
 #
 # `LT_CORE_VERSION` and `LT_CORE_ZIP_SHA` describe the same archive and must
 # be overridden together; the digest is the build-time trust anchor, so a
 # version bump without its sha256 fails the build instead of shipping a
-# different kernel. For v2.7.1 (prerelease) use:
-#   --build-arg LT_CORE_VERSION=v2.7.1
-#   --build-arg LT_CORE_ZIP_SHA=8dc4f8576c7a4978c1f000630014b75ec88d172f6cb10935e72092ddd5ec7a9a
-ARG LT_CORE_VERSION=v2.6.4
+# different kernel. For example, v2.6.4 (stable) uses:
+#   --build-arg LT_CORE_VERSION=v2.6.4
+#   --build-arg LT_CORE_ZIP_SHA=61b659eaedba658fa66fe47d17e1426cdd77e5d02fa15fed447bb4357c09dfd6
+ARG LT_CORE_VERSION=v2.7.2
 # Plain prefix mirror, e.g. https://mirror.example/easytier; the download URL
 # is `${LT_CORE_MIRROR}/<official GitHub URL>`. Empty means direct GitHub.
 # A trailing slash in the value is tolerated (normalized below).
 ARG LT_CORE_MIRROR=""
-ARG LT_CORE_ZIP_SHA=61b659eaedba658fa66fe47d17e1426cdd77e5d02fa15fed447bb4357c09dfd6
+ARG LT_CORE_ZIP_SHA=5778924eea15fc83f5019cbc26f578bb7d20e9e597c9306244d3561304b1329f
 
 # curl/unzip are build-time helpers only: the agent unzips future installs in
 # Rust, so they are purged before the layer is committed (same RUN = one layer).

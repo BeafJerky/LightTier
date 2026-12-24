@@ -98,6 +98,20 @@ describe('kernelCompatUtil / 能力推导', () => {
     expect(caps.flagsStrict).toBe(true)
   })
 
+  it('v2.7.2：flags 累计仍 46 个，新增 DERP 与端口转发备注能力', () => {
+    const caps = resolveCoreCapabilities('v2.7.2')!
+    expect(caps.known).toBe(true)
+    expect(caps.flags!.size).toBe(46)
+    expect(caps.flagsStrict).toBe(true)
+    expect(caps.vpnPortalFormat).toBe('v2.7')
+    expect(isCoreFeatureSupported('derp', caps)).toBe(true)
+    expect(isCoreFeatureSupported('portForwardComment', caps)).toBe(true)
+    expect(isCoreFeatureSupported('derp', resolveCoreCapabilities('v2.7.1'))).toBe(false)
+    expect(isCoreFeatureSupported('portForwardComment', resolveCoreCapabilities('v2.7.1'))).toBe(
+      false
+    )
+  })
+
   it('v2.7.1 新顶层字段：dns / dhcpv6 在 v2.7.0 提示需要升级，v2.7.1 不提示', () => {
     const config = {
       dns: { domain: 'lan.example.com', zone: [] },
@@ -132,45 +146,45 @@ describe('kernelCompatUtil / 能力推导', () => {
   })
 })
 
-describe('kernelCompatUtil / 版本可见性矩阵（官方 2.7.1 表单对齐）', () => {
-  const VERSIONS = ['v2.4.5', 'v2.5.0', 'v2.6.4', 'v2.7.1'] as const
-  type Expected = readonly [boolean, boolean, boolean, boolean]
+describe('kernelCompatUtil / 版本可见性矩阵（官方 2.7.2 表单对齐）', () => {
+  const VERSIONS = ['v2.4.5', 'v2.5.0', 'v2.6.4', 'v2.7.1', 'v2.7.2'] as const
+  type Expected = readonly [boolean, boolean, boolean, boolean, boolean]
   const capsAt = (index: number) => resolveCoreCapabilities(VERSIONS[index] as string)!
 
   it('顶层字段：基线全放行，新增/移除按版本', () => {
     const matrix: Record<string, Expected> = {
       // 基线（官方 2.7.1 表单里的 IPv4、监听映射、端口转发、ACL、SOCKS5 服务端等）
-      ipv4: [true, true, true, true],
-      ipv6: [true, true, true, true],
-      dhcp: [true, true, true, true], // CIDR 形态另由 dhcpCidr 门控
-      hostname: [true, true, true, true],
-      listeners: [true, true, true, true],
-      mapped_listeners: [true, true, true, true],
-      peer: [true, true, true, true],
-      proxy_network: [true, true, true, true],
-      routes: [true, true, true, true],
-      exit_nodes: [true, true, true, true],
-      port_forward: [true, true, true, true],
-      socks5_proxy: [true, true, true, true],
-      acl: [true, true, true, true],
-      tcp_whitelist: [true, true, true, true],
-      udp_whitelist: [true, true, true, true],
-      stun_servers: [true, true, true, true],
-      stun_servers_v6: [true, true, true, true],
-      vpn_portal_config: [true, true, true, true], // 新旧结构由 vpnPortalFormat 判定
+      ipv4: [true, true, true, true, true],
+      ipv6: [true, true, true, true, true],
+      dhcp: [true, true, true, true, true], // CIDR 形态另由 dhcpCidr 门控
+      hostname: [true, true, true, true, true],
+      listeners: [true, true, true, true, true],
+      mapped_listeners: [true, true, true, true, true],
+      peer: [true, true, true, true, true],
+      proxy_network: [true, true, true, true, true],
+      routes: [true, true, true, true, true],
+      exit_nodes: [true, true, true, true, true],
+      port_forward: [true, true, true, true, true],
+      socks5_proxy: [true, true, true, true, true],
+      acl: [true, true, true, true, true],
+      tcp_whitelist: [true, true, true, true, true],
+      udp_whitelist: [true, true, true, true, true],
+      stun_servers: [true, true, true, true, true],
+      stun_servers_v6: [true, true, true, true, true],
+      vpn_portal_config: [true, true, true, true, true], // 新旧结构由 vpnPortalFormat 判定
       // 引入版本
-      secure_mode: [false, false, true, true],
-      credential_file: [false, false, true, true],
-      ipv6_public_addr_provider: [false, false, true, true],
-      ipv6_public_addr_auto: [false, false, true, true],
-      ipv6_public_addr_prefix: [false, false, true, true],
-      source: [false, false, true, true],
-      managed_credentials: [false, false, false, true],
-      tcp_stun_servers: [false, false, false, true],
-      dns: [false, false, false, true],
-      dhcpv6: [false, false, false, true],
+      secure_mode: [false, false, true, true, true],
+      credential_file: [false, false, true, true, true],
+      ipv6_public_addr_provider: [false, false, true, true, true],
+      ipv6_public_addr_auto: [false, false, true, true, true],
+      ipv6_public_addr_prefix: [false, false, true, true, true],
+      source: [false, false, true, true, true],
+      managed_credentials: [false, false, false, true, true],
+      tcp_stun_servers: [false, false, false, true, true],
+      dns: [false, false, false, true, true],
+      dhcpv6: [false, false, false, true, true],
       // 移除版本
-      rpc_portal_whitelist: [true, false, false, false]
+      rpc_portal_whitelist: [true, false, false, false, false]
     }
     for (const [field, expected] of Object.entries(matrix)) {
       expected.forEach((shouldSupport, index) => {
@@ -184,19 +198,21 @@ describe('kernelCompatUtil / 版本可见性矩阵（官方 2.7.1 表单对齐�
 
   it('功能能力：安全模式 / peer_public_key / v2.7.x 新特性', () => {
     const matrix: ReadonlyArray<readonly [CoreFeature, Expected]> = [
-      ['secureMode', [false, false, true, true]],
-      ['peerPublicKey', [false, false, true, true]],
-      ['ipv6PublicAddr', [false, false, true, true]],
-      ['configSource', [false, false, true, true]],
-      ['tcpStunServers', [false, false, false, true]],
-      ['managedCredentials', [false, false, false, true]],
-      ['vpnPortalClients', [false, false, false, true]],
-      ['dhcpCidr', [false, false, false, true]],
-      ['magicDns', [false, false, false, true]],
-      ['dhcpv6', [false, false, false, true]],
-      ['udpFec', [false, false, false, true]],
-      ['compressLzo', [false, false, false, true]],
-      ['aclSetCli', [false, false, false, true]]
+      ['secureMode', [false, false, true, true, true]],
+      ['peerPublicKey', [false, false, true, true, true]],
+      ['ipv6PublicAddr', [false, false, true, true, true]],
+      ['configSource', [false, false, true, true, true]],
+      ['tcpStunServers', [false, false, false, true, true]],
+      ['managedCredentials', [false, false, false, true, true]],
+      ['vpnPortalClients', [false, false, false, true, true]],
+      ['dhcpCidr', [false, false, false, true, true]],
+      ['magicDns', [false, false, false, true, true]],
+      ['dhcpv6', [false, false, false, true, true]],
+      ['udpFec', [false, false, false, true, true]],
+      ['compressLzo', [false, false, false, true, true]],
+      ['derp', [false, false, false, false, true]],
+      ['portForwardComment', [false, false, false, false, true]],
+      ['aclSetCli', [false, false, false, true, true]]
     ]
     for (const [feature, expected] of matrix) {
       expected.forEach((shouldSupport, index) => {
@@ -210,25 +226,25 @@ describe('kernelCompatUtil / 版本可见性矩阵（官方 2.7.1 表单对齐�
 
   it('flags：基线全放行，新增项按版本', () => {
     const matrix: Record<string, Expected> = {
-      relay_network_whitelist: [true, true, true, true],
-      dev_name: [true, true, true, true],
-      mtu: [true, true, true, true],
-      accept_dns: [true, true, true, true],
-      bind_device: [true, true, true, true],
-      enable_encryption: [true, true, true, true],
-      disable_sym_hole_punching: [true, true, true, true],
-      p2p_only: [false, true, true, true],
-      disable_tcp_hole_punching: [false, true, true, true],
-      lazy_p2p: [false, false, true, true],
-      need_p2p: [false, false, true, true],
-      instance_recv_bps_limit: [false, false, true, true],
-      disable_upnp: [false, false, true, true],
-      disable_relay_data: [false, false, true, true],
-      enable_udp_broadcast_relay: [false, false, true, true],
-      prefer_peer_relay: [false, false, false, true],
-      enable_udp_fec: [false, false, false, true],
-      enable_udp_fec_kcp: [false, false, false, true],
-      enable_udp_fec_quic: [false, false, false, true]
+      relay_network_whitelist: [true, true, true, true, true],
+      dev_name: [true, true, true, true, true],
+      mtu: [true, true, true, true, true],
+      accept_dns: [true, true, true, true, true],
+      bind_device: [true, true, true, true, true],
+      enable_encryption: [true, true, true, true, true],
+      disable_sym_hole_punching: [true, true, true, true, true],
+      p2p_only: [false, true, true, true, true],
+      disable_tcp_hole_punching: [false, true, true, true, true],
+      lazy_p2p: [false, false, true, true, true],
+      need_p2p: [false, false, true, true, true],
+      instance_recv_bps_limit: [false, false, true, true, true],
+      disable_upnp: [false, false, true, true, true],
+      disable_relay_data: [false, false, true, true, true],
+      enable_udp_broadcast_relay: [false, false, true, true, true],
+      prefer_peer_relay: [false, false, false, true, true],
+      enable_udp_fec: [false, false, false, true, true],
+      enable_udp_fec_kcp: [false, false, false, true, true],
+      enable_udp_fec_quic: [false, false, false, true, true]
     }
     for (const [flag, expected] of Object.entries(matrix)) {
       expected.forEach((shouldSupport, index) => {
@@ -244,12 +260,14 @@ describe('kernelCompatUtil / 版本可见性矩阵（官方 2.7.1 表单对齐�
       'legacy',
       'legacy',
       'legacy',
+      'v2.7',
       'v2.7'
     ])
     expect(VERSIONS.map((_, index) => isCoreFeatureSupported('dhcpCidr', capsAt(index)))).toEqual([
       false,
       false,
       false,
+      true,
       true
     ])
     const allFlags = new Set<string>([
@@ -262,7 +280,7 @@ describe('kernelCompatUtil / 版本可见性矩阵（官方 2.7.1 表单对齐�
     expect(CORE_TOP_LEVEL_FIELD_BASELINE).not.toContain('socks5')
   })
 
-  it('基线注册表覆盖官方 2.7.1 表单用到的顶层字段', () => {
+  it('基线注册表覆盖官方 2.7.2 表单用到的顶层字段', () => {
     expect(CORE_TOP_LEVEL_FIELD_BASELINE).toHaveLength(26)
     for (const field of [
       'ipv4',
@@ -541,5 +559,113 @@ describe('kernelCompatUtil / 配置兼容校验', () => {
       'v2.7.0'
     )
     expect(issues[0].level).toBe('error')
+  })
+})
+
+describe('kernelCompatUtil / v2.7.2 DERP 与端口转发备注', () => {
+  const derpConfig = (overrides: Record<string, unknown> = {}) => ({
+    network_identity: { network_name: 'private-mesh', network_secret: 'MeshSecret123456' },
+    peer: [{ uri: 'derp://example.org:443' }],
+    ...overrides
+  })
+
+  it('DERP 对端：v2.7.1 及更早报错，v2.7.2 合法配置放行', () => {
+    expect(checkConfigCompat(derpConfig(), 'v2.7.1')).toEqual([
+      {
+        level: 'error',
+        code: 'derpNeedsVersion',
+        params: { since: 'v2.7.2', version: 'v2.7.1' }
+      }
+    ])
+    expect(checkConfigCompat(derpConfig(), 'v2.7.2')).toEqual([])
+    // 含中文密钥按 UTF-8 字节计数：5 个汉字（15 字节）+ 数字 1 = 16 字节，两类字符
+    expect(
+      checkConfigCompat(
+        derpConfig({
+          network_identity: { network_name: 'private-mesh', network_secret: '网络密码长1' }
+        }),
+        'v2.7.2'
+      )
+    ).toEqual([])
+  })
+
+  it('DERP 网络名称：长度 3–64 且不能是保留名', () => {
+    expect(
+      checkConfigCompat(
+        derpConfig({
+          network_identity: { network_name: 'ab', network_secret: 'MeshSecret123456' }
+        }),
+        'v2.7.2'
+      )
+    ).toEqual([{ level: 'error', code: 'derpNetworkNameLength', params: { version: 'v2.7.2' } }])
+    expect(
+      checkConfigCompat(
+        derpConfig({
+          network_identity: { network_name: ' Mesh ', network_secret: 'MeshSecret123456' }
+        }),
+        'v2.7.2'
+      )
+    ).toEqual([{ level: 'error', code: 'derpNetworkNameReserved', params: { version: 'v2.7.2' } }])
+  })
+
+  it('DERP 安全模式与密钥校验', () => {
+    expect(
+      checkConfigCompat(derpConfig({ secure_mode: { enabled: false } }), 'v2.7.2')
+    ).toContainEqual({
+      level: 'error',
+      code: 'derpSecureModeDisabled',
+      params: { version: 'v2.7.2' }
+    })
+    expect(
+      checkConfigCompat(
+        derpConfig({
+          network_identity: { network_name: 'private-mesh' },
+          secure_mode: { enabled: true }
+        }),
+        'v2.7.2'
+      )
+    ).toEqual([
+      { level: 'error', code: 'derpCredentialUnsupported', params: { version: 'v2.7.2' } }
+    ])
+    expect(
+      checkConfigCompat(
+        derpConfig({ network_identity: { network_name: 'private-mesh' } }),
+        'v2.7.2'
+      )
+    ).toEqual([{ level: 'error', code: 'derpSecretRequired', params: { version: 'v2.7.2' } }])
+    expect(
+      checkConfigCompat(
+        derpConfig({
+          network_identity: { network_name: 'private-mesh', network_secret: 'Short1' }
+        }),
+        'v2.7.2'
+      )
+    ).toEqual([
+      { level: 'error', code: 'derpSecretTooShort', params: { min: 16, version: 'v2.7.2' } }
+    ])
+    expect(
+      checkConfigCompat(
+        derpConfig({
+          network_identity: { network_name: 'private-mesh', network_secret: 'abcdefghijklmnop' }
+        }),
+        'v2.7.2'
+      )
+    ).toEqual([{ level: 'error', code: 'derpSecretClasses', params: { version: 'v2.7.2' } }])
+  })
+
+  it('端口转发备注：旧内核提示忽略，v2.7.2 放行', () => {
+    const config = {
+      port_forward: [
+        { proto: 'tcp', bind_addr: '0.0.0.0:18080', dst_addr: '10.0.0.2:80', comment: '管理页面' }
+      ]
+    }
+    expect(checkConfigCompat(config, 'v2.7.1')).toEqual([
+      {
+        level: 'warning',
+        code: 'portForwardCommentNeedsVersion',
+        params: { since: 'v2.7.2', version: 'v2.7.1' }
+      }
+    ])
+    expect(checkConfigCompat(config, 'v2.7.2')).toEqual([])
   })
 })

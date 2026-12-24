@@ -751,8 +751,8 @@ mod tests {
         assert_eq!(packages.active_version(), None);
         assert_eq!(packages.resolve().unwrap_err().code(), "core_missing");
         install(&data.join("core"), "v2.5.0", false);
-        install(&data.join("core"), "v2.7.1", false);
-        assert_eq!(packages.active_version().as_deref(), Some("v2.7.1"));
+        install(&data.join("core"), "v2.7.2", false);
+        assert_eq!(packages.active_version().as_deref(), Some("v2.7.2"));
     }
 
     #[test]

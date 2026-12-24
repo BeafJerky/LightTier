@@ -2,12 +2,13 @@
  * EasyTier 内核版本兼容注册表（配置字段 / flags / CLI 差异的唯一事实来源）
  *
  * 维护依据：doc/design/EasyTier-各版本配置字段与CLI对照.md
- * - flags 基线 v2.4.5 29 个，后续版本只增不减（v2.7.1 累计 46 个）
+ * - flags 基线 v2.4.5 29 个，后续版本只增不减（v2.7.2 仍为 46 个）
  * - v2.7.0 起未知 flags 键会导致内核解析失败（旧版本静默忽略）
  * - v2.7.0 重构 vpn_portal_config 并启用 deny_unknown_fields
  * - v2.7.0 起 service install 的 core 参数由位置参数改为 --core-args
  * - v2.7.1 新增顶层 dns / dhcpv6 字段与 3 个 UDP FEC flags；dhcp 兼容布尔值或 CIDR 字符串
- * - 已按上游源码复核（v2.4.5 ~ v2.7.1）：
+ * - v2.7.2 新增 derp:// 对端（DERP 组网，带网络名/密钥/安全模式强校验）与 port_forward.comment；flags 与顶层字段不变
+ * - 已按上游源码复核（v2.4.5 ~ v2.7.2）：
  *   · socks5 服务端是顶层 socks5_proxy（URL，如 socks5://0.0.0.0:1080）；flags 无 socks5 键
  *   · port_forward 为单数 TOML 键（数组），不是 port_forwards
  *   · acl（acl_v1 / group 单数）结构与字段跨版本一致，无需版本门控
@@ -25,11 +26,11 @@ export interface CoreVersionOption {
 
 /**
  * 设置页固定版本列表（仅官方发布过的版本）
- * v2.5.0 / v2.7.1 官方标记为 pre-release，但按产品要求保留在列表中并标注“预览”。
- * 桌面安装包不再内置任何版本，全部按需下载安装。
+ * v2.5.0 官方仍标记为 pre-release，但按产品要求保留在列表中并标注“预览”。
+ * v2.7.2 起为正式版；桌面安装包不再内置任何版本，全部按需下载安装。
  */
 export const CORE_VERSION_OPTIONS: CoreVersionOption[] = [
-  { tag_name: 'v2.7.1', channel: 'prerelease' },
+  { tag_name: 'v2.7.2', channel: 'stable' },
   { tag_name: 'v2.6.4', channel: 'stable' },
   { tag_name: 'v2.5.0', channel: 'prerelease' },
   { tag_name: 'v2.4.5', channel: 'stable' }
@@ -42,7 +43,7 @@ export const DEFAULT_CORE_VERSION =
 
 /** 兼容规则覆盖的最低/最高已知版本；超出范围时无法判断新增字段，走宽松回退 */
 export const CORE_VERSION_BASELINE = 'v2.4.5'
-export const CORE_VERSION_LATEST_KNOWN = 'v2.7.1'
+export const CORE_VERSION_LATEST_KNOWN = 'v2.7.2'
 
 /** v2.4.5 起全程存在的 flags（29 个） */
 export const CORE_FLAG_BASELINE: readonly string[] = [
@@ -152,7 +153,10 @@ export const CORE_FEATURE_MIN_VERSION = {
   magicDns: 'v2.7.1',
   dhcpv6: 'v2.7.1',
   udpFec: 'v2.7.1',
-  compressLzo: 'v2.7.1'
+  compressLzo: 'v2.7.1',
+  // v2.7.2：DERP 对端（derp://）与端口转发备注（port_forward[].comment）
+  derp: 'v2.7.2',
+  portForwardComment: 'v2.7.2'
 } as const
 
 export type CoreFeature = keyof typeof CORE_FEATURE_MIN_VERSION

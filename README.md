@@ -10,7 +10,7 @@ LightTier 是一款专为 [EasyTier](https://github.com/EasyTier/EasyTier) 内�
 - Web 配置管理：远程配置服务器（config-server）连接管理与服务化，支持自定义主机名/机器 ID 与 tcp/udp/wg/quic/ws/wss 隧道协议
 - 服务管理：nssm / 官方 CLI 双模式安装 Windows 服务；SCM 统一通过安全启动器再次校验内核，开机自启
 - 退出节点路由：启用后自动写入系统路由表，停止自动清除，异常退出残留自动补清
-- 内核管理：从内置兼容列表下载/安装 EasyTier 内核（v2.4.5–v2.7.1），GitHub 镜像加速源自动测速；安装包与 core/cli 均按官方摘要校验
+- 内核管理：从内置兼容列表下载/安装 EasyTier 内核（v2.4.5–v2.7.2），GitHub 镜像加速源自动测速；安装包与 core/cli 均按官方摘要校验
 - 更新完整性：桌面与 Android 更新包均以官方 Release SHA-256 为信任源，镜像只提供下载字节
 - 数据安全：配置与 Web 数据采用串行事务、原子替换、写前备份和失败回滚；内核切换保留独立恢复备份
 - 主题系统：奶油 / 暗色基础主题，内置 12 款主题（红白机、Claude、青瓷等）与用户导入主题（CSS 变量热切换，持久化）

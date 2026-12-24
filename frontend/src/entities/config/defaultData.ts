@@ -155,7 +155,7 @@ export const COMPRESSION_ALGO_OPTIONS: ReadonlyArray<{
 ]
 
 // 高级选项（flags 内布尔开关，2 列网格）
-// 覆盖内核 2.4.5 ~ 2.7.1 的常用布尔 flags；其余 flags 仍由“自定义 Flags”编辑。
+// 覆盖内核 2.4.5 ~ 2.7.2 的常用布尔 flags；其余 flags 仍由“自定义 Flags”编辑。
 // defaultValue 与 EasyTier 内核 gen_default_flags() 保持一致：缺省未写时按内核默认显示。
 export const ADVANCED_FLAG_DEFS: AdvancedFieldDef[] = [
   {

@@ -264,7 +264,7 @@
         <LtSelect
           class="ed-proto-select"
           :model-value="uriProto(formPeers[i])"
-          :options="protocolOptionsFor(formPeers[i])"
+          :options="peerProtocolOptionsFor(formPeers[i])"
           variant="outline"
           size="sm"
           :aria-label="`${t('newEdit.peerSection')} ${i + 1} ${t('newEdit.protocolLabel')}`"
@@ -293,6 +293,7 @@
         ><LtGlyph name="plus" class="lt-glyph--lead" :size="14" />
         {{ t('newEdit.addPeer') }}</LtButton
       >
+      <DerpMapDialog v-if="derpSupported" :existing-peers="formPeers" @add="addDerpPeers" />
     </div>
   </div>
 
@@ -421,6 +422,14 @@
           :aria-label="`${t('newEdit.portForwardDst')} ${i + 1}`"
           placeholder="10.126.126.1:23456"
         />
+        <LtInput
+          v-if="portForwardCommentSupported"
+          v-model="row.comment"
+          class="ed-tag-input ed-port-comment"
+          variant="outline"
+          :aria-label="`${t('newEdit.portForwardComment')} ${i + 1}`"
+          :placeholder="t('newEdit.portForwardComment')"
+        />
         <LtButton
           variant="text"
           size="md"
@@ -485,12 +494,18 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LtButton, LtGlyph, LtInput, LtSelect, LtSwitch } from '@/shared/ui'
 import { injectRequired } from '@/shared/lib/inject'
-import { joinTunnelUri, splitTunnelUri, TUNNEL_PROTOCOLS } from '@/features/configs/lib/tunnelUri'
+import {
+  joinTunnelUri,
+  splitTunnelUri,
+  PEER_TUNNEL_PROTOCOLS,
+  TUNNEL_PROTOCOLS
+} from '@/features/configs/lib/tunnelUri'
 import { generateNetworkSecret } from '@/features/configs/lib/secret'
 import { validateDhcpCidr, validateDhcpv6Cidr, validateProxyCidr } from '@/entities/config/cidr'
 import { isAndroid } from '@/shared/platform/platformUtil'
 import { backendMode } from '@/shared/platform/backend'
 import { CONFIG_EDITOR_KEY } from './context'
+import DerpMapDialog from './DerpMapDialog.vue'
 
 defineOptions({ name: 'ConfigBasicForm' })
 
@@ -508,6 +523,8 @@ const {
   dhcpLocked,
   dhcpCidrSupported,
   dhcpv6Supported,
+  derpSupported,
+  portForwardCommentSupported,
   showRpcPortal,
   rpcPortalSupported,
   unsupportedTitle,
@@ -520,6 +537,7 @@ const {
   formExitNodes,
   formFlagsKeys,
   formFlagsVals,
+  addDerpPeers,
   removePeer,
   addPeer,
   removeProxy,
@@ -583,6 +601,16 @@ const toOptions = (values: string[]) => values.map((value) => ({ label: value, v
 // 当前行使用非常用协议时动态补一项，避免只改协议下拉就把原值改坏
 const protocolOptionsFor = (uri: string) => {
   const protocols = [...TUNNEL_PROTOCOLS] as string[]
+  const current = uriProto(uri)
+  if (current && !protocols.includes(current)) protocols.push(current)
+  return toOptions(protocols)
+}
+
+// 对端额外支持 derp（v2.7.2+）；监听器与映射监听不允许 derp
+const peerProtocolOptionsFor = (uri: string) => {
+  const protocols = (
+    derpSupported.value ? [...PEER_TUNNEL_PROTOCOLS] : [...TUNNEL_PROTOCOLS]
+  ) as string[]
   const current = uriProto(uri)
   if (current && !protocols.includes(current)) protocols.push(current)
   return toOptions(protocols)

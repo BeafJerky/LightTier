@@ -205,10 +205,15 @@ pub async fn query_node(instance_id: Option<String>) -> Result<serde_json::Value
 pub async fn query_peer(instance_id: Option<String>) -> Result<serde_json::Value, String> {
     let id = resolve_instance_id(instance_id).await?;
     let (node_info, pairs) = fetch_node_and_peer_routes(&id).await?;
+    let local_peer_id = node_info.peer_id;
 
     let mut items: Vec<PeerTableItem> = Vec::with_capacity(pairs.len() + 1);
     items.push(PeerTableItem::from(node_info));
-    items.extend(pairs.into_iter().map(PeerTableItem::from));
+    items.extend(
+        pairs
+            .into_iter()
+            .map(|pair| PeerTableItem::from_pair(pair, local_peer_id)),
+    );
     items.sort_by(compare_peer_items);
 
     serde_json::to_value(items).map_err(|e| e.to_string())
@@ -239,8 +244,29 @@ struct PeerTableItem {
     version: String,
 }
 
-impl From<easytier::utils::PeerRoutePair> for PeerTableItem {
-    fn from(pair: easytier::utils::PeerRoutePair) -> Self {
+fn overlay_owner(route: &easytier::proto::api::instance::Route) -> Option<u32> {
+    route.feature_flag.as_ref()?.overlay_owner_peer_id
+}
+
+/// DERP overlay 适配器在 peer 表中以 `overlay-<peer_id>` 显示（与 easytier-cli 2.7.2 对齐）。
+fn route_display_name(route: &easytier::proto::api::instance::Route) -> String {
+    if route.hostname.is_empty() && overlay_owner(route).is_some() {
+        format!("overlay-{}", route.peer_id)
+    } else {
+        route.hostname.clone()
+    }
+}
+
+fn peer_cost(route: &easytier::proto::api::instance::Route, local_peer_id: u32) -> String {
+    if route.cost == 1 && overlay_owner(route) == Some(local_peer_id) {
+        "ring".to_string()
+    } else {
+        easytier::utils::string::cost_to_str(route.cost)
+    }
+}
+
+impl PeerTableItem {
+    fn from_pair(pair: easytier::utils::PeerRoutePair, local_peer_id: u32) -> Self {
         let route = pair.route.clone().unwrap_or_default();
         let lat_ms = if route.cost == 1 {
             pair.get_latency_ms().unwrap_or(0.0)
@@ -259,8 +285,8 @@ impl From<easytier::utils::PeerRoutePair> for PeerTableItem {
                 .and_then(|ip| ip.address)
                 .map(|addr| addr.to_string())
                 .unwrap_or_default(),
-            hostname: route.hostname.clone(),
-            cost: easytier::utils::string::cost_to_str(route.cost),
+            hostname: route_display_name(&route),
+            cost: peer_cost(&route, local_peer_id),
             lat_ms: format!("{:.2}", lat_ms),
             loss_rate: format!("{:.1}%", pair.get_loss_rate().unwrap_or(0.0) * 100.0),
             rx_bytes: humansize::format_size(pair.get_rx_bytes().unwrap_or(0), humansize::DECIMAL),

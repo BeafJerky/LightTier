@@ -3,7 +3,8 @@
 //! The agent only installs archives it can verify, so this table is both the
 //! list of versions the UI offers and the trust anchor: `package` is the zip
 //! digest, `core`/`cli` are the digests of the two binaries inside it. Values
-//! were measured on 2026-11-25 from the GitHub release assets (see the M3 plan).
+//! were measured from the GitHub release assets (v2.7.2 on 2026-12-24; the
+//! earlier entries on 2026-11-25, see the M3 plan).
 
 /// Release channel a version was published on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,11 +40,11 @@ pub struct LinuxPackage {
 /// Official Linux x86_64 releases, newest first.
 pub const LINUX_PACKAGES: &[LinuxPackage] = &[
     LinuxPackage {
-        version: "v2.7.1",
-        channel: Channel::Prerelease,
-        package: "8dc4f8576c7a4978c1f000630014b75ec88d172f6cb10935e72092ddd5ec7a9a",
-        core: "442d846bae32b644b42e69edbc15080c31ca0c5ae078e8e593d61b5ecf38114f",
-        cli: "3e251c060ba574cf124b9a36caf2663a63e4ea30ba746e96aee080905a2d9c5b",
+        version: "v2.7.2",
+        channel: Channel::Stable,
+        package: "5778924eea15fc83f5019cbc26f578bb7d20e9e597c9306244d3561304b1329f",
+        core: "f49cfa5474989eddae1bff258846437fc9cee2b5d0ea5dbe0343e63c36aa9366",
+        cli: "04c8b19a8c3058b09d6abbf2b4fdc08f8b17ad75e2b8b256a4e8d9df7bbee6b6",
     },
     LinuxPackage {
         version: "v2.6.4",
@@ -69,7 +70,7 @@ pub const LINUX_PACKAGES: &[LinuxPackage] = &[
 ];
 
 /// Version installed when the caller does not ask for a specific one.
-pub const DEFAULT_VERSION: &str = "v2.6.4";
+pub const DEFAULT_VERSION: &str = "v2.7.2";
 
 /// Looks a version up in the manifest; versions are matched verbatim (`v` prefix).
 pub fn lookup(version: &str) -> Option<&'static LinuxPackage> {
@@ -98,12 +99,12 @@ mod tests {
         assert_eq!(LINUX_PACKAGES.len(), 4);
         // Newest first: the UI shows the manifest in order.
         let versions: Vec<&str> = LINUX_PACKAGES.iter().map(|item| item.version).collect();
-        assert_eq!(versions, ["v2.7.1", "v2.6.4", "v2.5.0", "v2.4.5"]);
+        assert_eq!(versions, ["v2.7.2", "v2.6.4", "v2.5.0", "v2.4.5"]);
         let channels: Vec<Channel> = LINUX_PACKAGES.iter().map(|item| item.channel).collect();
         assert_eq!(
             channels,
             [
-                Channel::Prerelease,
+                Channel::Stable,
                 Channel::Stable,
                 Channel::Prerelease,
                 Channel::Stable
@@ -148,13 +149,13 @@ mod tests {
 
     #[test]
     fn stable_default_is_pinned() {
-        assert_eq!(DEFAULT_VERSION, "v2.6.4");
+        assert_eq!(DEFAULT_VERSION, "v2.7.2");
         let item = lookup(DEFAULT_VERSION).expect("default must be installable");
         assert_eq!(item.channel, Channel::Stable);
         // The Docker image (deploy/docker/Dockerfile) bakes this same zip digest.
         assert_eq!(
             item.package,
-            "61b659eaedba658fa66fe47d17e1426cdd77e5d02fa15fed447bb4357c09dfd6"
+            "5778924eea15fc83f5019cbc26f578bb7d20e9e597c9306244d3561304b1329f"
         );
     }
 

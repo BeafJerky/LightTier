@@ -587,6 +587,25 @@ export default {
     portForwardProto: '协议',
     portForwardBind: '绑定地址',
     portForwardDst: '目标地址',
+    portForwardComment: '备注（可选）',
+    derpMapAdd: '导入 DERP map',
+    derpMapTitle: '导入 DERP map',
+    derpMapPurpose: '借助 DERP 中继，节点之间可以先发现彼此，再尝试直连。',
+    derpMapServices:
+      '可以使用兼容 Tailscale DERP 协议的中继服务：自己部署，或使用允许第三方客户端接入的服务。',
+    derpMapSourceLabel: 'DERP map 地址或 JSON 内容',
+    derpMapSourcePlaceholder: 'https://example.com/derp-map.json，或粘贴 JSON',
+    derpMapConfirm: '添加节点',
+    derpMapSuccess: '已添加 {added} 个 DERP 节点（跳过 {skipped} 个重复项）',
+    derpMapHelp:
+      '导入时会把可用节点加到初始节点里，之后不会自动更新。使用 DERP 需要开启安全模式并填写至少 16 字节的强网络密钥；同一个网络里的设备都要先升级到 2.7.2。',
+    derpMapErrorInvalidSource: '请输入 HTTPS 地址，或粘贴 map 的 JSON 内容',
+    derpMapErrorFetchFailed:
+      '拉取 DERP map 失败，请检查该地址能否直接返回 map，或改为粘贴 JSON 内容',
+    derpMapErrorTimeout: '拉取 DERP map 超时，请重试',
+    derpMapErrorTooLarge: 'DERP map 超过 1 MiB 大小限制',
+    derpMapErrorInvalidMap: 'DERP map 格式无效，请检查 JSON 和节点信息',
+    derpMapErrorNoNodes: '此 map 中没有可用的 DERP 节点',
     addFlag: '添加 Flag',
     flagsSection: '自定义 Flags',
     securitySection: '安全模式',
@@ -907,7 +926,17 @@ export default {
     dhcpCidrNeedsVersion:
       'dhcp 使用网段写法需要 {since} 或更高版本，当前内核 {version} 只接受布尔值，可能拒绝启动',
     compressAlgoNeedsVersion:
-      '压缩算法 {algo} 需要 {since} 或更高版本，当前内核 {version} 不支持该值，可能拒绝启动'
+      '压缩算法 {algo} 需要 {since} 或更高版本，当前内核 {version} 不支持该值，可能拒绝启动',
+    derpNeedsVersion: 'DERP 节点需要 {since} 或更高版本，当前内核 {version} 不支持',
+    derpNetworkNameLength: 'DERP 要求网络名称长度为 3–64 个字符',
+    derpNetworkNameReserved: 'DERP 的网络名称不能是 default、easytier、mesh、network、test 或 vpn',
+    derpSecureModeDisabled: 'DERP 需要开启安全模式，不能显式关闭 secure_mode',
+    derpCredentialUnsupported: 'DERP 不支持凭据模式，请填写网络密钥',
+    derpSecretRequired: 'DERP 需要填写网络密钥',
+    derpSecretTooShort: 'DERP 的网络密钥至少需要 {min} 个 UTF-8 字节',
+    derpSecretClasses: 'DERP 的网络密钥至少需要包含小写字母、大写字母、数字、其他字符中的两类',
+    portForwardCommentNeedsVersion:
+      '端口转发备注需要 {since} 或更高版本，当前内核 {version} 会忽略该字段'
   },
   newWebConfig: {
     addConfig: '新建配置',

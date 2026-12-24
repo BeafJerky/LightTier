@@ -93,11 +93,12 @@ export const emptyDnsRecord = (): DnsRecordForm => ({ name: '', type: 'A', ttl: 
 export const emptyDnsZone = (): DnsZoneForm => ({ origin: '', ttl: '', records: [] })
 export const emptyDnsForm = (): DnsForm => ({ domain: '', zones: [] })
 
-/** 端口转发表单行（bind_addr / dst_addr 含端口；其余字段原样保留） */
+/** 端口转发表单行（bind_addr / dst_addr 含端口；comment 为 v2.7.2+ 可选备注，其余字段原样保留） */
 export interface PortForwardForm {
   proto: string
   bind_addr: string
   dst_addr: string
+  comment?: string
   [key: string]: unknown
 }
 
@@ -625,12 +626,16 @@ export const parseConfigFormModel = (content: string): ConfigFormModel | null =>
     const mappedListeners = Array.isArray(parsed.mapped_listeners) ? parsed.mapped_listeners : []
     model.mappedListeners = mappedListeners.map((uri: unknown) => String(uri ?? ''))
     const portForwards = Array.isArray(parsed.port_forward) ? parsed.port_forward : []
-    model.portForwards = portForwards.filter(isPlainObject).map((row: any) => ({
-      ...row,
-      proto: typeof row.proto === 'string' && row.proto ? row.proto : 'tcp',
-      bind_addr: typeof row.bind_addr === 'string' ? row.bind_addr : '',
-      dst_addr: typeof row.dst_addr === 'string' ? row.dst_addr : ''
-    }))
+    model.portForwards = portForwards.filter(isPlainObject).map((row: any) => {
+      const normalized: PortForwardForm = {
+        ...row,
+        proto: typeof row.proto === 'string' && row.proto ? row.proto : 'tcp',
+        bind_addr: typeof row.bind_addr === 'string' ? row.bind_addr : '',
+        dst_addr: typeof row.dst_addr === 'string' ? row.dst_addr : ''
+      }
+      if (typeof normalized.comment !== 'string') delete normalized.comment
+      return normalized
+    })
     model.routes = parsed.routes ? [...parsed.routes] : []
     model.exitNodes = parsed.exit_nodes ? [...parsed.exit_nodes] : []
     // 动态 Flags 编辑器排除固定高级字段与已迁移的 secure_mode（避免同 key 双处编辑）
@@ -792,12 +797,22 @@ export const buildConfigFormModel = (
   if (mappedListeners.length) data.mapped_listeners = mappedListeners
   else delete data.mapped_listeners
   const portForwards = model.portForwards
-    .map((row) => ({
-      ...row,
-      proto: String(row.proto || 'tcp').trim() || 'tcp',
-      bind_addr: String(row.bind_addr || '').trim(),
-      dst_addr: String(row.dst_addr || '').trim()
-    }))
+    .map((row) => {
+      const entry: Record<string, any> = {
+        ...row,
+        proto: String(row.proto || 'tcp').trim() || 'tcp',
+        bind_addr: String(row.bind_addr || '').trim(),
+        dst_addr: String(row.dst_addr || '').trim()
+      }
+      if (typeof entry.comment === 'string') {
+        const comment = entry.comment.trim()
+        if (comment) entry.comment = comment
+        else delete entry.comment
+      } else if (entry.comment === undefined || entry.comment === null) {
+        delete entry.comment
+      }
+      return entry
+    })
     .filter((row) => row.bind_addr && row.dst_addr)
   if (portForwards.length) data.port_forward = portForwards
   else delete data.port_forward

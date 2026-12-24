@@ -302,6 +302,45 @@ describe('configFormUtil', () => {
     expect(emptied.port_forward).toBeUndefined()
   })
 
+  it('端口转发备注（v2.7.2+）：解析、写回、空值剔除并保留其他字段', () => {
+    const content = [
+      '[[port_forward]]',
+      'proto = "tcp"',
+      'bind_addr = "0.0.0.0:18080"',
+      'dst_addr = "10.0.0.2:80"',
+      'comment = "管理页面"',
+      'extra_note = "keep"'
+    ].join('\n')
+    const m = parseConfigFormModel(content)!
+    expect(m.portForwards).toEqual([
+      {
+        proto: 'tcp',
+        bind_addr: '0.0.0.0:18080',
+        dst_addr: '10.0.0.2:80',
+        comment: '管理页面',
+        extra_note: 'keep'
+      }
+    ])
+    const parsed = roundTrip(content)
+    expect(parsed.port_forward).toEqual([
+      {
+        proto: 'tcp',
+        bind_addr: '0.0.0.0:18080',
+        dst_addr: '10.0.0.2:80',
+        comment: '管理页面',
+        extra_note: 'keep'
+      }
+    ])
+    const trimmed = roundTrip(content, (model) => {
+      model.portForwards[0].comment = '  新备注  '
+    })
+    expect(trimmed.port_forward[0].comment).toBe('新备注')
+    const cleared = roundTrip(content, (model) => {
+      model.portForwards[0].comment = '   '
+    })
+    expect('comment' in cleared.port_forward[0]).toBe(false)
+  })
+
   it('WireGuard 门户 v2.7：解析、分组拆分与停用保留', () => {
     const content = [
       '[vpn_portal_config]',

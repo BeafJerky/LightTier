@@ -234,7 +234,7 @@ async fn readyz_reports_installed_core_versions() {
     let dir = tempfile::tempdir().unwrap();
     let core_root = dir.path().join("core");
     install_core(&core_root, "v2.5.0");
-    install_core(&core_root, "v2.7.1");
+    install_core(&core_root, "v2.7.2");
     let app = build_router(test_state(dir.path()).await);
 
     let res = app
@@ -247,7 +247,7 @@ async fn readyz_reports_installed_core_versions() {
     // Newest first, exactly what `Packages` would offer to spawn.
     assert_eq!(
         value["coreVersions"],
-        serde_json::json!(["v2.7.1", "v2.5.0"])
+        serde_json::json!(["v2.7.2", "v2.5.0"])
     );
 }
 
