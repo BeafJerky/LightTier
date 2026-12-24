@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.21.0 (2026-12-24)
+
+> 适配 EasyTier v2.7.2：支持 DERP 组网与 DERP map 导入、端口转发备注；默认内核与 Android 内嵌内核升级至 v2.7.2（正式版）。
+
+### 新功能
+
+- 配置编辑（全端）：对等节点协议新增 `derp`（v2.7.2+），对等节点区新增「导入 DERP map」：支持粘贴 Tailscale 兼容 map JSON 或输入 HTTPS 地址（桌面/Android 走 Tauri plugin-http），自动跳过 STUNOnly 节点、按 `host:port` 去重后加入初始节点列表
+- 配置编辑（全端）：端口转发支持备注（`port_forward[].comment`，v2.7.2+）；旧内核隐藏输入并原样保留原值
+- 配置兼容：含 `derp://` 对端时按内核规则预检（网络名称 3–64 字符且非保留名、网络密钥 ≥16 UTF-8 字节且至少两类字符、不支持凭据模式、不可显式关闭安全模式），旧内核提示需要 v2.7.2；旧内核的端口转发备注给出忽略提示
+- 监控展示：Android 进程内 RPC 的对等节点列表与 `easytier-cli` 2.7.2 对齐，DERP overlay 适配器显示为 `overlay-<id>`、本机 ring 路径 cost 显示 `ring`
+
+### 内核与平台
+
+- 桌面内核列表：v2.7.2（stable）替换 v2.7.1 预览并成为默认下载/引导版本；信任清单保留 v2.7.1 摘要（已安装预览版仍可启动）；flags 仍 46 个、顶层字段无变化
+- agent / Docker：Linux 内核清单与默认镜像内置切换至 v2.7.2（`DEFAULT_VERSION=v2.7.2`，sha256 与 manifest 一致），v2.6.4 保留为备选稳定版
+- Android：内嵌内核 `easytier` / `easytier-core` 由 v2.7.1 升级到 v2.7.2（`Cargo.lock` 新增 argon2/crypto_box/boringtun 0.7.1 等）
+- 文档（仓库外本地）：更新内核字段与 CLI 对照（v2.7.2 增量）、新增 `EasyTier-v2.7.2-适配评估.md` 与 `easytier-v2.7.2-full.toml`
+
+### 验证
+
+- 前端：105 个测试文件 / 978 条用例通过，`vue-tsc`、ESLint、Prettier、Stylelint 通过
+- 浏览器 Mock 预览：DERP map 粘贴导入（跳过 STUNOnly、添加 2 个节点）、DERP 兼容提示、端口转发备注（宽屏/窄屏）经截图核对（`docs/local/preview/272-*.png`）
+- Rust：宿主 `cargo check` 通过（workspace 含 version 2.21.0）；`lighttier-core` 6 项单测通过；`crates/agent` 在 WSL 共 242 项测试通过（lib 173 + 集成 69）；Android `aarch64-linux-android` 目标 `cargo check` 通过
+- Android：`android/lt-android-repack.ps1 -Abi arm64` 构建 arm64 Release 签名 APK 成功（production dist 133 个资源内嵌）；`-Abi x86_64` 构建通过
+- Android 模拟器实测（MuMu Android 15，x86_64 APK）：安装并启动 v2.21.0；设置页显示 EasyTier v2.7.2 / LightTier v2.21.0，内核管理页为 `2.7.2-2d5d1c9e-20261223`；完整表单显示「适配 v2.7.2」、端口转发备注输入与 DERP map 导入弹窗；新建配置启动成功（DHCP `10.126.126.56`、VpnService 前台、监控节点信息正常），停止后 VpnService 退出；截图见 `docs/local/preview/272-mumu-*.png`
+- 真实内核（Windows v2.7.2，SHA-256 与官方 `SHA256SUMS` 一致）：`easytier-v2.7.2-full.toml`（含 DERP 对端、端口转发备注、合法示例密钥）`--check-config` 通过；v2.7.1 全字段配置（占位密钥除外）通过；DERP 弱密钥/短密钥/保留网络名/关闭安全模式/凭据模式按预期拒绝；`--no-tun` 6 秒冒烟中自定义 listener 与带备注端口转发启动成功
+- 互通（WSL，Linux 内核）：v2.7.1 与 v2.7.2 同网络互连成功，双方 peer 列表互认 `p2p`（版本 2.7.1-0d9c52b1 / 2.7.2-2d5d1c9e，延迟约 0.5ms）
+- WireGuard 门户（v2.7.2 Linux 内核）：portal 启动并导出客户端配置；使用导出客户端私钥完成真实 Noise IK 握手、响应 MAC 校验与空载荷解密（boringtun 0.7.1 正常）
+- CLI `--derp-map`：本地 map JSON 展开为 `derp://relay.example.com:443` 并创建 overlay 对等节点（STUNOnly 节点被跳过）
+- Android APK 内容核对：`versionName=2.21.0`，`lib/arm64-v8a/libapp_lib.so` 内含 `2.7.2-2d5d1c9e-20261223`
+- 未覆盖：Android 真机回归；Windows 实机安装/TUN（当前非管理员）；真实 DERP 中继互通；fnOS 真机复测
+
 ## 2.20.3 (2026-12-18)
 
 > 修复窗口隐藏或最小化到托盘后动画仍持续渲染的问题，降低空闲态 CPU 占用。
